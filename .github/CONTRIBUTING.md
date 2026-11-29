@@ -1,0 +1,99 @@
+# Contributing to Plinth
+
+Thank you for helping improve Plinth. This guide explains how to propose a change and what a pull
+request needs before it can be merged.
+
+## Before You Start
+
+- Search the existing issues and pull requests first.
+- For a larger change, such as a new feature, a new module, or a change to the rendering pipeline,
+  open an issue to discuss it before writing code.
+- Report security problems privately as described in [SECURITY.md](SECURITY.md), not in a public
+  issue.
+
+## Branches
+
+- `main` is the default branch. Fork the repository, create a branch from `main`, and open your
+  pull request against `main`.
+
+## Setting Up
+
+Plinth builds with the Rust toolchain pinned in `rust-toolchain.toml`, which selects the toolchain
+and installs rustfmt and clippy.
+
+```bash
+cargo run --release                 # build and run
+cargo xtask test                    # test the crates changed since HEAD
+```
+
+## Before Opening a Pull Request
+
+CI checks formatting and runs clippy, the tests, and the documentation build on macOS, Linux, and
+Windows for every pull request that changes code. Run the same checks locally first; all of them
+must pass without warnings:
+
+```bash
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo xtask test --all
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+```
+
+If your change can affect startup time, memory use, or scrolling, also run `cargo xtask bench` and
+include the results in the pull request.
+
+## Guidelines
+
+- Keep each pull request focused on one change. Do not mix in unrelated refactoring or formatting.
+- Run `cargo fmt` before committing. `rustfmt.toml` holds the settings, and CI rejects code that
+  is not formatted.
+- Add tests for fixed bugs and new behavior. Visual changes use the snapshot tests in `plinth-app`.
+- Follow the structure of the surrounding code: put logic in the crate that owns it (see the crate
+  table in the [README](../README.md)), and keep platform-specific code behind the existing platform
+  modules.
+- Avoid new dependencies unless they are clearly needed. Plinth keeps its binary small and its startup
+  fast, so every dependency is weighed against that.
+- Interface strings live in the Fluent bundles of `plinth-i18n`. Add new strings in both English
+  (`en-US`) and Simplified Chinese (`zh-CN`).
+- Write comments in a formal, neutral style, wrapped at 100 columns. Describe what the code does and
+  why, not how it changed over time.
+
+## Commit Messages
+
+Write every commit subject, and every pull request title, in the form `type: subject`:
+
+- `type` is one of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`,
+  `style`, or `test`, in lowercase, followed by a colon and one space. There is no scope in
+  parentheses.
+- `subject` describes the change in the imperative mood, in printable ASCII: English letters,
+  digits, spaces, and ASCII punctuation such as `,` `.` `;` `(` `)` `"`. Non-ASCII characters,
+  such as CJK text, full-width punctuation, or emoji, are rejected.
+- The body, if any, is free-form. Explain why the change is needed, and wrap it at 72 columns.
+
+Examples:
+
+- `feat: add a minimap to the editor`
+- `fix: keep the cursor column after undo`
+- `perf: reuse glyph caches across frames, halving redraw time`
+- `docs: explain the release workflow`
+
+Pull requests are squash-merged into `main`, so the pull request title becomes the commit message.
+CI checks the title and the subject of every commit in the pull request, and the check fails until
+they match. Some subjects that Git and GitHub write themselves are exempt:
+
+- merge commits, for example after merging `main` into your branch to resolve conflicts;
+- reverts written by `git revert` or the GitHub Revert button (`Revert "feat: ..."`);
+- autosquash commits (`fixup! ...`, `squash! ...`, `amend! ...`);
+
+To fix a commit subject, reword it with `git commit --amend` or `git rebase -i`, then force-push
+your branch.
+
+## Pull Request Review
+
+A maintainer reviews every pull request. The checks "CI" and "Commit messages" must pass
+before a pull request is merged. Maintainers may ask for changes, or close a pull request that does not fit the
+project's direction.
+
+## License
+
+Your contributions are licensed under the [Apache License, Version 2.0](../LICENSE).

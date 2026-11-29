@@ -1,0 +1,10 @@
+/target/
+/fixtures/quiet-md/
+samples/
+.DS_Store
+release/out/
+/docs/*
+!/docs/public/
+.idea/
+.plinth/
+/references/

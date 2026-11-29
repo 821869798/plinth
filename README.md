@@ -1,0 +1,179 @@
+<p align="center">
+  <img src="./crates/plinth-app/assets/icon.svg" alt="Plinth" width="112" />
+</p>
+
+<h1 align="center">Plinth</h1>
+
+<p align="center">
+  <b>Fast, calm, local-first Markdown writing—built on a native Rust foundation.</b><br />
+  Real folders on your disk, live formatting, YAML properties, instant search, and built-in reference previews.
+</p>
+
+<p align="center">
+  English · <a href="./README.zh-CN.md">简体中文</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Loosand/plinth/releases/latest"><img src="./.github/assets/download-en.svg" alt="Download Plinth" width="208" /></a>
+</p>
+
+<p align="center">
+  <a href="./LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/License-Apache%202.0-2f6feb" /></a>
+  <img alt="Rust 2024" src="https://img.shields.io/badge/Rust-2024-b7410e" />
+  <img alt="Platforms" src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Linux%20%7C%20Windows-555" />
+</p>
+
+<p align="center">
+  <a href="#why-plinth">Why Plinth</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#performance">Performance</a> ·
+  <a href="#get-started">Get Started</a> ·
+  <a href="#license--attribution">License</a>
+</p>
+
+<p align="center">
+  <img src="./.github/assets/readme-home.webp" width="100%" alt="Plinth Home view showing the sidebar file tree and stacked paper-card folders for Research, Architecture, Essays, and Reading." />
+</p>
+
+## Why Plinth
+
+**Your notes stay plain `.md` files.** Open any folder on your computer as a workspace—no accounts, no proprietary vault format, and no cloud lock-in. Every note lives on disk alongside your files, ready for Git, iCloud Drive, or any sync tool you already trust.
+
+**Native Rust rendering.** A CPU rasterizer draws the editor directly and uses `IOSurface` on macOS.
+
+**Write in formatted prose, store clean Markdown.** Headings, callouts, LaTeX math, Mermaid diagrams, tables, and `[[WikiLinks]]` render live in a single editable view—with dependable CJK IME composition and rich HTML/table paste fidelity.
+
+**All your references in one calm workspace.** Inspect images, SVG, PDF, Word (`docx`), spreadsheets (`xlsx` / `csv`), and interactive JSON graphs right inside your library without leaving your folder.
+
+---
+
+## Features
+
+### Paper-Card Library & Real Folders
+
+Browse any local directory through a tactile paper-card Home view where subfolders appear as stacked paper decks and notes show live excerpts. Move effortlessly with collapsible sidebars, folder navigation history, and iCloud Drive status badges—without ever importing or duplicating your files.
+
+### Live-Formatted Writing & YAML Properties
+
+<p align="center">
+  <img src="./.github/assets/readme-write.webp" width="100%" alt="Live-formatted Markdown note in Plinth showing YAML frontmatter properties, a note callout, display LaTeX equations, a Mermaid flowchart, and a formatted table." />
+</p>
+
+Edit directly in a calm, single-view formatted canvas instead of juggling split panes:
+
+- **Rich Markdown**: Headings, callouts (`NOTE`, `TIP`, `WARNING`, etc.), task lists, code blocks, aligned tables, inline and display LaTeX math, and Mermaid diagrams.
+- **Note Properties**: Collapsible frontmatter panel for text, numbers, dates, checkboxes, and single/multi-select tags—saved cleanly as standard YAML.
+- **WikiLinks & Navigation**: Link across notes with `[[WikiLinks]]` or standard Markdown links, complete with path disambiguation and backlink indexing.
+- **Built for Bilingual Writing**: Smooth CJK IME input composition and formatting-preserving paste from web pages and rich-text tables.
+
+### Instant Search & 16 Handcrafted Themes
+
+<p align="center">
+  <img src="./.github/assets/readme-search-dark.webp" width="100%" alt="Plinth dark mode with the Cmd+P quick search overlay matching note titles and body content alongside a live preview pane." />
+</p>
+
+- **Full-Text Quick Search (`⌘P`)**: Filter across note titles and body content instantaneously with an inline live preview pane.
+- **16 Light & Dark Themes**: Switch effortlessly between curated light and dark palettes, English and Simplified Chinese UI, trackpad pinch-to-zoom, and touch gestures.
+
+### Built-In Reference Previews
+
+<p align="center">
+  <img src="./.github/assets/readme-reference.webp" width="100%" alt="Plinth displaying an interactive JSON structure graph with zoom, pan, and collapsible nodes." />
+</p>
+
+Keep source materials next to your drafts without context-switching to external viewers:
+
+- **Interactive JSON Graph**: Inspect nested configs and API payloads as a zoomable, collapsible node graph—or switch to split source + graph mode on click.
+- **Documents & Media**: Local previews for PNG/JPEG/GIF/WebP images, vector SVG, PDF (macOS / Windows), Word (`docx`), and spreadsheets (`xlsx` / `csv`).
+
+---
+
+## Performance
+
+Run `cargo xtask bench` to measure startup, memory, and editing latency. Record the build, sample, and hardware when sharing results.
+
+---
+
+## Get Started
+
+### Supported Platforms
+
+| Platform | Requirements |
+| --- | --- |
+| macOS | macOS 11 or later (Apple silicon / Intel) |
+| Linux | x86_64 (X11 / Wayland) |
+| Windows | Windows 10 1809 or later (x86_64) |
+
+Primary development and desktop verification currently target macOS.
+
+### Install and open a folder
+
+Choose an installer from the [latest release](https://github.com/Loosand/plinth/releases/latest).
+
+- **macOS** — Choose the DMG for Apple silicon or Intel and drag Plinth to Applications.
+- **Windows** — Choose the x64 setup executable for a per-user installation. The release also offers MSI and portable ZIP packages.
+- **Linux** — Choose the x86_64 AppImage or use the deb, RPM, or standalone Arch package for your distribution. The deb requires glibc 2.39 or later.
+
+See the release notes for the signing status of the current downloads. Open Plinth, choose **Open Folder**, then open an existing `.md` file or create a note. Save it and reopen it from the same folder. You can also copy the files in the [example workspace](./docs/public/example) into a local folder to try properties, links, and reference previews.
+
+See [privacy and feedback](./docs/public/privacy.md) for network settings and what to share when reporting a problem.
+
+### Build & Run from Source
+
+The Rust toolchain is pinned automatically via `rust-toolchain.toml`:
+
+```bash
+cargo run --release                   # build and launch Plinth
+cargo run --release -- <notes-dir>    # open a specific folder or Markdown file
+```
+
+On macOS, launch the isolated local dev app (keeps dev settings and sessions separate from personal notes):
+
+```bash
+python3 scripts/dev.py                # watch, rebuild, and relaunch on save
+python3 scripts/dev.py --once         # build and launch once
+```
+
+<details>
+<summary>For Developers: Workspace Layout, Tests & Benchmarks</summary>
+
+#### Tests & Benchmarks
+
+```bash
+cargo xtask test                      # test crates changed since HEAD
+cargo xtask test --all                # test the entire workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo xtask bench                     # run startup, memory, and scroll benchmarks
+```
+
+#### Workspace Crates
+
+The UI uses `winit` for windowing and a custom CPU rasterizer (presenting directly to `IOSurface` on macOS):
+
+| Crate | Responsibility |
+| --- | --- |
+| `plinth-core` | Text buffer (Rope), editing commands, undo stack, and word-level diffing |
+| `plinth-editor` | Document state, file tree, and workspace search |
+| `plinth-preview` | Markdown parsing, note-link indexing, and previews for images, SVG, PDF, docx, spreadsheets, and JSON |
+| `plinth-typeset` | Layout engine for live-formatted Markdown |
+| `plinth-richtext` | Rich-text editor kernel: source mapping, layout geometry, editing session, and structured commands |
+| `plinth-cpui` | CPU-rendered declarative desktop UI layer (layout, hit-testing, surface cache, and widgets) |
+| `plinth-render` | Glyph handling, rasterization, and presentation |
+| `plinth-watch` | Local workspace file watching |
+| `plinth-config` | Configuration, themes, and session persistence |
+| `plinth-i18n` | Interface localization (Fluent bundles) |
+| `plinth-app` | Desktop application: windows, events, and views |
+| `plinth` | Binary entry point |
+| `xtask` | Testing, benchmarking, and build automation |
+
+> Note: Several lower-level crates inherited from the upstream code editor (`plinth-syntax`, `plinth-vim`, `plinth-pty`, `plinth-backend`, `plinth-server`) remain in the workspace and are gradually being hidden from the writing UI or trimmed as the roadmap progresses.
+
+</details>
+
+---
+
+## License & Attribution
+
+Plinth is licensed under the [Apache License, Version 2.0](LICENSE).
+
+This project is an independent derivative work originally based on [Winc](https://github.com/DEEIX-AI/Winc) (`Copyright 2026 Chenyme and DEEIX AI`). All original license, copyright, and third-party attribution notices are preserved in [LICENSE](LICENSE) and [NOTICE](NOTICE).
