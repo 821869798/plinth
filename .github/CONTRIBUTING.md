@@ -13,8 +13,25 @@ request needs before it can be merged.
 
 ## Branches
 
-- `main` is the default branch. Fork the repository, create a branch from `main`, and open your
-  pull request against `main`.
+- `main` is the shared branch and the source for releases. Start each change from the latest
+  `main` and open a pull request back to `main`. If you lack write access, push the branch to
+  your fork.
+- Name short-lived branches `<type>/<topic>`. Use a short topic in lowercase English, with digits
+  as needed and hyphens between words. Choose the prefix by the purpose of the change.
+
+| Prefix | Use | Example |
+| --- | --- | --- |
+| `feat/` | New features | `feat/workspace-search` |
+| `fix/` | Bug fixes, including broken tests | `fix/windows-ci` |
+| `perf/` | Performance improvements | `perf/preview-scroll` |
+| `refactor/` | Code restructuring | `refactor/reader-cache` |
+| `chore/` | Maintenance, dependencies, tooling, or documentation | `chore/update-dependencies` |
+| `release/` | Version and changelog preparation | `release/v0.2.0` |
+| `hotfix/` | Urgent production fixes | `hotfix/update-check` |
+
+Keep the pull request focused on the branch topic. Squash-merge after the required checks pass
+and remove the task branch once it is no longer needed. Follow the [release guide](../release/README.md)
+to publish from the verified `main` commit.
 
 ## Setting Up
 
