@@ -478,7 +478,7 @@ fn hiding_dot_entries_preserves_visible_compact_folders() {
     let root = crate::test_util::scratch("ws-hidden-compact");
     fs::create_dir_all(root.join("pages/drafts")).unwrap();
     fs::create_dir_all(root.join("pages/.assets")).unwrap();
-    let root = root.canonicalize().unwrap();
+    let root = plinth_config::files::canonicalize(root).unwrap();
     let note = root.join("pages/drafts/note.v2.md");
     let hidden = root.join("pages/.assets/asset.md");
     let settings = root.join(".settings");

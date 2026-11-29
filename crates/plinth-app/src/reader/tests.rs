@@ -51,6 +51,9 @@ pub(super) mod site {
                         thread::sleep(Duration::from_millis(5));
                         continue;
                     };
+                    // Accepted sockets can inherit the listener's nonblocking mode.
+                    // Wait for complete request headers with a bounded read timeout.
+                    socket.set_nonblocking(false).unwrap();
                     socket
                         .set_read_timeout(Some(Duration::from_secs(10)))
                         .unwrap();

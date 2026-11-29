@@ -332,18 +332,21 @@ fn invariant_4_rapid_async_typing_zero_scroll_drift() {
     let (mut app, dir) = live_doc("inv-4-scroll-drift", &doc);
 
     let mut violations = Vec::new();
-    for (name, needle, input_ch, target_scroll) in [
-        ("顶部附近长按字符", "第 1.2 版", "a", 0.0f32),
-        ("中段滚动位长按字符", "第 1.2 版", "b", 120.0f32),
-        ("段尾长按空格", "尾段正文。", " ", 280.0f32),
+    for (name, needle, input_ch, caret_fraction) in [
+        ("顶部附近长按字符", "第 1.2 版", "a", 0.75),
+        ("中段滚动位长按字符", "第 1.2 版", "b", 0.25),
+        ("段尾长按空格", "尾段正文。", " ", 0.5),
     ] {
         put_caret(&mut app, needle, true);
-        settle(&mut app);
-        if target_scroll > 0.0 {
-            app.preview.markdown.scroll_to(target_scroll);
-            paint(&mut app);
-        }
+        // 按实际排版定位光标，避免平台字体和折行差异把光标推到视口边缘。
+        let (_, y, h) = caret_xyh(&app).expect("用例光标应有排版坐标");
+        let view = app.preview.markdown.area.h;
+        let target = y + h / 2.0 - view * caret_fraction;
+        app.preview.markdown.scroll_to(target);
+        paint(&mut app);
         let before = app.preview.markdown.scroll();
+        let clearance = (y - before).min(before + view - (y + h));
+        assert!(clearance >= h.min(view / 4.0), "[{name}] 光标贴边");
         for _ in 0..8 {
             app.preview.markdown.cost = Some(std::time::Duration::from_millis(20));
             app.run(plinth_editor::Command::Insert(input_ch.into()));
