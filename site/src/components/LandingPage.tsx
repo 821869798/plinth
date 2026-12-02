@@ -2,7 +2,7 @@ import { ArrowUpRightIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { FocusAndPerfSection } from "@/components/FocusAndPerfSection";
-import { HeroPlinthSimulator } from "@/components/HeroPlinthSimulator";
+import { HeroPlinthWasm } from "@/components/HeroPlinthWasm";
 import { LocalTrustFooter } from "@/components/LocalTrustFooter";
 import { Navbar } from "@/components/Navbar";
 import { RealShowcaseSection } from "@/components/RealShowcaseSection";
@@ -94,7 +94,7 @@ export function LandingPage({ locale }: { locale: Locale }) {
             </div>
           </div>
 
-          <HeroPlinthSimulator locale={locale} ui={content.simulatorUi} />
+          <HeroPlinthWasm locale={locale} />
 
           <p className="mt-3 text-center text-[12px] text-[#8E8E93]">
             {content.hero.simulatorHint}

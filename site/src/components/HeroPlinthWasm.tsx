@@ -40,7 +40,7 @@ interface PlinthWasmInstance {
 }
 
 interface PlinthWasmModule {
-  default(module_or_path?: string): Promise<unknown>;
+  default(module_or_path?: { module_or_path: string }): Promise<unknown>;
   register_font(role: string, bytes: Uint8Array): void;
   PlinthWasm: new (
     width: number,
@@ -88,7 +88,7 @@ async function loadPlinthWasm(): Promise<PlinthWasmModule> {
         })
       ),
     ]);
-    await mod.default("/wasm/plinth_web_bg.wasm");
+    await mod.default({ module_or_path: "/wasm/plinth_web_bg.wasm" });
     for (const [role, bytes] of fontBuffers) {
       mod.register_font(role, bytes);
     }
@@ -117,8 +117,8 @@ export function HeroPlinthWasm({ locale }: HeroPlinthWasmProps) {
   const [customHeight, setCustomHeight] = useState<number>(DEFAULT_H);
   const [draggingEdge, setDraggingEdge] = useState<"left" | "right" | "bottom" | null>(null);
 
-  const appLocale = locale === "zh" ? "zh-CN" : "en-US";
-  const isZh = locale === "zh";
+  const appLocale = locale;
+  const isZh = locale === "zh-CN";
 
   const flushSideEffects = useCallback((app: PlinthWasmInstance) => {
     const copied = app.take_clipboard();
@@ -148,7 +148,7 @@ export function HeroPlinthWasm({ locale }: HeroPlinthWasmProps) {
         }
         const ctx = canvas.getContext("2d", { alpha: false });
         if (ctx) {
-          const clamped = new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+          const clamped = new Uint8ClampedArray(pixels);
           ctx.putImageData(new ImageData(clamped, pw, ph), 0, 0);
         }
       }

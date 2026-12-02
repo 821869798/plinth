@@ -9,6 +9,23 @@ use plinth_render::WebFontRole;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = console, js_name = error)]
+    fn console_error(s: &str);
+}
+
+#[cfg(target_arch = "wasm32")]
+fn install_panic_hook() {
+    static HOOK: std::sync::Once = std::sync::Once::new();
+    HOOK.call_once(|| {
+        std::panic::set_hook(Box::new(|info| {
+            console_error(&format!("plinth-web panic: {info}"));
+        }));
+    });
+}
+
 /// 向底层 `plinth-render` 字体系统注册一枚由前端加载的 TTF/OTF 字体字节流。
 ///
 /// `role` 支持 `"ui"`、`"ui-bold"`、`"ui-italic"`、`"mono"`、`"mono-bold"`、`"mono-italic"`、
@@ -61,6 +78,7 @@ impl PlinthWasm {
         dark: bool,
         locale: &str,
     ) -> Result<PlinthWasm, JsValue> {
+        install_panic_hook();
         let (root, initial) = demo::seed_demo_workspace(locale);
         let inner = WebApp::new(width, height, scale, dark, locale, root, initial)
             .map_err(|err| JsValue::from_str(&err))?;
