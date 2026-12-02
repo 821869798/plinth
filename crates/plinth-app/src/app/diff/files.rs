@@ -44,11 +44,11 @@ impl App {
             }
             None => {
                 let message = if view.is_identical() {
-                    t!("git-diff-identical-sides")
+                    t!("editor-diff-identical-sides")
                 } else if forward {
-                    t!("git-change-no-next")
+                    t!("editor-diff-no-next")
                 } else {
-                    t!("git-change-no-previous")
+                    t!("editor-diff-no-previous")
                 };
                 self.flash(message);
             }

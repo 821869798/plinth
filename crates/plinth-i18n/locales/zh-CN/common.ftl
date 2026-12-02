@@ -51,20 +51,6 @@ common-link-scheme-not-allowed = 仅支持 http、https 和 mailto 链接
 
 ## 新建工作树、新建分支对话框
 
-common-dialog-new-worktree = 新建工作树
-common-dialog-new-branch = 新建分支
-common-dialog-branch = 分支
-common-dialog-name = 名称
-common-dialog-base = 基于
-common-dialog-location = 位置
-common-dialog-worktree-placeholder = 新分支名称或现有分支
-common-dialog-branch-placeholder = 新分支名称
-common-dialog-branch-name = 分支名称
-common-dialog-copy-ignored = 复制被忽略的文件
-common-dialog-open-in-new-window = 在新窗口中打开
-common-dialog-checkout-after-create = 创建后签出
-common-dialog-creating = 正在创建…
-
 ## 移到「应用程序」文件夹
 
 app-move-title = 要将 Plinth 移到「应用程序」文件夹吗？

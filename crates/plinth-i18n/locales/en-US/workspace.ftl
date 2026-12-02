@@ -35,7 +35,6 @@ workspace-outline-reading = Reading the table of contents…
 workspace-outline-no-bookmarks = This PDF has no bookmarks
 workspace-outline-no-contents = This book has no table of contents
 workspace-outline-no-symbols = No symbols found in this file
-workspace-sidebar-commit = Commit
 workspace-sidebar-no-folder = No Folder Open
 workspace-tree-open-hint-key = { $key } to open a file or folder
 workspace-tree-open-hint = Open a file or folder
@@ -266,20 +265,11 @@ workspace-goto-total = { $count ->
         [one] { $count } line
        *[other] { $count } lines
     }
-workspace-stash-title = Stash Changes
-workspace-stash-placeholder = Message (optional)
-workspace-stash-hint = Includes untracked files · { common-key-enter } Stash
 workspace-notice-cancel = Cancel
 workspace-notice-release-notes = View Release Notes
 workspace-release-notes-title = Release Notes
 workspace-release-notes-missing = There are no release notes for { $version } yet. Earlier releases are shown below.
 workspace-release-notes-updated = Plinth was updated to { $version }
-workspace-rename-branch-title = Rename Branch
-workspace-rename-branch-placeholder = Branch name
-workspace-rename-branch-hint = Currently { $name } · { common-key-enter } Rename
-workspace-tag-title = New Tag
-workspace-tag-placeholder = Tag name
-workspace-tag-hint = From { $commit } · { common-key-enter } Create
 
 ## Quick open
 
@@ -329,44 +319,15 @@ workspace-conflict-modified = “{ $name }” was changed by another app
 
 ## Tooltips
 
-workspace-tip-continue-rebase = Continue rebase
-workspace-tip-finish-operation = Complete { $operation }
-workspace-tip-amend = Amend last commit
-workspace-tip-commit-to = Commit to { $branch }
-workspace-tip-commit-push-to = Commit and push { $branch }
-workspace-tip-commit = Commit
-workspace-tip-open-file = Open file
-workspace-tip-revert-change = Revert change
-workspace-tip-commit-menu = More commit options
-workspace-tip-git-log = Git log
-workspace-tip-git-refresh = Refresh
 workspace-tip-more-actions = More actions
-workspace-tip-show-as-tree = Show as Tree
-workspace-tip-show-as-list = Show as List
-workspace-tip-previous-conflict = Previous conflict
-workspace-tip-next-conflict = Next conflict
-workspace-tip-worktree-of = Worktree of “{ $name }” · { $path }
 workspace-tip-previous-change = Previous change
 workspace-tip-next-change = Next change
-workspace-tip-previous-file = Previous file
-workspace-tip-next-file = Next file
 workspace-tip-diff-inline = Switch to inline view
 workspace-tip-diff-side-by-side = Switch to side-by-side view
-workspace-tip-open-diff = Open in diff view
-workspace-tip-close-esc = Close (Esc)
-workspace-tip-revert-to-left = Revert change (restore left side)
-workspace-tip-include-change = Include this change in the commit
-workspace-tip-include-line = Include this line in the commit
 workspace-tip-expand-unchanged = Expand all unchanged regions
 workspace-tip-collapse-unchanged = Collapse unchanged regions
 workspace-tip-close-tab = Close
 workspace-tip-all-tabs = Show all tabs
-workspace-tip-commit-changes = { $count ->
-    [one] Commit · 1 change
-   *[other] Commit · { $count } changes
-}
-workspace-tip-log-go-to = Go to { $commit } { $subject }
-workspace-tip-log-target-not-loaded = The target commit hasn’t loaded yet
 
 ## Status bar
 
@@ -393,8 +354,6 @@ workspace-status-selections-chars = { $count ->
     }
 workspace-status-readonly = Read-Only
 workspace-status-large-file = Large File
-workspace-status-branch-running = { $task }…
-workspace-status-branch-operation = { $operation } in progress
 workspace-status-formatting = Formatting…
 workspace-status-fixing = Fixing…
 workspace-reopen-discard = Discard Changes and Reopen

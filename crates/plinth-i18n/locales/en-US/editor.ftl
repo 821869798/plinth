@@ -20,7 +20,6 @@ editor-welcome-toggle-sidebar = Show or Hide Sidebar
 editor-welcome-settings = Settings
 editor-line-truncated = … Line too long; showing the first { $count } characters
 editor-line-show-whole = Show Whole Line
-editor-blame-uncommitted = Uncommitted
 
 ## Find, replace, and multiple cursors.
 
@@ -160,7 +159,6 @@ editor-size-bytes = { $count ->
 editor-process-timeout = Timed out
 editor-process-too-large = Too much output
 editor-process-cancelled = Cancelled
-editor-process-no-stdout = Couldn’t get standard output
 
 ## Why a document is read-only or can’t be edited.
 
@@ -200,3 +198,25 @@ editor-paste-copy-name = { $stem } copy{ $ext }
 editor-paste-copy-name-numbered = { $stem } copy { $number }{ $ext }
 
 editor-definition-in-dependencies = “{ $name }” isn’t defined in the project; searching dependencies…
+
+## Disk conflicts & diff navigation.
+
+editor-read-file-failed = Couldn’t read “{ $name }”: { $error }
+editor-disk-conflict-compare = Compare
+editor-disk-conflict-take-disk = Use Version on Disk
+editor-disk-conflict-keep-mine = Keep My Changes
+editor-disk-conflict-kept-mine = Kept your changes; the next save will overwrite the version on disk
+editor-disk-conflict-side-disk = Version on Disk
+editor-disk-conflict-side-unsaved = Unsaved Changes
+editor-disk-conflict-identical = “{ $name }” matches the version on disk; the conflict is resolved
+editor-disk-conflict-compare-title = Compare: { $name }
+editor-disk-conflict-took-disk-key = “{ $name }” now uses the version on disk. Press { $key } to restore your unsaved changes
+editor-disk-conflict-took-disk = “{ $name }” now uses the version on disk. Undo to restore your unsaved changes
+editor-disk-conflict-reloaded = Reloaded “{ $name }”; unsaved changes were discarded
+editor-disk-conflict-overwrite = Overwrite
+editor-disk-conflict-modified = “{ $name }” was modified by another app
+editor-disk-conflict-modified-detail = Saving will overwrite the version on disk with the contents of this window. Consider comparing the two first.
+editor-disk-conflict-choose-first = “{ $name }” was modified by another app. First choose which version to keep in the conflict notice at the top right
+editor-diff-no-next = Already at the last change
+editor-diff-no-previous = Already at the first change
+editor-diff-identical-sides = Both sides are identical

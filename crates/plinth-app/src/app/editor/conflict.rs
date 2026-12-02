@@ -33,9 +33,9 @@ impl ConflictAction {
     /// 按钮上的文字。
     pub fn label(self) -> &'static str {
         match self {
-            ConflictAction::Compare => t!("git-disk-conflict-compare"),
-            ConflictAction::TakeDisk => t!("git-disk-conflict-take-disk"),
-            ConflictAction::KeepMine => t!("git-disk-conflict-keep-mine"),
+            ConflictAction::Compare => t!("editor-disk-conflict-compare"),
+            ConflictAction::TakeDisk => t!("editor-disk-conflict-take-disk"),
+            ConflictAction::KeepMine => t!("editor-disk-conflict-keep-mine"),
         }
     }
 }
@@ -71,7 +71,7 @@ impl App {
             ConflictAction::KeepMine => {
                 if let Some(doc) = self.editor.document_mut(id) {
                     doc.keep_mine();
-                    self.flash(t!("git-disk-conflict-kept-mine"));
+                    self.flash(t!("editor-disk-conflict-kept-mine"));
                 }
             }
         }
@@ -93,7 +93,7 @@ impl App {
                 let error = e.to_string();
                 self.notify(
                     NoticeKind::Error,
-                    t!("git-read-file-failed", name = &name, error = error),
+                    t!("editor-read-file-failed", name = &name, error = error),
                 );
                 return;
             }
@@ -103,21 +103,26 @@ impl App {
         let path = doc.path.clone();
         let view = DiffView::new(
             DiffSide::new(
-                t!("git-disk-conflict-side-disk"),
+                t!("editor-disk-conflict-side-disk"),
                 &disk,
                 path.clone(),
                 language,
             ),
-            DiffSide::new(t!("git-disk-conflict-side-unsaved"), &mine, None, language),
+            DiffSide::new(
+                t!("editor-disk-conflict-side-unsaved"),
+                &mine,
+                None,
+                language,
+            ),
         );
         if view.is_identical() {
             self.take_disk_version(id);
-            self.flash(t!("git-disk-conflict-identical", name = name.as_str()));
+            self.flash(t!("editor-disk-conflict-identical", name = name.as_str()));
             return;
         }
 
         self.editor
-            .show_diff(&t!("git-disk-conflict-compare-title", name = name), view);
+            .show_diff(&t!("editor-disk-conflict-compare-title", name = name), view);
         self.focus = Focus::Editor;
         self.relayout();
         self.clamp_scroll();
@@ -155,13 +160,13 @@ impl App {
                 self.flash(match undo {
                     Some(key) if undoable => {
                         t!(
-                            "git-disk-conflict-took-disk-key",
+                            "editor-disk-conflict-took-disk-key",
                             name = name.as_str(),
                             key = key
                         )
                     }
-                    None if undoable => t!("git-disk-conflict-took-disk", name = name.as_str()),
-                    _ => t!("git-disk-conflict-reloaded", name = name.as_str()),
+                    None if undoable => t!("editor-disk-conflict-took-disk", name = name.as_str()),
+                    _ => t!("editor-disk-conflict-reloaded", name = name.as_str()),
                 });
                 self.relayout();
                 self.ensure_caret_visible();
@@ -170,7 +175,7 @@ impl App {
                 let error = e.to_string();
                 self.notify(
                     NoticeKind::Error,
-                    t!("git-read-file-failed", name = name, error = error),
+                    t!("editor-read-file-failed", name = name, error = error),
                 );
             }
         }
@@ -192,15 +197,15 @@ impl App {
             use crate::app::AlertButton;
 
             let buttons = vec![
-                AlertButton::new(t!("git-disk-conflict-compare")),
+                AlertButton::new(t!("editor-disk-conflict-compare")),
                 AlertButton::cancel(t!("common-cancel")),
                 AlertButton {
                     destructive: true,
-                    ..AlertButton::new(t!("git-disk-conflict-overwrite"))
+                    ..AlertButton::new(t!("editor-disk-conflict-overwrite"))
                 },
             ];
-            let message = t!("git-disk-conflict-modified", name = name.as_str());
-            let detail = t!("git-disk-conflict-modified-detail");
+            let message = t!("editor-disk-conflict-modified", name = name.as_str());
+            let detail = t!("editor-disk-conflict-modified-detail");
             // 没有弹出时不保存，并说明原因。
             self.show_alert(&message, detail, buttons, None, move |index, _| {
                 let choice = match index {
@@ -216,7 +221,7 @@ impl App {
         // 没有窗口（测试中）时不保存：冲突卡片上可以选择保留哪一边，之后再保存。
         self.notify(
             NoticeKind::Warning,
-            t!("git-disk-conflict-choose-first", name = name),
+            t!("editor-disk-conflict-choose-first", name = name),
         );
         true
     }

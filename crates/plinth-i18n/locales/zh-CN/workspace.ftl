@@ -35,7 +35,6 @@ workspace-outline-reading = 正在读取目录…
 workspace-outline-no-bookmarks = 此 PDF 没有书签
 workspace-outline-no-contents = 此电子书没有目录
 workspace-outline-no-symbols = 文件中无可列出的符号
-workspace-sidebar-commit = 提交
 workspace-sidebar-no-folder = 未打开目录
 workspace-tree-open-hint-key = { $key } 打开文件或目录
 workspace-tree-open-hint = 打开文件或目录
@@ -214,20 +213,11 @@ workspace-find-replace-all = 全部替换
 workspace-goto-title = 转到行
 workspace-goto-placeholder = 行:列
 workspace-goto-total = 共 { $count } 行
-workspace-stash-title = 储藏更改
-workspace-stash-placeholder = 说明（可选）
-workspace-stash-hint = 含未跟踪的文件 · { common-key-enter } 储藏
 workspace-notice-cancel = 取消
 workspace-notice-release-notes = 查看更新日志
 workspace-release-notes-title = 更新日志
 workspace-release-notes-missing = 尚无 { $version } 的更新日志，以下是此前各版的内容。
 workspace-release-notes-updated = Plinth 已更新到 { $version }
-workspace-rename-branch-title = 重命名分支
-workspace-rename-branch-placeholder = 分支名称
-workspace-rename-branch-hint = 当前为 { $name } · { common-key-enter } 重命名
-workspace-tag-title = 新建标签
-workspace-tag-placeholder = 标签名称
-workspace-tag-hint = 基于 { $commit } · { common-key-enter } 创建
 
 ## 快速打开
 
@@ -262,41 +252,15 @@ workspace-conflict-modified = 「{ $name }」已被其他程序修改
 
 ## 悬停提示
 
-workspace-tip-continue-rebase = 继续变基
-workspace-tip-finish-operation = 完成{ $operation }
-workspace-tip-amend = 修改上次提交
-workspace-tip-commit-to = 提交到 { $branch }
-workspace-tip-commit-push-to = 提交并推送 { $branch }
-workspace-tip-commit = 提交
-workspace-tip-open-file = 打开文件
-workspace-tip-revert-change = 回滚更改
-workspace-tip-commit-menu = 更多提交方式
-workspace-tip-git-log = Git 日志
-workspace-tip-git-refresh = 刷新
 workspace-tip-more-actions = 更多操作
-workspace-tip-show-as-tree = 以树形显示
-workspace-tip-show-as-list = 以列表显示
-workspace-tip-previous-conflict = 上一处冲突
-workspace-tip-next-conflict = 下一处冲突
-workspace-tip-worktree-of = 「{ $name }」的工作树 · { $path }
 workspace-tip-previous-change = 上一处更改
 workspace-tip-next-change = 下一处更改
-workspace-tip-previous-file = 上一个文件
-workspace-tip-next-file = 下一个文件
 workspace-tip-diff-inline = 切换为单栏视图
 workspace-tip-diff-side-by-side = 切换为并排视图
-workspace-tip-open-diff = 在差异视图中打开
-workspace-tip-close-esc = 关闭（Esc）
-workspace-tip-revert-to-left = 回滚更改（恢复为左侧内容）
-workspace-tip-include-change = 提交时包含此更改
-workspace-tip-include-line = 提交时包含此行
 workspace-tip-expand-unchanged = 展开所有未更改的内容
 workspace-tip-collapse-unchanged = 折叠未更改的内容
 workspace-tip-close-tab = 关闭
 workspace-tip-all-tabs = 显示所有标签页
-workspace-tip-commit-changes = 提交 · { $count } 个更改
-workspace-tip-log-go-to = 转到 { $commit } { $subject }
-workspace-tip-log-target-not-loaded = 目标提交尚未加载
 
 ## 状态栏
 
@@ -313,8 +277,6 @@ workspace-status-selections = { $count } 个选区
 workspace-status-selections-chars = { $count } 个选区（{ $chars } 个字符）
 workspace-status-readonly = 只读
 workspace-status-large-file = 大文件
-workspace-status-branch-running = 正在{ $task }…
-workspace-status-branch-operation = { $operation }中
 workspace-status-formatting = 正在格式化…
 workspace-status-fixing = 正在修复…
 workspace-reopen-discard = 放弃修改并重新打开

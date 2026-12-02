@@ -57,20 +57,6 @@ common-link-scheme-not-allowed = Only http, https, and mailto links are supporte
 
 ## New Worktree and New Branch dialogs
 
-common-dialog-new-worktree = New Worktree
-common-dialog-new-branch = New Branch
-common-dialog-branch = Branch
-common-dialog-name = Name
-common-dialog-base = Based On
-common-dialog-location = Location
-common-dialog-worktree-placeholder = New or existing branch name
-common-dialog-branch-placeholder = New branch name
-common-dialog-branch-name = branch-name
-common-dialog-copy-ignored = Copy Ignored Files
-common-dialog-open-in-new-window = Open in New Window
-common-dialog-checkout-after-create = Check Out After Creating
-common-dialog-creating = Creating…
-
 ## Move to the Applications folder
 
 app-move-title = Move Plinth to the Applications folder?

@@ -21,7 +21,6 @@ catalog![
     "commands",
     "editor",
     "workspace",
-    "git",
     "terminal",
     "preview",
     "settings",

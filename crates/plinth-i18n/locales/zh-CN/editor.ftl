@@ -20,7 +20,6 @@ editor-welcome-toggle-sidebar = 显示或隐藏侧栏
 editor-welcome-settings = 设置
 editor-line-truncated = … 此行过长，仅显示前 { $count } 个字符
 editor-line-show-whole = 显示整行
-editor-blame-uncommitted = 未提交
 
 ## 查找、替换和多光标。
 
@@ -139,7 +138,6 @@ editor-size-bytes = { $count } 字节
 editor-process-timeout = 超时
 editor-process-too-large = 输出过多
 editor-process-cancelled = 已取消
-editor-process-no-stdout = 无法获取标准输出
 
 ## 只读和不能编辑的原因。
 
@@ -173,3 +171,25 @@ editor-paste-copy-name = { $stem } 副本{ $ext }
 editor-paste-copy-name-numbered = { $stem } 副本 { $number }{ $ext }
 
 editor-definition-in-dependencies = 项目中没有「{ $name }」的定义，正在依赖目录中查找…
+
+## 磁盘冲突与差异导航。
+
+editor-read-file-failed = 无法读取「{ $name }」：{ $error }
+editor-disk-conflict-compare = 比较
+editor-disk-conflict-take-disk = 使用磁盘版本
+editor-disk-conflict-keep-mine = 保留当前修改
+editor-disk-conflict-kept-mine = 已保留当前修改，下次保存时将覆盖磁盘上的版本
+editor-disk-conflict-side-disk = 磁盘上的版本
+editor-disk-conflict-side-unsaved = 未保存的修改
+editor-disk-conflict-identical = 「{ $name }」与磁盘上的版本内容相同，冲突已解除
+editor-disk-conflict-compare-title = 比较：{ $name }
+editor-disk-conflict-took-disk-key = 「{ $name }」已改用磁盘上的版本，按 { $key } 可恢复未保存的修改
+editor-disk-conflict-took-disk = 「{ $name }」已改用磁盘上的版本，撤销可恢复未保存的修改
+editor-disk-conflict-reloaded = 已重新加载「{ $name }」，未保存的修改已放弃
+editor-disk-conflict-overwrite = 覆盖
+editor-disk-conflict-modified = 「{ $name }」已被其他程序修改
+editor-disk-conflict-modified-detail = 保存将以本窗口中的内容覆盖磁盘上的版本，建议先比较两者的差异。
+editor-disk-conflict-choose-first = 「{ $name }」已被其他程序修改，请先在右上角的冲突提示中选择要保留的版本
+editor-diff-no-next = 已是最后一处更改
+editor-diff-no-previous = 已是第一处更改
+editor-diff-identical-sides = 两侧内容相同

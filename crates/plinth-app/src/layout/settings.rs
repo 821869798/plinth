@@ -638,7 +638,7 @@ pub fn drop_folder_label(choice: plinth_config::FolderDrop) -> &'static str {
     use plinth_config::FolderDrop::{Add, Ask, Open};
 
     match choice {
-        Ask => t!("settings-git-open-worktree-ask"),
+        Ask => t!("settings-drop-folder-ask"),
         Add => t!("settings-drop-folder-add"),
         Open => t!("settings-drop-folder-open"),
     }
