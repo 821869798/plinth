@@ -34,8 +34,6 @@ impl App {
         }
         self.finish_name_input();
         self.overlays.picker.places = None;
-        self.overlays.picker.branch_rows = None;
-        self.overlays.picker.location_rows = None;
         self.overlays.picker.folders = false;
         self.overlays.picker.languages = false;
         self.overlays.picker.notebook = None;
@@ -54,8 +52,6 @@ impl App {
     pub(crate) fn picker_lists_symbols(&self) -> bool {
         self.overlays.picker.places.is_none()
             && self.overlays.picker.property.is_none()
-            && !self.picker_lists_branches()
-            && !self.picker_lists_locations()
             && !self.overlays.picker.folders
             && !self.overlays.picker.languages
             && self.overlays.picker.input.text().starts_with('@')

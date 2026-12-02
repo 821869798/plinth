@@ -63,9 +63,8 @@ fn an_open_menu_survives_a_window_smaller_than_itself() {
 #[test]
 fn every_surface_survives_a_tiny_window() {
     type Scene = (&'static str, fn(&mut App));
-    let scenes: [Scene; 11] = [
+    let scenes: [Scene; 9] = [
         ("preview", |app| _ = app.run_action(Action::TogglePreview)),
-        ("log", |app| _ = app.run_action(Action::GitShowLog)),
         ("editor", |_| {}),
         ("menu", |app| {
             let at = tree_row_center(app, 1);
@@ -78,7 +77,6 @@ fn every_surface_survives_a_tiny_window() {
         }),
         ("outline", |app| _ = app.run_action(Action::ShowOutline)),
         ("recent", |app| _ = app.run_action(Action::OpenRecent)),
-        ("commit", |app| _ = app.run_action(Action::ShowCommit)),
         ("wrap", |app| _ = app.run_action(Action::ToggleWordWrap)),
     ];
     let sizes = [

@@ -105,14 +105,6 @@ fn build_window(
     assert_eq!(app.editor.root(), Some(root), "目录没有打开");
     steps.mark("打开仓库和 app.rs（文件树、文档）");
 
-    app.toggle_git_module();
-    assert!(
-        app.git.status.is_some(),
-        "Git 状态没有取到：{:?}",
-        app.git.problem
-    );
-    steps.mark("Git 模块（状态、分支）");
-
     paint(&mut app);
     steps.mark("画两帧（字形缓存、布局）");
     for screen in 1..=20 {
@@ -121,7 +113,7 @@ fn build_window(
     }
     steps.mark("往下滚 20 屏（字形缓存涨满）");
 
-    // 再模拟一段日常使用：打开多个文件、建立快速打开的文件索引、打开 Git 日志。
+    // 再模拟一段日常使用：打开多个文件、建立快速打开的文件索引。
     let src = root.join("crates/plinth-app/src");
     for name in [
         "view.rs",
@@ -139,9 +131,6 @@ fn build_window(
     paint(&mut app);
     app.close_picker();
     steps.mark("快速打开的文件索引");
-    app.run_action(crate::keymap::Action::GitShowLog);
-    paint(&mut app);
-    steps.mark("Git 日志");
     app
 }
 

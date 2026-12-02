@@ -361,7 +361,6 @@ impl App {
         self.place_editor_parts();
         // 依附于触发位置的浮层在终端、窗格都排好以后再放。
         self.place_places();
-        self.place_git_picker();
         self.place_property_picker();
         self.animate_picker((w, h));
         if let Some(bottom) = self.overlays.picker.places_bottom {
@@ -372,8 +371,8 @@ impl App {
         self.place_notebook_sidebar();
         self.place_outline();
         self.sync_library();
-        // 搜索和历史差异各有自己的列表，不能命中工作区文件树原来的区域。
-        if self.panels.sidebar.view == SidebarView::Search || self.log_diff_tree().is_some() {
+        // 搜索有自己的列表，不能命中工作区文件树原来的区域。
+        if self.panels.sidebar.view == SidebarView::Search {
             let tree = self.layout.tree;
             self.layout.tree = Rect::new(tree.x, tree.y, 0.0, 0.0);
         }
@@ -386,7 +385,6 @@ impl App {
         self.place_preview_button();
         self.place_browser_button();
         self.place_split();
-        self.place_merge_panes();
         self.place_minimap();
     }
 
@@ -456,7 +454,6 @@ impl App {
         let shows_code = self.editor.active().is_some_and(|doc| {
             doc.shows_text()
                 && doc.diff.is_none()
-                && doc.log.is_none()
                 && doc.preview_mode() != plinth_editor::PreviewMode::Preview
         });
         let l = &mut self.layout;
@@ -716,11 +713,9 @@ impl App {
         self.advance_fling(Instant::now());
         self.continue_drag_scroll();
         self.track_modules();
-        self.track_commit_bars();
         self.track_search_rows();
         self.track_words();
         self.track_suggest();
-        self.git_follow_active();
         let timed = self.frame.frame_log.enabled() || self.frame.bench.silent();
         crate::frame_log::begin_frame(timed);
         crate::frame_log::time_layout(|| self.relayout());

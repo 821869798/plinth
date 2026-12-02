@@ -442,17 +442,12 @@ fn a_folder_can_be_added_to_the_window_and_removed() {
     let _ = std::fs::remove_dir_all(&other);
 }
 
-/// 附加的目录参与查找：快速打开和全局搜索列出其中的文件（路径以目录名开头），其中的仓库进入
-/// 仓库列表；移除后不再列出。
+/// 附加的目录参与查找：快速打开和全局搜索列出其中的文件（路径以目录名开头）；移除后不再列出。
 #[test]
-fn extra_folders_take_part_in_quick_open_search_and_git() {
+fn extra_folders_take_part_in_quick_open_and_search() {
     let main = plinth_config::files::canonicalize(sample_folder("folders-find-main")).unwrap();
     let other = plinth_config::files::canonicalize(search_folder("folders-find-other")).unwrap();
-    if !git_in_quiet(&other, &["init", "-q"]) {
-        return;
-    }
     let mut app = app_with(&main.join("short.rs"), false);
-    app.config.git_enabled = Some(true);
     paint(&mut app);
     app.add_folder(&other);
 
@@ -478,17 +473,8 @@ fn extra_folders_take_part_in_quick_open_search_and_git() {
     let inside = |path: &&str| path.starts_with("folders-find-other/src/");
     assert!(found.iter().any(inside), "{found:?}");
 
-    // Git：附加目录里的仓库进入仓库列表，名字是目录名。
-    app.git_discover();
-    let at = app.git.repositories.iter().position(|repo| *repo == other);
-    let at = at.expect("附加目录里的仓库被发现");
-    assert_eq!(app.git_repository_name(at), "folders-find-other");
-
-    // 移除后三处都不再包含它；正在看的仓库是它时换走。
-    app.git_set_root(Some(other.clone()));
+    // 移除后不再列出。
     app.remove_folder(&other);
-    assert!(!app.git.repositories.contains(&other));
-    assert_ne!(app.git.root.as_deref(), Some(other.as_path()));
     app.open_picker();
     app.overlays.picker.input.set_text("config.rs");
     app.picker_refresh();
@@ -499,16 +485,6 @@ fn extra_folders_take_part_in_quick_open_search_and_git() {
     assert_eq!(app.panels.global.engine.total(), 0);
     let _ = std::fs::remove_dir_all(&main);
     let _ = std::fs::remove_dir_all(&other);
-}
-
-/// 在 `dir` 里运行 `git`，返回是否成功；没有 `git` 时返回 `false`。
-fn git_in_quiet(dir: &Path, args: &[&str]) -> bool {
-    #[allow(clippy::disallowed_methods, reason = "测试中直接运行本机的 git")]
-    let status = std::process::Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .status();
-    status.is_ok_and(|status| status.success())
 }
 
 /// 把目录拖到编辑区：按设置添加到窗口或打开它；已在窗口中的目录和文件直接打开。

@@ -46,10 +46,10 @@ pub(crate) struct Pointer {
 
 /// 覆盖在界面之上的浮层：右键菜单、快速打开、对话框、提示框和悬停提示。
 pub(crate) struct Overlays {
-    /// 新建工作树对话框；未打开时为 `None`。
+    /// 表单对话框；未打开时为 `None`。
     ///
     /// 打开时覆盖整个窗口，键盘和鼠标事件优先交给对话框处理。
-    pub(crate) form_dialog: Option<git::form::FormDialog>,
+    pub(crate) form_dialog: Option<dialog::FormDialog>,
     /// 窗口内绘制的提示框（平台没有系统提示框时使用，见 `lifecycle/alert.rs`）。
     pub(crate) alert: Option<lifecycle::alert::InAppAlert>,
     /// 快速打开面板与位置浮窗的状态。
@@ -130,7 +130,6 @@ impl App {
         self.hits
             .notice_card
             .is_some_and(|card| card.contains(x, y))
-            || self.hits.merge_card.is_some_and(|card| card.contains(x, y))
             || self
                 .hits
                 .conflict_card
@@ -233,10 +232,6 @@ impl App {
             GoToLine => self.open_goto(),
             GoToDefinition => self.go_to_definition(),
             FindReferences => self.find_references(),
-            // 有日志标签且可以后退时先在日志里后退；日志里已经找不到的提交（例如被跳过的
-            // 父提交）直接跳过，继续找回更早的记录。
-            GoBack if self.log_navigate(false) => {}
-            GoForward if self.log_navigate(true) => {}
             GoBack => self.navigate(false),
             GoForward => self.navigate(true),
             Settings => self.open_settings(),
@@ -458,12 +453,6 @@ impl App {
             }
             Fix => self.fix_active(),
 
-            // 日志标签里 `⌘F` 是筛选输入框。
-            Find if self.log_active() => {
-                self.focus = Focus::LogFilter;
-                self.git.log.filter.select_all();
-                self.request_redraw();
-            }
             Find => self.open_search(false),
             Replace => self.open_search(true),
             FindNext => self.find_again(false),
@@ -562,22 +551,14 @@ impl App {
                 self.set_render_whitespace(if all { None } else { All });
             }
             ToggleMinimap => self.settings_toggle(crate::layout::Setting::Minimap),
-            // 差异标签里在两侧的改动之间跳；普通文件里在行号栏标出的改动之间跳。
+            // 差异标签里在两侧的改动之间跳。
             NextDifference | PreviousDifference => {
                 let forward = action == NextDifference;
                 if self.editor.active().is_some_and(|d| d.diff.is_some()) {
                     self.jump_difference(forward);
-                } else if self.jump_conflict(forward) {
-                    // 有合并冲突的文件里先在冲突之间跳。
-                } else if !self.jump_change(forward) {
+                } else {
                     return false;
                 }
-            }
-            NextDiffFile | PreviousDiffFile => {
-                if !self.editor.active().is_some_and(|d| d.diff.is_some()) {
-                    return false;
-                }
-                self.step_diff_file(action == NextDiffFile);
             }
             ToggleDiffLayout => {
                 if !self.diff_active() {
@@ -585,50 +566,6 @@ impl App {
                 }
                 self.settings_toggle(crate::layout::Setting::DiffInline);
             }
-            GitShowChanges => self.git_show_changes(),
-            ChangesShowDiff | ChangesOpenSource | ChangesRollback => {
-                return self.run_changes_action(action);
-            }
-            GitShowLog => self.git_show_log(),
-            GitGoToRevision => self.open_go_to_revision(),
-            GitShowOutput => self.show_git_output(),
-            GitClone => self.open_clone_dialog(),
-            GitInit => self.git_init(),
-            GitSwitchRepository => self.switch_location(true),
-            GitSwitchWorktree => self.switch_location(false),
-            GitNewWorktree => self.open_worktree_dialog(),
-            // 这几个命令要在仓库里：不在时说明，不弹空的选择器、不跑注定失败的 `git`。
-            GitSwitchBranch | GitNewBranch | GitStash | GitSync | GitFetch | GitPull
-            | GitPullRebase | GitPush | GitStageAll | GitUnstageAll | GitStageFile
-                if self.git.root.is_none() =>
-            {
-                self.flash(plinth_i18n::t!("git-not-a-repository"));
-            }
-            GitSwitchBranch => self.switch_branch_from_command(),
-            GitNewBranch => self.open_branch_dialog(None, None),
-            GitStash => self.open_stash_prompt(),
-            GitSync => self.git_sync(),
-            GitStageAll => self.stage_all(true),
-            GitUnstageAll => self.stage_all(false),
-            GitStageFile => self.stage_current_file(),
-            GitFetch | GitPull | GitPullRebase | GitPush => {
-                use crate::app::input::context_menu::MenuCommand;
-                let command = match action {
-                    GitFetch => MenuCommand::GitFetch,
-                    GitPull => MenuCommand::GitPull,
-                    GitPullRebase => MenuCommand::GitPullRebase,
-                    _ => MenuCommand::GitPush,
-                };
-                self.run_branch_command(command);
-            }
-            GitFileHistory => self.git_current_file_history(),
-            GitSelectionHistory => self.git_selection_history(),
-            GitBlame => self.toggle_blame(),
-            GitRevertChange if self.editor.active().is_some_and(|d| d.diff.is_some()) => {
-                self.revert_diff_hunk_here();
-            }
-            GitRevertChange => self.revert_change_at_caret(),
-            ShowCommit => self.show_commit(),
             ShowOutline => self.show_outline(),
             ToggleTerminal => self.toggle_terminal(),
             ToggleTerminalPanel => self.click_terminal_button(),
@@ -673,10 +610,6 @@ impl App {
     pub(in crate::app) fn action_available(&self, action: Action) -> bool {
         match action {
             Action::AddFolder if self.writing_workspace() => return false,
-            // 只有打开的目录还不是仓库时才能初始化。
-            Action::GitInit if self.editor.root().is_none() || self.git.root.is_some() => {
-                return false;
-            }
             Action::TogglePreview if !self.preview_switch_available() => return false,
             Action::MarkdownSourceMode
                 if !self
@@ -736,7 +669,6 @@ impl App {
             _ => {}
         }
         match action.module() {
-            Some(crate::keymap::Module::Git) => self.git_enabled(),
             Some(crate::keymap::Module::Terminal) => self.terminal_enabled(),
             None => true,
         }
@@ -782,7 +714,6 @@ impl App {
             SidebarView::Files => Focus::Tree,
             SidebarView::Outline => Focus::Outline,
             SidebarView::Search => Focus::GlobalQuery,
-            SidebarView::Commit => self.commit_view_focus(),
         };
     }
 }

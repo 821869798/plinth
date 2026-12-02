@@ -236,24 +236,6 @@ pub(super) fn draw_goto(app: &mut App, frame: &mut Frame<'_>) {
                     t!("workspace-goto-total", count = total),
                 )
             }
-            crate::app::PromptKind::Stash | crate::app::PromptKind::StashFiles(_) => (
-                t!("workspace-stash-title"),
-                t!("workspace-stash-placeholder"),
-                t!("workspace-stash-hint").to_owned(),
-            ),
-            crate::app::PromptKind::RenameBranch { old } => (
-                t!("workspace-rename-branch-title"),
-                t!("workspace-rename-branch-placeholder"),
-                t!("workspace-rename-branch-hint", name = old.as_str()),
-            ),
-            crate::app::PromptKind::NewTag { at } => (
-                t!("workspace-tag-title"),
-                t!("workspace-tag-placeholder"),
-                t!(
-                    "workspace-tag-hint",
-                    commit = crate::app::git::log::short(at)
-                ),
-            ),
         };
         // 右侧的说明最多占一半宽度，保证输入框留有空间。
         let (size, max) = (app.fonts.ui_small, bar.w / 2.0);
@@ -333,10 +315,6 @@ pub(super) fn draw_picker(app: &mut App, frame: &mut Frame<'_>) {
     }
     if app.overlays.picker.notebook.is_some() {
         super::workspace::note_search::draw(app, frame);
-        return;
-    }
-    if app.picker_is_git() {
-        super::git::picker::draw(app, frame);
         return;
     }
     let rect = app.layout.picker;
@@ -1004,10 +982,9 @@ fn draw_notice(
     let room = (area.w - 2.0 * NOTICE_MARGIN - 20.0 - pad - button_w).max(0.0);
     let message = ellipsize(frame, message, app.fonts.ui, room);
     let width = frame.measure(FontKind::Ui, app.fonts.ui, &message) + pad + button_w;
-    // 冲突卡片、合并冲突卡片打开时排在其下方。
-    let disk = app.hits.conflict_card.as_ref().map(|(card, _)| *card);
-    let top = match app.hits.merge_card.or(disk) {
-        Some(card) => card.bottom(),
+    // 冲突卡片打开时排在其下方。
+    let top = match &app.hits.conflict_card {
+        Some((card, _)) => card.bottom(),
         None => app.overlay_top(),
     } + NOTICE_MARGIN;
     let x = area.right() - NOTICE_MARGIN - width;

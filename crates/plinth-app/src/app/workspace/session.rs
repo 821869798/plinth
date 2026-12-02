@@ -155,7 +155,6 @@ impl App {
             SidebarView::Files => Focus::Tree,
             SidebarView::Outline => Focus::Outline,
             SidebarView::Search => Focus::GlobalQuery,
-            SidebarView::Commit => self.commit_view_focus(),
         };
 
         let Some(root) = self.editor.root().map(Path::to_path_buf) else {
@@ -262,10 +261,6 @@ impl App {
         self.panels.global.selected = None;
         self.panels.global.due = None;
         self.panels.global.rebuild_rows();
-        // 提交视图的滚动位置、选中的文件、收起的目录是旧仓库的。
-        self.git.commit.scroll = 0.0;
-        self.git.commit.clear_selection();
-        self.git.commit.forget_dirs();
         self.overlays.picker.index.cancel();
         self.overlays.picker.index = FileIndex::default();
         self.jumps.definitions = None;

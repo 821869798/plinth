@@ -195,11 +195,6 @@ impl App {
             taps: Default::default(),
             settings: SettingsState::default(),
             format: FormatState::new(formatter()),
-            git: {
-                let mut git = git::GitState::default();
-                git.commit.set_compact(compact);
-                git
-            },
             trash: crate::system::move_to_trash,
             closing: Default::default(),
             ask_on_quit: Arc::new(AtomicBool::new(false)),

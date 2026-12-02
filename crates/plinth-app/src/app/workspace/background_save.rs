@@ -112,7 +112,6 @@ impl App {
                 if !quiet && !self.writing_workspace() {
                     self.flash(plinth_i18n::t!("workspace-saved", name = name));
                 }
-                self.blame_saved(id);
                 self.note_edit_saved(id, edited);
                 self.request_redraw();
             }

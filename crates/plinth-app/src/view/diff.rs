@@ -12,7 +12,6 @@ use std::fmt::Write as _;
 use std::ops::Range;
 
 use plinth_config::RenderWhitespace;
-use plinth_core::diff::Pick;
 use plinth_core::text::{self, MAX_LINE_CHARS};
 use plinth_core::wrap::{self, Breaks};
 use plinth_core::{Lines, Selection};
@@ -29,64 +28,8 @@ use crate::app::{DIFF_TEXT_PAD, DiffParts, DiffTarget, Focus, HunkKind, diff_par
 use crate::icons::Direction;
 use crate::layout::{GIT_LANE, Ruler, editor_content_height};
 
-/// 中间一栏勾选框的边长（逻辑像素）；「»」按钮的图标尺寸相同，左右成对。
-const DIFF_BUTTON: f32 = 13.0;
-/// 行勾选框的边长（逻辑像素）：小于整段改动的勾选框，以示层级。
-const LINE_CHECK_SIZE: f32 = 11.0;
-/// 不提交的行的底色相对正常底色的不透明度（0 到 1）：仍可辨认为改动，又能与提交的行区分。
-const SKIPPED_LINE_ALPHA: f32 = 0.35;
 /// 工具栏按钮的边长（逻辑像素）。
 const BUTTON: f32 = 24.0;
-
-/// 绘制「»」替换后的改动在原处的淡出效果：两侧对应的行铺上原来的颜色，中间以带子连接，
-/// 不透明度随进度降到 0。
-///
-/// 该效果先于文字绘制，文字位于其上方。
-fn draw_fade(
-    app: &App,
-    frame: &mut Frame<'_>,
-    view: &DiffView,
-    parts: &DiffParts,
-    row_y: &dyn Fn(usize, usize) -> f32,
-) {
-    let Some(fade) = &app.diff.fade else {
-        return;
-    };
-    if app.editor.active().map(|d| d.id) != Some(fade.doc) {
-        return;
-    }
-    let left = 1.0 - fade.clock.linear();
-    let alpha = left * left;
-    let shade = kind_shade(app.palette, fade.kind);
-    let shade = DiffShade {
-        line: shade.line.alpha(alpha),
-        word: shade.word.alpha(alpha),
-        edge: shade.edge.alpha(alpha),
-        mark: shade.mark.alpha(alpha),
-    };
-    let span = |side: usize, lines: &Range<usize>| {
-        (
-            row_y(side, view.row_of(side, lines.start)),
-            row_y(side, view.row_of(side, lines.end)),
-        )
-    };
-    let spans = [span(LEFT, &fade.left), span(RIGHT, &fade.right)];
-    for (side, &(y0, y1)) in spans.iter().enumerate() {
-        let pane = parts.panes[side].rect;
-        if y1 > y0 {
-            frame.rect_clipped(
-                Rect::new(pane.x, y0, pane.w, y1 - y0),
-                shade.line,
-                0.0,
-                parts.body,
-            );
-        } else {
-            let line = Rect::new(pane.x, y0 - 0.5, pane.w, 1.0);
-            frame.rect_clipped(line, shade.edge, 0.0, parts.body);
-        }
-    }
-    draw_ribbon(frame, parts.ribbon, spans[0], spans[1], shade, parts.body);
-}
 
 /// 标出跳转到的改动：在该侧边缘绘制强调色竖线，该侧没有行时在插入位置绘制横线；刚跳转时
 /// 整段再叠加一层渐隐的强调色。
@@ -220,16 +163,15 @@ fn draw_header(
         p.separator,
     );
 
-    // 右端从右往左依次为：布局切换、折叠开关、下一个文件与上一个文件（可跨文件导航时）、下一处、
-    // 上一处。布局切换和折叠开关按状态更换图标，不绘制按下状态。
+    // 右端从右往左依次为：布局切换、折叠开关、下一处、上一处。
     let y = header.y + (header.h - BUTTON) / 2.0;
     let mut right = header.right() - 10.0;
-    let files = [DiffTarget::NextFile, DiffTarget::PreviousFile];
-    let files = files.iter().copied().filter(|_| app.diff_steps_files());
-    let targets = [DiffTarget::Layout, DiffTarget::Collapse]
-        .into_iter()
-        .chain(files);
-    for target in targets.chain([DiffTarget::Next, DiffTarget::Previous]) {
+    for target in [
+        DiffTarget::Layout,
+        DiffTarget::Collapse,
+        DiffTarget::Next,
+        DiffTarget::Previous,
+    ] {
         let rect = Rect::new(right - BUTTON, y, BUTTON, BUTTON);
         right = rect.x - 2.0;
         draw_button(
@@ -246,12 +188,6 @@ fn draw_header(
                 icons::chevron(frame, c, 8.0, Direction::Up, p.text_muted, rect)
             }
             DiffTarget::Next => icons::chevron(frame, c, 8.0, Direction::Down, p.text_muted, rect),
-            DiffTarget::PreviousFile => {
-                icons::chevron(frame, c, 8.0, Direction::Left, p.text_muted, rect)
-            }
-            DiffTarget::NextFile => {
-                icons::chevron(frame, c, 8.0, Direction::Right, p.text_muted, rect)
-            }
             // 图标表示点击后切换到的布局。
             DiffTarget::Layout if view.is_unified() => {
                 icons::split(frame, c, p.text_muted, rect);
@@ -324,24 +260,18 @@ fn draw_header(
             end = ui_text(frame, app, end, header, &rest, p.text_dim, clip);
         }
         // 文件路径显示在第一个标题之后（单栏显示在最后），过长时从中间截短。
-        if side == if view.is_unified() { RIGHT } else { LEFT } {
-            let path = view.repo_path.as_deref().map(|path| {
-                let root = app.git.root.as_deref();
-                let relative = root
-                    .and_then(|root| path.strip_prefix(root).ok())
-                    .unwrap_or(path);
-                relative.display().to_string()
-            });
-            if let Some(path) = path {
-                let x = end + 12.0;
-                let path = ellipsize(
-                    frame,
-                    &path,
-                    app.fonts.ui_small,
-                    (clip.right() - x).max(0.0),
-                );
-                ui_text_small(frame, app, x, header, &path, p.text_dim, clip);
-            }
+        if side == if view.is_unified() { RIGHT } else { LEFT }
+            && let Some(path) = view.repo_path.as_deref()
+        {
+            let path = path.display().to_string();
+            let x = end + 12.0;
+            let path = ellipsize(
+                frame,
+                &path,
+                app.fonts.ui_small,
+                (clip.right() - x).max(0.0),
+            );
+            ui_text_small(frame, app, x, header, &path, p.text_dim, clip);
         }
         after = view.is_unified().then_some(end);
     }
@@ -607,19 +537,13 @@ fn draw_body(
         y - shift.map_or(0.0, |s| s.of(side, row).unwrap_or(s.hidden))
     };
     // 第 `h` 段改动在单栏中第一行的顶边；并排时为 `None`。
-    let hunk_y =
+    let _hunk_y =
         |view: &DiffView, h: usize| unified.then(|| body.y + (view.hunk_pos(h) - pos) as f32 * lh);
     let drawn = drawn_rows(view, body, (scroll, shift), pos, lh);
-    // 各段改动的暂存状态；文件不在提交视图里、只能按文件暂存时为空，不绘制任何勾选框。
-    let inclusions: Vec<Pick> = (app.diff_entry(view)).map_or_else(Vec::new, |entry| {
-        app.git.commit.hunk_inclusions(entry, view)
-    });
     let mut chars: Vec<char> = Vec::with_capacity(256);
     let mut tokens = Vec::with_capacity(32);
     let mut number = String::new();
     let view_wrap = view.wrap();
-
-    draw_fade(app, frame, view, parts, &row_y);
 
     // 先绘制文字区和中间一栏之间的分隔线，使改动行的底色覆盖分隔线，一段改动左右连续，
     // 不被竖线切开。分隔线只绘制到该侧最后一行的下沿，不延伸到下方的空白。
@@ -679,36 +603,14 @@ fn draw_body(
             }
         };
         let shade = hunk.map(|h| row_shade(view, h));
-        // 只提交部分行的改动中，不提交的行底色变淡。
-        let line_skipped = hunk.is_some_and(|h| {
-            let start = if side == LEFT {
-                view.hunks[h].old.start
-            } else {
-                view.hunks[h].new.start
-            };
-            matches!(inclusions.get(h), Some(Pick::Lines(set))
-                if (if side == LEFT { &set.old } else { &set.new }).contains(&(line - start)))
-        });
         if let Some(shade) = shade {
-            let fill = if line_skipped {
-                shade.line.alpha(shade.line.a * SKIPPED_LINE_ALPHA)
-            } else {
-                shade.line
-            };
-            frame.rect_clipped(band, fill, 0.0, body);
-            // 单栏时行勾选框显示在加减号的位置。
-            let line_check = hunk
-                .and_then(|h| inclusions.get(h))
-                .is_some_and(|inclusion| {
-                    matches!(inclusion, Pick::Lines(_))
-                        || app.pointer.hover == Hover::Diff(DiffTarget::IncludeLine(side, line))
-                });
-            if unified && part == 0 && !line_check {
+            frame.rect_clipped(band, shade.line, 0.0, body);
+            if unified && part == 0 {
                 let sign = if side == LEFT { "−" } else { "+" };
                 frame.text(
                     FontKind::Mono,
                     app.fonts.code,
-                    parts.checks.right(),
+                    parts.signs.right(),
                     baseline,
                     sign,
                     p.gutter_text,
@@ -738,27 +640,6 @@ fn draw_body(
             let center = (mark.x + mark.w / 2.0 - 1.0, y + lh / 2.0);
             icons::chevron(frame, center, 5.0, Direction::Down, color, pane.gutter);
             hits.push((mark.intersect(body), target));
-        }
-
-        // 行勾选框：只提交部分行的改动始终显示；其他改动在鼠标移到该格时显示。
-        if let (0, Some(inclusion)) = (part, hunk.and_then(|h| inclusions.get(h))) {
-            let cell = parts.line_checks[side];
-            let rect = Rect::new(cell.x, y, cell.w, lh);
-            let hovered = app.pointer.hover == Hover::Diff(DiffTarget::IncludeLine(side, line));
-            if hovered || matches!(inclusion, Pick::Lines(_)) {
-                let on = !line_skipped && !matches!(inclusion, Pick::Skip);
-                icons::line_checkbox(
-                    frame,
-                    (rect.x + rect.w / 2.0, y + lh / 2.0),
-                    LINE_CHECK_SIZE,
-                    on,
-                    None,
-                    p.accent,
-                    p.text_dim.alpha(0.7),
-                    body,
-                );
-            }
-            hits.push((rect.intersect(body), DiffTarget::IncludeLine(side, line)));
         }
 
         let text_side = if side == LEFT {
@@ -1071,75 +952,6 @@ fn draw_body(
                     draw_hunk_focus(app, frame, parts.panes[side].rect, span, body);
                 }
             }
-        }
-    }
-
-    // 改动勾选框与每段改动右侧的第一行（右侧没有行时为插入线）同高，勾选表示提交时包含该处改动。
-    // 文件不在提交视图中时不绘制。
-    if !inclusions.is_empty() {
-        for (h, rows) in view.hunk_rows[RIGHT].iter().enumerate() {
-            let mid = if let Some(y) = hunk_y(view, h) {
-                y + lh / 2.0
-            } else if rows.is_empty() {
-                row_y(RIGHT, rows.start)
-            } else {
-                row_y(RIGHT, rows.start) + lh / 2.0
-            };
-            if mid < body.y || mid > body.bottom() {
-                continue;
-            }
-            let mid = mid.max(body.y + 10.0);
-            let c = (parts.include_x, mid);
-            // 与左侧的「»」使用同一套线条图标（`icons::line_checkbox`），仅悬停时显示底色。
-            let hovered = app.pointer.hover == Hover::Diff(DiffTarget::Include(h));
-            match inclusions.get(h) {
-                Some(Pick::Lines(_)) => icons::line_checkbox_mixed(
-                    frame,
-                    c,
-                    DIFF_BUTTON,
-                    hovered.then_some(p.hover),
-                    p.accent,
-                    body,
-                ),
-                inclusion => icons::line_checkbox(
-                    frame,
-                    c,
-                    DIFF_BUTTON,
-                    matches!(inclusion, Some(Pick::Apply)),
-                    hovered.then_some(p.hover),
-                    p.accent,
-                    p.text_dim.alpha(0.7),
-                    body,
-                ),
-            }
-            let rect = Rect::new(c.0 - 10.0, c.1 - 10.0, 20.0, 20.0);
-            hits.push((rect.intersect(body), DiffTarget::Include(h)));
-        }
-    }
-
-    // 「»」与每段改动左侧的第一行（左侧没有行时为插入线）同高，用左侧替换右侧的该段，即回滚
-    // 该处改动。右侧不是工作区的文件时不绘制。左侧为空（新文件）时同样不绘制：替换会清空整个
-    // 文件，不属于单处改动的操作；新文件的回滚在提交视图中进行。
-    if view.new.path.is_some() && !empty_side[LEFT] {
-        for (h, rows) in view.hunk_rows[LEFT].iter().enumerate() {
-            let mid = if let Some(y) = hunk_y(view, h) {
-                y + lh / 2.0
-            } else if rows.is_empty() {
-                row_y(LEFT, rows.start)
-            } else {
-                row_y(LEFT, rows.start) + lh / 2.0
-            };
-            if mid < body.y || mid > body.bottom() {
-                continue;
-            }
-            // 与右侧的勾选框使用同一套线条图标：强调色、相同的笔宽，仅悬停时显示底色。
-            // 紧贴顶边的按钮（文件开头的插入）下移半个按钮高度，避免被标题栏裁切。
-            let mid = mid.max(body.y + 10.0);
-            let c = (parts.revert_x, mid);
-            let hovered = app.pointer.hover == Hover::Diff(DiffTarget::Revert(h));
-            icons::line_replace(frame, c, hovered.then_some(p.hover), p.accent, body);
-            let rect = Rect::new(c.0 - 10.0, c.1 - 10.0, 20.0, 20.0);
-            hits.push((rect.intersect(body), DiffTarget::Revert(h)));
         }
     }
 }

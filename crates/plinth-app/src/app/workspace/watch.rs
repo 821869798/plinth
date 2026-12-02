@@ -99,7 +99,6 @@ impl App {
         self.disk.changes_due = None;
         // 换了目录或关闭了目录：原来附加的目录不再监视。
         self.watch_extra_folders();
-        self.git_folder_changed();
         let (Some(root), Some(proxy)) = (root, self.link.proxy.clone()) else {
             return;
         };
@@ -221,7 +220,6 @@ impl App {
         } else {
             self.results_touched(&changes.paths);
         }
-        self.git_paths_changed(&changes.paths, changes.rescan, changes.git);
         self.overlays.picker.index.apply(changes);
 
         self.relayout();

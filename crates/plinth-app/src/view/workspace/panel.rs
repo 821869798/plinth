@@ -6,7 +6,7 @@ use plinth_i18n::t;
 use plinth_render::{Frame, Rect};
 
 use super::*;
-use crate::app::{Focus, OutlineTarget, ResultRow, SyncState};
+use crate::app::{Focus, OutlineTarget, ResultRow};
 use crate::layout::{
     PANEL_CHEVRON, PANEL_LEFT, PANEL_TEXT, PanelButton, PanelParts, PanelTool, RowAction,
     SearchButton, SidebarView, row_actions,
@@ -69,15 +69,9 @@ pub(super) fn draw_view_tabs(app: &App, frame: &mut Frame<'_>) {
     for &(rect, view) in &tabs {
         let on = app.panels.sidebar.view == view;
         let hovered = app.pointer.hover == Hover::ViewTab(view);
-        // 图标外圈（改动小圆点的隔圈）用这一段的底色。
-        let base = if on {
-            raised
-        } else if hovered {
+        if !on && hovered {
             frame.rect_clipped(rect, p.hover, RADIUS_ROW, clip);
-            over(track_bg, p.hover)
-        } else {
-            track_bg
-        };
+        }
         // 选中的一段靠凸起的底分辨，图标与其他段一样用淡一档的字色；悬停时才加深。若选中段
         // 用正文色，选中的图标会明显重于相邻的几段。
         let color = if hovered { p.text } else { p.text_muted };
@@ -95,29 +89,8 @@ pub(super) fn draw_view_tabs(app: &App, frame: &mut Frame<'_>) {
             SidebarView::Files => icons::files(frame, center(rect), scale, color, clip),
             SidebarView::Outline => icons::list_view(frame, center(rect), color, clip),
             SidebarView::Search => icons::search(frame, center(rect), scale, color, clip),
-            SidebarView::Commit => icons::git(frame, center(rect), scale, color, clip),
-        }
-        if view == SidebarView::Commit && share >= 1.0 && app.commit_count_text().is_some() {
-            draw_change_dot(frame, p, rect, base, clip);
         }
     }
-}
-
-/// 在图标按钮 `button` 的右上角、图标外面绘制一个强调色的小圆点，表示有未提交的改动；外面
-/// 一圈按钮底色 `ring`，与按钮底色隔开。
-///
-/// 具体几个改动写在悬停提示和列表的组标题里。
-///
-/// 圆点放在图标（中心 ±7 逻辑像素）与按钮边（±14 逻辑像素）之间：压在图标上会盖住 Git 图标
-/// 右上的提交标记。
-fn draw_change_dot(frame: &mut Frame<'_>, p: &Palette, button: Rect, ring: Color, clip: Rect) {
-    let (cx, cy) = center(button);
-    let r = 2.5;
-    // 段是横着的长方形：圆点放在图标右上、段里面，不伸到底槽外。
-    let (x, y) = (cx + 11.5, cy - 6.5);
-    let dot = Rect::new(x - r, y - r, 2.0 * r, 2.0 * r);
-    frame.rect_clipped(dot.inset(-1.5, -1.5), ring, r + 1.5, clip);
-    frame.rect_clipped(dot, p.accent, r, clip);
 }
 
 /// 绘制全局搜索面板，返回有焦点的输入框的光标矩形（供输入法候选框定位）。
@@ -883,7 +856,7 @@ fn draw_match_row(
 
 /// 返回面板内按钮的悬停提示（按钮矩形和提示文本）；没有提示时返回 `None`。
 pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
-    use crate::app::{CommitTarget, DiffTarget};
+    use crate::app::DiffTarget;
     use crate::keymap::Action;
     use crate::layout::with_key;
     match app.pointer.hover {
@@ -978,108 +951,6 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
             let rect = app.hits.status.iter().find(|(_, i)| *i == item)?.0;
             Some((rect, with_key(t!("cmd-settings"), Some(Action::Settings))))
         }
-        // 分支选择器的拉取、推送、获取：写明会做什么（和谁差几个提交、推到哪儿）；不能用时写原因。
-        Hover::PickerPart(
-            part @ (crate::app::PickerPart::Pull
-            | crate::app::PickerPart::Push
-            | crate::app::PickerPart::Fetch),
-        ) => {
-            let rect = app.hits.picker_parts.iter().find(|(_, p)| *p == part)?.0;
-            let command = app.picker_action_command(part);
-            let label = app.menu_label(command);
-            let tip = if app.git.remotes.is_empty() {
-                t!("git-push-no-remote").to_owned()
-            } else {
-                label.subtitle.unwrap_or(label.title)
-            };
-            Some((rect, tip))
-        }
-        // 提交按钮：无法提交时显示原因，可以提交时显示提交目标和快捷键；按住 ⌥ 时是提交并推送。
-        Hover::Commit(CommitTarget::Commit) => {
-            use plinth_editor::git::{Head, Operation};
-            let parts = app.commit_parts();
-            let status = app.git.status.as_ref()?;
-            if app.git.commit.busy {
-                return None;
-            }
-            if let Some(reason) = app.commit_blocker(status) {
-                return Some((parts.commit, reason));
-            }
-            let name = match (status.operation, &status.head) {
-                (Some(Operation::Rebase), _) => t!("workspace-tip-continue-rebase").to_owned(),
-                (Some(op), _) => t!("workspace-tip-finish-operation", operation = op.label()),
-                (None, _) if app.git.commit.amend => t!("workspace-tip-amend").to_owned(),
-                (None, Some(Head::Branch(b))) if app.commit_pushes() => {
-                    t!("workspace-tip-commit-push-to", branch = b.as_str())
-                }
-                (None, Some(Head::Branch(b))) => t!("workspace-tip-commit-to", branch = b.as_str()),
-                (None, _) => t!("workspace-tip-commit").to_owned(),
-            };
-            let key = match (cfg!(target_os = "macos"), app.commit_pushes()) {
-                (true, true) => "⌥⌘↩",
-                (true, false) => "⌘↩",
-                (false, true) => "Ctrl+Alt+Enter",
-                (false, false) => "Ctrl+Enter",
-            };
-            Some((
-                parts.commit,
-                format!("{name}{}{key}", crate::layout::TIP_KEY),
-            ))
-        }
-        Hover::Commit(
-            target @ (CommitTarget::OpenFile(_)
-            | CommitTarget::RevertFile(_)
-            | CommitTarget::GroupRevert(_)),
-        ) => {
-            let rect = app.hits.commit.iter().find(|(_, t)| *t == target)?.0;
-            let label = match target {
-                CommitTarget::OpenFile(_) => t!("workspace-tip-open-file"),
-                CommitTarget::GroupRevert(_) => t!("menu-commit-roll-back"),
-                _ => t!("workspace-tip-revert-change"),
-            };
-            Some((rect, label.to_owned()))
-        }
-        Hover::Commit(target @ (CommitTarget::StageFile(..) | CommitTarget::GroupStage(_))) => {
-            let rect = app.hits.commit.iter().find(|(_, t)| *t == target)?.0;
-            let unstage = matches!(
-                target,
-                CommitTarget::StageFile(_, false)
-                    | CommitTarget::GroupStage(crate::app::CommitGroup::Staged)
-            );
-            let label = if unstage {
-                t!("menu-git-unstage")
-            } else {
-                t!("menu-git-stage")
-            };
-            Some((rect, label.to_owned()))
-        }
-        // 同步控件上没有文字，要做的事写在这里。
-        Hover::Commit(target @ CommitTarget::Sync) => {
-            let rect = app.hits.commit.iter().find(|(_, t)| *t == target)?.0;
-            let upstream = (app.git.branches.iter())
-                .find(|b| b.current)
-                .and_then(|b| b.upstream.as_deref())
-                .unwrap_or_default();
-            let label = match (app.git.branch.running.as_deref(), app.git_sync_state()) {
-                (Some(task), _) => t!("workspace-status-branch-running", task = task),
-                (None, SyncState::Publish) => t!("git-tip-publish").to_owned(),
-                (None, SyncState::InSync) => t!("git-tip-in-sync", upstream = upstream),
-                (None, SyncState::Push(count)) => {
-                    t!("git-tip-push", count = count, upstream = upstream)
-                }
-                (None, SyncState::Pull(count)) => {
-                    t!("git-tip-pull", count = count, upstream = upstream)
-                }
-                (None, SyncState::Both { ahead, behind }) => t!(
-                    "git-tip-both",
-                    ahead = ahead,
-                    behind = behind,
-                    upstream = upstream
-                ),
-                (None, SyncState::NoRemote | SyncState::Hidden) => t!("git-tip-fetch").to_owned(),
-            };
-            Some((rect, label))
-        }
         Hover::MarkdownToc(target @ crate::app::preview::markdown::TocTarget::Pin) => {
             let rect = app.hits.markdown_toc.iter().find(|(_, t)| *t == target)?.0;
             let label = match app.state.markdown_toc_pinned {
@@ -1097,97 +968,6 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
             };
             Some((rect, label.to_owned()))
         }
-        // 工作树一组收起时各行不可见：其他工作树有更改时在标题上提示。
-        Hover::Commit(target @ CommitTarget::Worktrees) if !app.git.commit.worktrees.open => {
-            let rect = app.hits.commit.iter().find(|(_, t)| *t == target)?.0;
-            let count = app.git_other_changes();
-            (count > 0).then(|| (rect, t!("git-tip-other-worktrees", count = count)))
-        }
-        Hover::Commit(target @ CommitTarget::WorktreeNew) => {
-            let rect = app.hits.commit.iter().find(|(_, t)| *t == target)?.0;
-            Some((rect, t!("git-branch-picker-new-worktree").to_owned()))
-        }
-        Hover::Commit(CommitTarget::Location) => None,
-        // 历史差异文件列表的显示方式按钮：写明点击后切换成哪一种。
-        Hover::LogDiffLayout => {
-            let label = if app.log_list().flat() {
-                t!("workspace-tip-show-as-tree")
-            } else {
-                t!("workspace-tip-show-as-list")
-            };
-            Some((app.log_diff_layout_button(), label.to_owned()))
-        }
-        Hover::Commit(CommitTarget::CommitMenu) => Some((
-            app.commit_parts().commit_menu,
-            t!("workspace-tip-commit-menu").to_owned(),
-        )),
-        Hover::Commit(target) => {
-            let rect = app
-                .commit_parts()
-                .tools
-                .iter()
-                .find(|(_, t)| *t == target)?
-                .0;
-            if target == CommitTarget::Log {
-                return Some((
-                    rect,
-                    with_key(t!("workspace-tip-git-log"), Some(Action::GitShowLog)),
-                ));
-            }
-            if target == CommitTarget::Refresh {
-                return Some((rect, t!("workspace-tip-git-refresh").to_owned()));
-            }
-            Some((rect, t!("workspace-tip-more-actions").to_owned()))
-        }
-        Hover::Merge(target) => {
-            use crate::app::git::merge::MergeTarget;
-            let rect = app.hits.merge.iter().find(|(_, t)| *t == target)?.0;
-            let label = match target {
-                MergeTarget::Previous => with_key(
-                    t!("workspace-tip-previous-conflict"),
-                    Some(Action::PreviousDifference),
-                ),
-                _ => with_key(
-                    t!("workspace-tip-next-conflict"),
-                    Some(Action::NextDifference),
-                ),
-            };
-            Some((rect, label))
-        }
-        // 附属工作树：写明是哪个仓库的工作树、在哪里（项目名写的是工作树自己的目录名）。
-        Hover::ProjectName => {
-            let main = app.git.main_worktree()?;
-            let root = app.git.root.as_deref()?;
-            let name = crate::app::git::worktree::worktree_name(main);
-            let path = plinth_editor::display_path(root, None);
-            let tip = t!("workspace-tip-worktree-of", name = name, path = path);
-            Some((app.hits.project, tip))
-        }
-        Hover::RulerChange(hunk) => app.ruler_tip(hunk),
-        Hover::Blame(line) => app.blame_tip(line),
-        Hover::Change(target) => {
-            use crate::app::ChangeTarget;
-            let rect = app.hits.changes.iter().find(|(_, t)| *t == target)?.0;
-            let label = match target {
-                ChangeTarget::Previous => with_key(
-                    t!("workspace-tip-previous-change"),
-                    Some(Action::PreviousDifference),
-                ),
-                ChangeTarget::Next => with_key(
-                    t!("workspace-tip-next-change"),
-                    Some(Action::NextDifference),
-                ),
-                ChangeTarget::Revert => with_key(
-                    t!("workspace-tip-revert-change"),
-                    Some(Action::GitRevertChange),
-                ),
-                ChangeTarget::ShowDiff => {
-                    with_key(t!("workspace-tip-open-diff"), Some(Action::GitShowChanges))
-                }
-                ChangeTarget::Close => t!("workspace-tip-close-esc").to_owned(),
-            };
-            Some((rect, label))
-        }
         Hover::Diff(target) => {
             let rect = app.hits.diff.iter().find(|(_, t)| *t == target)?.0;
             let label = match target {
@@ -1199,23 +979,10 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
                     t!("workspace-tip-next-change"),
                     Some(Action::NextDifference),
                 ),
-                DiffTarget::PreviousFile => with_key(
-                    t!("workspace-tip-previous-file"),
-                    Some(Action::PreviousDiffFile),
-                ),
-                DiffTarget::NextFile => {
-                    with_key(t!("workspace-tip-next-file"), Some(Action::NextDiffFile))
-                }
                 DiffTarget::Layout if app.editor.diff_unified => {
                     t!("workspace-tip-diff-side-by-side").to_owned()
                 }
                 DiffTarget::Layout => t!("workspace-tip-diff-inline").to_owned(),
-                DiffTarget::Revert(_) => with_key(
-                    t!("workspace-tip-revert-to-left"),
-                    Some(Action::GitRevertChange),
-                ),
-                DiffTarget::Include(_) => t!("workspace-tip-include-change").to_owned(),
-                DiffTarget::IncludeLine(..) => t!("workspace-tip-include-line").to_owned(),
                 _ if app.editor.active()?.diff.as_deref()?.collapses() => {
                     t!("workspace-tip-expand-unchanged").to_owned()
                 }
@@ -1223,7 +990,7 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
             };
             Some((rect, label))
         }
-        // 标签提示显示完整名称和所在目录，便于确认被截短的文件名和历史差异的版本；
+        // 标签提示显示完整名称和所在目录，便于确认被截短的文件名；
         // 关闭按钮显示快捷键。按住或拖动标签时不显示提示。
         Hover::Tab(index, close) => {
             if app.tabs.drag.is_some() {
@@ -1245,7 +1012,7 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
             });
             let label = match path.and_then(std::path::Path::parent) {
                 Some(dir) => format!("{title}\n{}", plinth_editor::display_path(dir, None)),
-                // 没有对应文件的标签（未命名文件、日志等）只在名称被截短时提示完整名称。
+                // 没有对应文件的标签（未命名文件等）只在名称被截短时提示完整名称。
                 None if hit.elided => title.into_owned(),
                 None => return None,
             };
@@ -1254,14 +1021,7 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
         Hover::TabList => Some((app.tabs.list?, t!("workspace-tip-all-tabs").to_owned())),
         Hover::ViewTab(view) => {
             let rect = app.sidebar_tabs().into_iter().find(|(_, v)| *v == view)?.0;
-            let label = match (view, app.commit_count_text()) {
-                (SidebarView::Commit, Some(count)) => {
-                    let name = t!("workspace-tip-commit-changes", count = count);
-                    with_key(&name, Some(Action::ShowCommit))
-                }
-                _ => view.label(),
-            };
-            Some((rect, label))
+            Some((rect, view.label()))
         }
         Hover::Panel(PanelButton::Tool(tool)) => {
             let parts = app.panel_parts();

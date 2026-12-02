@@ -36,18 +36,6 @@ impl App {
         if kind.is_none() && !self.notebook_sidebar() {
             menu.extend(self.folder_items(folder));
         }
-        // Git 模块开着、文件在仓库里：最后加「显示文件历史」，有更改的文件再加暂存与回滚。
-        if !self.notebook_sidebar()
-            && let Some(path) = path
-            && kind == Some(EntryKind::File)
-            && self.in_repo(path)
-        {
-            menu.extend([
-                MenuEntry::Separator,
-                MenuEntry::Item(MenuCommand::FileHistory, true),
-            ]);
-            menu.extend(self.git_change_items(path));
-        }
         menu
     }
 
@@ -97,13 +85,6 @@ impl App {
         }
 
         match command {
-            MenuCommand::FileHistory => {
-                if let Some(path) = &path {
-                    self.git_file_history(path);
-                }
-            }
-            MenuCommand::CommitCheck(on) => self.stage_paths(&[target], on),
-            MenuCommand::GitRollbackFile => self.confirm_rollback(vec![target]),
             MenuCommand::NewFile | MenuCommand::NewFolder => {
                 // 右键时已选中了那一行（空白处则取消选中），新建的位置由选中的行决定。
                 self.start_new_entry(command == MenuCommand::NewFolder);

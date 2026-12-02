@@ -19,14 +19,6 @@ impl App {
             return;
         }
 
-        // 选择器里的菜单选了一项：操作开始，选择器不再需要；取消时选择器留着。
-        if matches!(
-            menu.target,
-            MenuTarget::BranchOps(_) | MenuTarget::TagOps(_) | MenuTarget::Location(..)
-        ) {
-            self.close_picker();
-        }
-
         match menu.target {
             MenuTarget::Tree(path) => self.run_tree_command(command, path),
             MenuTarget::NotebookWorkspaces { roots, typora } => match command {
@@ -83,69 +75,7 @@ impl App {
                 _ => {}
             },
             MenuTarget::Tab(id) => self.run_tab_command(command, id),
-            MenuTarget::CommitFile(path) => self.run_commit_file_command(command, path),
-            MenuTarget::LogCommit(oid) => self.run_log_commit_command(command, &oid),
-            MenuTarget::LogFile(i, path) => self.run_log_file_command(command, i, path),
             MenuTarget::SearchResult(path, m) => self.run_search_result_command(command, path, m),
-            // 分支、储藏的下标按弹出菜单时的列表解释：菜单打开期间状态刷新后，
-            // 最新列表中相同下标的项可能是另一个分支。
-            MenuTarget::RebaseAction(row) => self.run_rebase_action_command(row, command),
-            MenuTarget::FormBase => {
-                if let MenuCommand::FormBase(i) = command {
-                    let base = i.checked_sub(1).and_then(|i| menu.branches.get(i));
-                    self.choose_form_base(base.map(|b| b.name.clone()));
-                }
-            }
-            MenuTarget::FormRemote => {
-                if let MenuCommand::FormRemote(i) = command {
-                    let remote = self.git.remotes.get(i).cloned();
-                    if remote.is_some() {
-                        self.choose_form_base(remote);
-                    }
-                }
-            }
-            MenuTarget::StatusPlaces(places) => match command {
-                MenuCommand::StatusPlace(i) => {
-                    if let Some(place) = places.get(i) {
-                        self.go_to_place(place);
-                    }
-                }
-                MenuCommand::NewWorktree => self.open_worktree_dialog(),
-                _ => {}
-            },
-            MenuTarget::LogColumns => {
-                if let MenuCommand::LogColumn(column) = command {
-                    self.toggle_log_column(column);
-                }
-            }
-            MenuTarget::LogDate => {
-                if let MenuCommand::LogSince(days) = command {
-                    self.change_log_query(|q| q.since_days = (days > 0).then_some(days));
-                }
-            }
-            MenuTarget::LogPath => match command {
-                MenuCommand::LogPath(0) => self.change_log_query(|q| q.paths.clear()),
-                MenuCommand::LogPath(i) => {
-                    if let Some(path) = self.git.log.paths.get(i - 1).cloned() {
-                        self.toggle_log_path(path);
-                    }
-                }
-                MenuCommand::LogPathOther => self.open_log_path_dialog(),
-                _ => {}
-            },
-            MenuTarget::LogAuthor if command == MenuCommand::LogAuthorMe => {
-                let me = self.git.my_email.clone();
-                self.toggle_log_author(me);
-            }
-            // 作者可以选几位：选一位加上或去掉它，「全部作者」清空。
-            MenuTarget::LogAuthor => {
-                if let MenuCommand::LogAuthor(i) = command {
-                    match i.checked_sub(1).and_then(|i| self.git.log.authors.get(i)) {
-                        Some(author) => self.toggle_log_author(author.clone()),
-                        None => self.change_log_query(|q| q.authors.clear()),
-                    }
-                }
-            }
             MenuTarget::Editor(id) => self.run_editor_command(command, id),
             MenuTarget::Markdown => match command {
                 MenuCommand::Cut => self.copy(true),
@@ -239,13 +169,6 @@ impl App {
                     && let Some(&choice) = plinth_config::AutoSave::ALL.get(i)
                 {
                     self.set_auto_save(choice);
-                }
-            }
-            MenuTarget::OpenWorktree => {
-                if let MenuCommand::OpenWorktree(i) = command
-                    && let Some(&choice) = plinth_config::WorktreeOpen::ALL.get(i)
-                {
-                    self.set_open_worktree(choice);
                 }
             }
             MenuTarget::DefaultShell => match command {
@@ -363,54 +286,6 @@ impl App {
             | MenuTarget::Encoding(id)
             | MenuTarget::ReadOnly(id)
             | MenuTarget::Language(id) => self.run_status_command(command, id),
-            MenuTarget::BranchOps(_) => {
-                if let MenuCommand::GitBranch(op, i) = command
-                    && let Some(branch) = menu.branches.get(i).cloned()
-                {
-                    self.run_branch_op(op, branch);
-                }
-            }
-            MenuTarget::TagOps(_) => {
-                if let MenuCommand::PickerTag(op, i) = command {
-                    self.run_picker_tag(op, i);
-                }
-            }
-            MenuTarget::Location(path, worktree) => match command {
-                MenuCommand::LocationThisWindow => {
-                    self.close_picker();
-                    self.switch_folder(&path);
-                }
-                MenuCommand::LocationNewWindow => self.open_in_new_window(&path),
-                MenuCommand::LocationReveal => self.reveal_in_file_manager(&path),
-                MenuCommand::LocationPrune => {
-                    self.close_picker();
-                    self.prune_worktrees();
-                }
-                MenuCommand::LocationMerge => {
-                    let tree = worktree.and_then(|i| self.git.worktrees.get(i));
-                    if let Some(name) = tree.and_then(|w| w.branch()).map(str::to_owned) {
-                        self.close_picker();
-                        self.git_merge_branch(name);
-                    }
-                }
-                MenuCommand::LocationRemove => {
-                    if let Some(i) = worktree {
-                        self.remove_worktree(i);
-                    }
-                }
-                _ => {}
-            },
-            MenuTarget::CommitMore => self.run_commit_more_command(command),
-            // 按弹出菜单时记下的那份储藏找：菜单开着的时候储藏的编号可能已经变了。
-            MenuTarget::StashRow(_) | MenuTarget::StashList => {
-                if let MenuCommand::GitStashOp(op, i) = command
-                    && let Some(stash) = menu.stashes.get(i).cloned()
-                {
-                    self.run_stash_op(op, stash);
-                }
-            }
-            MenuTarget::CommitButton => self.run_commit_button_command(command),
-            MenuTarget::LastCommit => self.run_last_commit_command(command),
             MenuTarget::TabList => {
                 if let MenuCommand::ShowTab(i) = command {
                     self.activate_tab(i);
@@ -478,10 +353,6 @@ impl App {
             return;
         }
         match command {
-            MenuCommand::ToggleBlame => self.toggle_blame(),
-            MenuCommand::GitAction(action) => {
-                self.run_action(action);
-            }
             MenuCommand::Cut => self.copy(true),
             MenuCommand::Copy => self.copy(false),
             MenuCommand::Paste => self.paste(),
@@ -526,21 +397,6 @@ impl App {
         }
 
         match command {
-            MenuCommand::FileHistory => {
-                if let Some(path) = path {
-                    self.git_file_history(&path);
-                }
-            }
-            MenuCommand::CommitCheck(on) => {
-                if let Some(path) = path {
-                    self.stage_paths(&[path], on);
-                }
-            }
-            MenuCommand::GitRollbackFile => {
-                if let Some(path) = path {
-                    self.confirm_rollback(vec![path]);
-                }
-            }
             MenuCommand::Close => self.close_tab(index),
             MenuCommand::SplitRight | MenuCommand::SplitDown => {
                 self.activate_tab(index);
@@ -637,14 +493,6 @@ impl App {
             ws.select_paths(&selection);
         }
         self.focus = Focus::Tree;
-    }
-
-    /// Git 模块开着、`path` 在仓库里。
-    pub(in crate::app) fn in_repo(&self, path: &Path) -> bool {
-        self.git.root.as_deref().is_some_and(|root| {
-            path.starts_with(root)
-                || plinth_config::files::canonicalize(path).is_ok_and(|real| real.starts_with(root))
-        })
     }
 
     /// 返回 `path` 相对于它所在的目录（打开的目录或附加的目录）的路径；不在这些目录内或就是

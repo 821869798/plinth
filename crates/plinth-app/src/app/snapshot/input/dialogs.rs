@@ -74,7 +74,7 @@ fn pixel(app: &App, (x, y): (f32, f32)) -> u32 {
     image.pixels[y * image.width as usize + x]
 }
 
-/// ⌘P 面板、跳转条、新建工作树对话框和窗口中画出来的提示框出现时整张淡入并放大，关闭后按
+/// ⌘P 面板、跳转条、表单对话框和窗口中画出来的提示框出现时整张淡入并放大，关闭后按
 /// 关闭前的最后一帧淡出，与设置浮层共用同一套动画；淡出结束后丢弃保存的卡片。
 #[test]
 fn dialogs_fade_in_and_out_like_settings() {
@@ -82,15 +82,17 @@ fn dialogs_fade_in_and_out_like_settings() {
     for (card, open) in [
         (Card::Picker, Action::QuickOpen),
         (Card::Bar, Action::GoToLine),
-        (Card::Dialog, Action::GitNewWorktree),
-        (Card::Alert, Action::GitNewWorktree),
+        (Card::Dialog, Action::QuickOpen),
+        (Card::Alert, Action::QuickOpen),
     ] {
         let mut app = app_with(&dir.join("short.rs"), false);
         paint(&mut app);
         if card == Card::Dialog {
-            // 示例目录不是 Git 仓库，Git 模块也没有启用：直接打开对话框。
-            app.git.status = Some(Default::default());
-            app.open_worktree_dialog();
+            app.show_form_dialog(
+                crate::app::dialog::FormKind::RenameGroup,
+                crate::app::TextField::default(),
+                crate::layout::DialogPart::Branch,
+            );
         } else if card == Card::Alert {
             let buttons = vec![
                 crate::app::AlertButton::new("好"),

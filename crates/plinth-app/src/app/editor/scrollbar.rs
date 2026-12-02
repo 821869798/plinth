@@ -37,12 +37,8 @@ pub(crate) enum ScrollArea {
     TreeHorizontal,
     /// 全局搜索的结果列表。
     Panel,
-    /// 提交视图的改动列表。
-    Commit,
     /// 文件视图底部大纲的符号列表。
     Outline,
-    /// Git 日志左侧的分支面板。
-    LogBranches,
     /// 设置页的内容，包括快捷键列表。
     Settings,
     /// 终端面板的回滚缓冲。
@@ -69,7 +65,7 @@ pub(crate) enum ScrollArea {
 
 impl ScrollArea {
     /// 全部区域，遍历时用。
-    const ALL: [ScrollArea; 21] = [
+    const ALL: [ScrollArea; 19] = [
         ScrollArea::Editor,
         ScrollArea::EditorHorizontal,
         ScrollArea::DiffLeftHorizontal,
@@ -77,9 +73,7 @@ impl ScrollArea {
         ScrollArea::Tree,
         ScrollArea::TreeHorizontal,
         ScrollArea::Panel,
-        ScrollArea::Commit,
         ScrollArea::Outline,
-        ScrollArea::LogBranches,
         ScrollArea::Settings,
         ScrollArea::Terminal,
         ScrollArea::CardGrid,
@@ -103,9 +97,7 @@ impl ScrollArea {
             ScrollArea::Tree => Some(Scrollbar::Tree),
             ScrollArea::TreeHorizontal => Some(Scrollbar::TreeHorizontal),
             ScrollArea::Panel => Some(Scrollbar::Panel),
-            ScrollArea::Commit => Some(Scrollbar::Commit),
             ScrollArea::Outline => Some(Scrollbar::Outline),
-            ScrollArea::LogBranches => Some(Scrollbar::LogBranches),
             ScrollArea::Settings => Some(Scrollbar::Settings),
             ScrollArea::Terminal => Some(Scrollbar::Terminal),
             ScrollArea::CardGrid => Some(Scrollbar::CardGrid),
@@ -321,9 +313,6 @@ impl App {
             }
             // 鼠标在展开了完整名称的一行上：不唤出文件树的滚动条。
             if area == ScrollArea::Tree && self.over_tree_overflow_row(y) {
-                return false;
-            }
-            if area == ScrollArea::Commit && self.over_commit_overflow_row(y) {
                 return false;
             }
             self.scroll.bars.reveals[area as usize]

@@ -351,8 +351,6 @@ impl App {
             self.overlays.context_menu = Some(ContextMenu {
                 target: crate::app::input::context_menu::MenuTarget::Folder,
                 entries: Vec::new(),
-                branches: Vec::new(),
-                stashes: Vec::new(),
                 popup: Some(popup),
             });
             self.overlays.menu_button = Some(MenuButton::Crumb(index));

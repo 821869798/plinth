@@ -7,18 +7,15 @@
 use super::*;
 
 use crate::app::animation::SCROLL_GLIDE;
-use crate::app::git::commit::COMMIT_ROW;
 use crate::app::scroll::editor::GLIDE_MIN_ROWS;
 
 /// 只保存一个竖直滚动位置的区域，见 [`App::pane_scroll`]；绘制前逐一对齐。
-const PANES: [ScrollTarget; 9] = [
+const PANES: [ScrollTarget; 7] = [
     ScrollTarget::Picker,
     ScrollTarget::Tabs,
-    ScrollTarget::Commit,
     ScrollTarget::Outline,
     ScrollTarget::Results,
     ScrollTarget::Tree,
-    ScrollTarget::LogDetails,
     ScrollTarget::Markdown,
     ScrollTarget::Pdf,
 ];
@@ -114,10 +111,7 @@ impl App {
     fn pane_row(&self, target: ScrollTarget) -> f32 {
         match target {
             ScrollTarget::Picker => PICKER_ROW,
-            ScrollTarget::Commit => COMMIT_ROW,
-            ScrollTarget::Markdown | ScrollTarget::Pdf | ScrollTarget::LogDetails => {
-                self.fonts.line_height
-            }
+            ScrollTarget::Markdown | ScrollTarget::Pdf => self.fonts.line_height,
             _ => TREE_ROW,
         }
     }

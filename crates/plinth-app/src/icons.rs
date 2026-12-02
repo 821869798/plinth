@@ -46,10 +46,6 @@ const DOT: f32 = 2.4;
 /// 箭头只有两笔，按 `STROKE` 绘制时视觉重量高于同一行的文字，因此单独取更细的笔宽；取值为
 /// 调参结果，作用范围限于上述三类箭头。
 const CHEVRON_STROKE: f32 = 1.2;
-/// 勾选框内的勾与差异视图「»」按钮的笔宽（逻辑像素）。
-///
-/// 两者在差异视图里并排显示，取同一个值以保证笔画粗细一致；取值为调参结果。
-const MARK_STROKE: f32 = 1.5;
 /// 文件图标的宽度（逻辑像素）。
 pub const FILE_WIDTH: f32 = 12.0;
 /// 目录图标的宽度（逻辑像素），也是文件树中目录图标与文件图标所占列的列宽。
@@ -409,19 +405,6 @@ pub fn return_key(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, cli
     frame.stroke(&shapes, RING_STROKE, color, clip);
 }
 
-/// 绘制「发布」图标，约 10×11，和「刷新」图标等高：向上的箭头，下面是托盘。
-pub fn upload(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
-    let (top, bottom) = (cy - RING, cy + RING);
-    let arm = 3.0;
-    let shapes = [
-        Stroke::Line(cx, top, cx, cy + 2.5),
-        Stroke::Line(cx, top, cx - arm, top + arm),
-        Stroke::Line(cx, top, cx + arm, top + arm),
-        Stroke::Line(cx - 5.0, bottom, cx + 5.0, bottom),
-    ];
-    frame.stroke(&shapes, RING_STROKE, color, clip);
-}
-
 /// 绘制「下载」图标，约 10×11，和「发布」图标上下对称：向下的箭头，下面是托盘。
 pub fn download(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
     let (top, bottom) = (cy - RING, cy + RING);
@@ -504,53 +487,6 @@ pub fn refresh_turned(
     frame.stroke(&shapes, RING_STROKE, color, clip);
 }
 
-/// 绘制「同步」图标，约 12×12：同一个圆上相对的两段圆弧，各从 9 点钟（3 点钟）顺时针画到
-/// 右上（左下）45° 处，再顺着切线接到一个横平竖直的直角箭头。
-///
-/// 用于与远程交换提交的操作；只重读本地状态的操作用 [`refresh`]。
-pub fn sync(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    sync_turned(frame, center, 0.0, color, clip);
-}
-
-/// 绘制按 `turn`（圈数，可为任意实数）顺时针旋转后的「同步」图标，表示同步正在进行。
-pub fn sync_turned(
-    frame: &mut Frame<'_>,
-    (cx, cy): (f32, f32),
-    turn: f32,
-    color: Color,
-    clip: Rect,
-) {
-    // 圆弧半径（逻辑像素）。
-    let r = 5.4;
-    // 箭头的直角离圆心横向 `r`、纵向 `corner`；两臂沿横竖方向伸出 `arm`。
-    let (corner, arm) = (2.4, 3.0);
-    let base = turn.rem_euclid(1.0) * 2.0 * PI;
-    let (sin, cos) = base.sin_cos();
-    let at = |x: f32, y: f32| (cx + x * cos - y * sin, cy + x * sin + y * cos);
-    // 右上的一半；`flip` 为 -1 时是左下的一半（绕圆心转半圈）。
-    let half = |flip: f32| {
-        let mut from = -PI + base + if flip < 0.0 { PI } else { 0.0 };
-        // 起点映射到 -π 至 π 之间，理由同 `refresh_turned`。
-        while from >= PI {
-            from -= 2.0 * PI;
-        }
-        let end = r * FRAC_1_SQRT_2;
-        let (ex, ey) = at(flip * end, -flip * end);
-        let (tx, ty) = at(flip * r, -flip * corner);
-        let (ux, uy) = at(flip * r, -flip * (corner + arm));
-        let (lx, ly) = at(flip * (r - arm), -flip * corner);
-        [
-            Stroke::Arc(cx, cy, r, from, from + 0.75 * PI),
-            Stroke::Line(ex, ey, tx, ty),
-            Stroke::Line(tx, ty, ux, uy),
-            Stroke::Line(tx, ty, lx, ly),
-        ]
-    };
-    let [a, b, c, d] = half(1.0);
-    let [e, f, g, h] = half(-1.0);
-    frame.stroke(&[a, b, c, d, e, f, g, h], RING_STROKE, color, clip);
-}
-
 /// 绘制「全部折叠」图标，11×12：圆角卡片内一道横线，卡片上方露出后面一张较窄卡片的上沿，表示
 /// 卡片叠放。
 pub fn collapse_all(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
@@ -585,21 +521,6 @@ pub fn list_view(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip
     let lines = rows.map(|y| Stroke::Line(cx - 2.0, y, cx + 6.0, y));
     frame.stroke(&dots, 2.0, color, clip);
     frame.stroke(&lines, RING_STROKE, color, clip);
-}
-
-/// 绘制「以树形显示」图标，约 12×10：顶格一道横线，其下两道缩进的横线，左侧的竖线和短横线
-/// 把它们连到上一行，表示目录与其中的文件。
-pub fn tree_view(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
-    let (trunk, child) = (cx - 4.0, cx - 1.0);
-    let shapes = [
-        Stroke::Line(cx - 6.0, cy - 4.0, cx + 6.0, cy - 4.0),
-        Stroke::Line(trunk, cy - 4.0, trunk, cy + 4.0),
-        Stroke::Line(trunk, cy, child, cy),
-        Stroke::Line(trunk, cy + 4.0, child, cy + 4.0),
-        Stroke::Line(child + 1.5, cy, cx + 6.0, cy),
-        Stroke::Line(child + 1.5, cy + 4.0, cx + 6.0, cy + 4.0),
-    ];
-    frame.stroke(&shapes, RING_STROKE, color, clip);
 }
 
 /// 绘制「更多操作」图标，12×2：横排三个圆点，相邻圆心间距 4.5 逻辑像素，点径 2 逻辑像素。
@@ -655,66 +576,6 @@ pub fn search(frame: &mut Frame<'_>, (cx, cy): (f32, f32), scale: f32, color: Co
     frame.stroke(&shapes, STROKE, color, clip);
 }
 
-/// 绘制 Git 图标，约 14×14：线条风格，图形由 `branch_shape` 给出（一条主干、两个提交、一道
-/// 四分之一圆弧），笔宽 `STROKE`，提交圆环内不铺底色，与 `files`、`search` 等顶栏图标风格
-/// 一致。
-///
-/// `scale` 是相对原大小的缩放倍数，笔宽不变。
-pub fn git(frame: &mut Frame<'_>, center: (f32, f32), scale: f32, color: Color, clip: Rect) {
-    branch_shape(frame, center, (0.7 * scale, STROKE), color, None, clip);
-}
-
-/// 分支图形：在 24×24 的设计稿坐标系上绘制，按 `unit` 缩放（实际尺寸约 18·`unit` 逻辑像素），
-/// 中心在 `(cx, cy)`，笔宽 `width`。
-///
-/// 左侧一条主干自上而下，下端为一个提交（圆环）；右上方为另一个提交，由它的下沿起一道四分之一
-/// 圆弧向下弯折，收在主干下端提交的右沿，表示分出的分支重新合并。`fill` 为圆环内铺的底色，
-/// 为 `None` 时环内不铺底色。
-fn branch_shape(
-    frame: &mut Frame<'_>,
-    (cx, cy): (f32, f32),
-    (unit, width): (f32, f32),
-    color: Color,
-    fill: Option<Color>,
-    clip: Rect,
-) {
-    let at = |x: f32, y: f32| (cx + (x - 12.0) * unit, cy + (y - 12.0) * unit);
-    let r = 3.0 * unit;
-    let tip = at(18.0, 6.0);
-    let base = at(6.0, 18.0);
-    let (trunk_x, trunk_top) = at(6.0, 3.0);
-    let bend = at(9.0, 9.0);
-    if let Some(fill) = fill {
-        let inner = r - width / 2.0;
-        for (x, y) in [tip, base] {
-            let disk = Rect::new(x - inner, y - inner, 2.0 * inner, 2.0 * inner);
-            frame.rect_clipped(disk, fill, inner, clip);
-        }
-    }
-    let shapes = [
-        Stroke::Line(trunk_x, trunk_top, trunk_x, base.1 - r),
-        Stroke::Circle(tip.0, tip.1, r),
-        Stroke::Circle(base.0, base.1, r),
-        Stroke::Arc(bend.0, bend.1, 9.0 * unit, 0.0, FRAC_PI_2),
-    ];
-    frame.stroke(&shapes, width, color, clip);
-}
-
-/// 绘制「回滚」图标，12×10：一道折返后指向左侧的箭头，表示撤回改动。
-pub fn rollback(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
-    let lines = [
-        // 箭杆：自右下向上，再折向左侧。
-        Stroke::Line(cx + 5.0, cy + 5.0, cx + 5.0, cy),
-        Stroke::Line(cx + 5.0, cy, cx + 4.0, cy - 1.5),
-        Stroke::Line(cx + 4.0, cy - 1.5, cx + 2.5, cy - 2.0),
-        Stroke::Line(cx + 2.5, cy - 2.0, cx - 5.0, cy - 2.0),
-        // 箭头。
-        Stroke::Line(cx - 5.0, cy - 2.0, cx - 2.0, cy - 5.0),
-        Stroke::Line(cx - 5.0, cy - 2.0, cx - 2.0, cy + 1.0),
-    ];
-    frame.stroke(&lines, STROKE, color, clip);
-}
-
 /// 绘制对勾图标，约 `size` 宽：短的一笔向右下，长的一笔向右上，两笔比例与勾选框内的勾一致。
 pub fn check(frame: &mut Frame<'_>, (cx, cy): (f32, f32), size: f32, color: Color, clip: Rect) {
     let h = size / 2.0;
@@ -723,194 +584,6 @@ pub fn check(frame: &mut Frame<'_>, (cx, cy): (f32, f32), size: f32, color: Colo
         Stroke::Line(cx - h * 0.3, cy + h * 0.65, cx + h, cy - h * 0.7),
     ];
     frame.stroke(&lines, STROKE, color, clip);
-}
-
-/// 绘制「历史」图标，约 13×13：与 `refresh` 相同的圆、笔宽和箭头，方向相反（逆时针），圆内
-/// 增加时针与分针，表示查看提交记录。
-///
-/// 视觉重量与标题行的 `refresh`、`collapse_all` 等按钮一致。
-pub fn history(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
-    let r = RING;
-    // 圆弧自 10 点半顺时针画到 9 点钟：缺口位于左上，箭头尖位于 9 点钟方向稍上方，两臂分别
-    // 朝上和朝右。
-    let (ex, ey) = (cx - r * FRAC_1_SQRT_2, cy - r * FRAC_1_SQRT_2);
-    let (tx, ty) = (cx - r, cy - r * 0.45);
-    let arm = 3.0;
-    let shapes = [
-        Stroke::Arc(cx, cy, r, -0.75 * PI, PI),
-        Stroke::Line(ex, ey, tx, ty),
-        Stroke::Line(tx, ty, tx, ty - arm),
-        Stroke::Line(tx, ty, tx + arm, ty),
-        // 指针：时针朝上，分针朝右下。
-        Stroke::Line(cx, cy - r * 0.55, cx, cy),
-        Stroke::Line(cx, cy, cx + r * 0.45, cy + r * 0.3),
-    ];
-    frame.stroke(&shapes, RING_STROKE, color, clip);
-}
-
-/// 绘制「并排比较」图标，约 12×11：一个圆角框，中央一道竖线分成左右两栏，两栏内各一道短横。
-pub fn compare(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
-    let (l, r, t, b) = (cx - 6.0, cx + 6.0, cy - 5.5, cy + 5.5);
-    let marks = [
-        Stroke::Line(cx, t, cx, b),
-        Stroke::Line(l + 2.5, cy, cx - 2.5, cy),
-        Stroke::Line(cx + 2.5, cy, r - 2.5, cy),
-    ];
-    let lines: Strokes<11> = joined(&[&rounded_outline(l, t, 12.0, 11.0, 1.5), &marks]);
-    frame.stroke(lines.as_slice(), STROKE, color, clip);
-}
-
-/// 绘制小号分支图标，约 10×10：图形与 `git` 相同（`branch_shape`），线条更细，圆环内不铺
-/// 底色，用于状态栏与侧栏分支名旁的小号文字。
-pub fn branch_small(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    branch_shape(frame, center, (0.56, 1.25), color, None, clip);
-}
-
-/// 日志中引用徽章上的图标，表明引用的种类。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RefMark {
-    /// 本地分支。
-    Branch,
-    /// 远程分支。
-    Remote,
-    /// 标签。
-    Tag,
-    /// 直接指向提交的 `HEAD`。
-    Commit,
-}
-
-/// 绘制引用徽章上的图标，约 9×9，笔宽 1 逻辑像素：与徽章中 12 号的文字相称。
-///
-/// 本地分支用分支图形（`branch_shape`），远程分支是一朵云，标签是尖端朝左的吊牌，直接指向提交
-/// 的 `HEAD` 是提交图中的一个节点。
-pub fn ref_mark(
-    frame: &mut Frame<'_>,
-    mark: RefMark,
-    (cx, cy): (f32, f32),
-    color: Color,
-    clip: Rect,
-) {
-    const WIDTH: f32 = 1.0;
-    match mark {
-        RefMark::Branch => branch_shape(frame, (cx, cy), (0.5, WIDTH), color, None, clip),
-        RefMark::Remote => {
-            let base = cy + 3.0;
-            let shapes = [
-                Stroke::Arc(cx - 2.2, cy + 0.8, 2.2, FRAC_PI_2, 1.5 * PI),
-                Stroke::Arc(cx + 0.2, cy - 0.4, 2.8, -0.9 * PI, -0.1 * PI),
-                Stroke::Arc(cx + 2.7, cy + 1.2, 1.8, -FRAC_PI_2, FRAC_PI_2),
-                Stroke::Line(cx - 2.2, base, cx + 2.7, base),
-            ];
-            frame.stroke(&shapes, WIDTH, color, clip);
-        }
-        RefMark::Tag => {
-            let (tip, neck, end) = (cx - 4.5, cx - 1.5, cx + 4.0);
-            let (top, bottom) = (cy - 3.5, cy + 3.5);
-            let shapes = [
-                Stroke::Line(tip, cy, neck, top),
-                Stroke::Line(neck, top, end, top),
-                Stroke::Line(end, top, end, bottom),
-                Stroke::Line(end, bottom, neck, bottom),
-                Stroke::Line(neck, bottom, tip, cy),
-                Stroke::Circle(cx - 0.8, cy, 0.6),
-            ];
-            frame.stroke(&shapes, WIDTH, color, clip);
-        }
-        RefMark::Commit => {
-            let shapes = [
-                Stroke::Circle(cx, cy, 2.5),
-                Stroke::Line(cx - 4.5, cy, cx - 2.5, cy),
-                Stroke::Line(cx + 2.5, cy, cx + 4.5, cy),
-            ];
-            frame.stroke(&shapes, WIDTH, color, clip);
-        }
-    }
-}
-
-/// 绘制小号「拉取」图标，约 10×10，笔宽 1.25：指向左下的箭头，提交从远程落到本地。
-pub fn pull_small(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
-    let (far, near, arm) = (4.5, -4.5, 5.0);
-    let (x, y) = (cx + near, cy - near);
-    let shapes = [
-        Stroke::Line(cx + far, cy - far, x, y),
-        Stroke::Line(x, y, x, y - arm),
-        Stroke::Line(x, y, x + arm, y),
-    ];
-    frame.stroke(&shapes, 1.25, color, clip);
-}
-
-/// 绘制小号「推送」图标，约 10×10，笔宽 1.25：指向右上的箭头，与 [`pull_small`] 方向相反。
-pub fn push_small(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
-    let (far, arm) = (4.5, 5.0);
-    let (x, y) = (cx + far, cy - far);
-    let shapes = [
-        Stroke::Line(cx - far, cy + far, x, y),
-        Stroke::Line(x, y, x - arm, y),
-        Stroke::Line(x, y, x, y + arm),
-    ];
-    frame.stroke(&shapes, 1.25, color, clip);
-}
-
-/// 绘制列表各行名字前面的引用图标，约 12×10，笔宽 1.25 逻辑像素：与 [`branch_small`] 同样粗细，
-/// 用在小号文字旁。图形与 [`ref_mark`] 相同，按列表的行放大，横向不再压在 9 以内。
-pub fn ref_icon(
-    frame: &mut Frame<'_>,
-    mark: RefMark,
-    (cx, cy): (f32, f32),
-    color: Color,
-    clip: Rect,
-) {
-    const WIDTH: f32 = 1.25;
-    match mark {
-        RefMark::Branch => branch_small(frame, (cx, cy), color, clip),
-        RefMark::Remote => {
-            let base = cy + 4.0;
-            let shapes = [
-                Stroke::Arc(cx - 3.2, cy + 1.0, 3.0, FRAC_PI_2, 1.5 * PI),
-                Stroke::Arc(cx, cy - 0.6, 3.6, -0.9 * PI, -0.1 * PI),
-                Stroke::Arc(cx + 3.4, cy + 1.15, 2.85, -FRAC_PI_2, FRAC_PI_2),
-                Stroke::Line(cx - 3.2, base, cx + 3.4, base),
-            ];
-            frame.stroke(&shapes, WIDTH, color, clip);
-        }
-        RefMark::Tag => {
-            let (tip, neck, end) = (cx - 6.0, cx - 2.0, cx + 5.5);
-            let (top, bottom, c) = (cy - 4.5, cy + 4.5, 1.5);
-            let shapes = [
-                Stroke::Line(tip, cy, neck, top),
-                Stroke::Line(neck, top, end - c, top),
-                Stroke::Arc(end - c, top + c, c, -FRAC_PI_2, 0.0),
-                Stroke::Line(end, top + c, end, bottom - c),
-                Stroke::Arc(end - c, bottom - c, c, 0.0, FRAC_PI_2),
-                Stroke::Line(end - c, bottom, neck, bottom),
-                Stroke::Line(neck, bottom, tip, cy),
-                Stroke::Circle(cx - 1.5, cy, 0.9),
-            ];
-            frame.stroke(&shapes, WIDTH, color, clip);
-        }
-        RefMark::Commit => {
-            let shapes = [
-                Stroke::Circle(cx, cy, 3.0),
-                Stroke::Line(cx - 6.5, cy, cx - 3.0, cy),
-                Stroke::Line(cx + 3.0, cy, cx + 6.5, cy),
-            ];
-            frame.stroke(&shapes, WIDTH, color, clip);
-        }
-    }
-}
-
-/// 绘制项目徽章右下角的工作树记号，约 9×9：一个底色为 `fill` 的圆，外圈为 `ring`（与徽章底色
-/// 隔开），内部为缩小的分支图形（`branch_shape`）。
-pub fn worktree_mark(
-    frame: &mut Frame<'_>,
-    (cx, cy): (f32, f32),
-    (ring, fill, color): (Color, Color, Color),
-    clip: Rect,
-) {
-    for (r, c) in [(6.0, ring), (4.75, fill)] {
-        frame.rect_clipped(Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r), c, r, clip);
-    }
-    branch_shape(frame, (cx, cy), (0.27, 1.0), color, None, clip);
 }
 
 /// 绘制侧栏开关图标，16×14：线条风格，一个圆角窗框，左侧一道短竖线表示侧栏。

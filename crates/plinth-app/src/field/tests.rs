@@ -187,7 +187,7 @@ fn view_maps_x_to_nearest_boundary() {
 
 #[test]
 fn multiline_fields_keep_newlines_and_move_by_rows() {
-    let mut field = TextField::multiline();
+    let mut field = TextField::with_text("", true);
     field.insert("第一行\r\n第二行\rthird");
     assert_eq!(field.text(), "第一行\n第二行\nthird");
     // 单行输入框只取第一行。
@@ -259,15 +259,15 @@ fn multiline_fields_keep_newlines_and_move_by_rows() {
 
 #[test]
 fn editing_a_recalled_entry_stops_browsing_history() {
-    let mut field = TextField::multiline();
+    let mut field = TextField::with_text("", true);
     field.insert("first");
     field.remember();
     field.set_text("");
     assert!(field.recall(true));
     assert_eq!(field.text(), "first");
-    assert!(field.recalling());
+    assert!(field.history.cursor.is_some());
     field.insert(" edited");
-    assert!(!field.recalling());
+    assert!(field.history.cursor.is_none());
 }
 
 /// 回归测试：撤销栈每一步都存整段文字，只按步数限制时，粘贴一大段文字后每改一次都会在栈里
@@ -298,7 +298,7 @@ fn undo_keeps_a_bounded_amount_of_text() {
 
 /// 三个显示行、每个字素宽 10 的多行输入框：`aaaa ` 之后因宽度不足折行，`bb` 之后是换行符。
 fn wrapped() -> TextField {
-    let mut field = TextField::multiline();
+    let mut field = TextField::with_text("", true);
     field.insert("aaaa bb\ncccccc");
     let stops = [
         (0, 0.0),

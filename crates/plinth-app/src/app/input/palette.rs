@@ -129,8 +129,6 @@ impl App {
         self.overlays.picker.notebook = None;
         self.finish_name_input();
         self.overlays.picker.places = None;
-        self.overlays.picker.branch_rows = None;
-        self.overlays.picker.location_rows = None;
         self.overlays.picker.folders = false;
         self.overlays.picker.languages = false;
         self.overlays.picker.open = true;
@@ -161,8 +159,6 @@ impl App {
         self.overlays.picker.notebook.is_none()
             && self.overlays.picker.property.is_none()
             && self.overlays.picker.places.is_none()
-            && !self.picker_lists_branches()
-            && !self.picker_lists_locations()
             && !self.overlays.picker.folders
             && !self.overlays.picker.languages
             && self.overlays.picker.input.text().starts_with('>')

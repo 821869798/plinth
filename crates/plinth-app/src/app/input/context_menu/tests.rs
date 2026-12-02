@@ -4,28 +4,24 @@ use super::*;
 
 #[test]
 fn menu_items_are_numbered_in_display_order() {
-    use crate::app::git::branch::BranchOp;
     let entries = vec![
-        MenuEntry::Item(MenuCommand::GitFetch, true),
+        MenuEntry::Item(MenuCommand::NewFile, true),
         MenuEntry::Separator,
         MenuEntry::Submenu(
-            "分支".to_owned(),
+            "缩进".to_owned(),
             vec![
-                MenuEntry::Item(MenuCommand::GitBranch(BranchOp::Rebase, 42), true),
-                MenuEntry::Item(MenuCommand::GitBranch(BranchOp::Delete, 20_000), false),
+                MenuEntry::Item(MenuCommand::IndentSize(4), true),
+                MenuEntry::Item(MenuCommand::IndentSize(8), false),
             ],
         ),
-        MenuEntry::Item(MenuCommand::LogAuthor(30_000), true),
+        MenuEntry::Item(MenuCommand::CopyPath, true),
     ];
     let at = |tag| MenuEntry::command_at(&entries, tag);
-    assert_eq!(at(1), Some(MenuCommand::GitFetch));
-    assert_eq!(at(2), Some(MenuCommand::GitBranch(BranchOp::Rebase, 42)));
+    assert_eq!(at(1), Some(MenuCommand::NewFile));
+    assert_eq!(at(2), Some(MenuCommand::IndentSize(4)));
     // 序号再大也不会串到别的命令上。
-    assert_eq!(
-        at(3),
-        Some(MenuCommand::GitBranch(BranchOp::Delete, 20_000))
-    );
-    assert_eq!(at(4), Some(MenuCommand::LogAuthor(30_000)));
+    assert_eq!(at(3), Some(MenuCommand::IndentSize(8)));
+    assert_eq!(at(4), Some(MenuCommand::CopyPath));
     assert_eq!(at(0), None);
     assert_eq!(at(5), None);
     assert_eq!(at(-1), None);

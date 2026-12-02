@@ -19,8 +19,6 @@ pub struct Hits {
     pub(crate) folded: Vec<(Rect, usize)>,
     /// 超长行截断说明中「显示整行」的可点击区域和行号，绘制时记录。
     pub(crate) long_lines: Vec<(Rect, usize)>,
-    /// 提交视图中的可点击区域，绘制时更新。
-    pub(crate) commit: Vec<(Rect, CommitTarget)>,
     /// 冲突卡片及其按钮的位置，绘制时记录；当前文档没有冲突时为 `None`。
     pub(crate) conflict_card: Option<(Rect, Vec<(Rect, ConflictAction)>)>,
     /// 侧栏标题行项目名的可点击区域，绘制时填入。
@@ -48,18 +46,8 @@ pub struct Hits {
     pub(crate) tabs: Vec<TabHit>,
     /// 绘制时记下的可点击位置。
     pub(crate) outline: Vec<(Rect, OutlineTarget)>,
-    /// 可点击的区域，绘制时更新。
-    pub(crate) log: Vec<(Rect, crate::app::git::log::LogTarget)>,
-    /// 可点击的区域，绘制时更新。
-    pub(crate) merge: Vec<(Rect, crate::app::git::merge::MergeTarget)>,
-    /// 右上角的卡片；没有时为 `None`。
-    pub(crate) merge_card: Option<Rect>,
     /// 标签栏上各个按钮的位置，绘制时记下。
     pub(crate) terminal: Vec<(Rect, crate::app::terminal::HeaderHit)>,
-    /// 卡片上可点击的控件，绘制时更新。
-    pub(crate) changes: Vec<(Rect, ChangeTarget)>,
-    /// 卡片的位置，绘制时更新；点击卡片外部时关闭卡片。
-    pub(crate) changes_card: Option<Rect>,
     /// 提示条的位置，绘制时记录；提示条浮在编辑区上方，点击、悬停和右键都不穿透到下方的文字。
     pub(crate) notice_card: Option<Rect>,
     /// 提示条上按钮的位置，绘制时记录。
@@ -132,7 +120,6 @@ impl Hits {
             placeholder,
             folded,
             long_lines,
-            commit,
             conflict_card,
             project,
             diff,
@@ -147,12 +134,7 @@ impl Hits {
             picker_parts,
             tabs,
             outline,
-            log,
-            merge,
-            merge_card,
             terminal,
-            changes,
-            changes_card,
             notice_card,
             notice_button,
             markdown_links,
@@ -184,7 +166,6 @@ impl Hits {
         placeholder.clear();
         folded.clear();
         long_lines.clear();
-        commit.clear();
         *conflict_card = None;
         *project = Rect::default();
         diff.clear();
@@ -199,12 +180,7 @@ impl Hits {
         picker_parts.clear();
         tabs.clear();
         outline.clear();
-        log.clear();
-        merge.clear();
-        *merge_card = None;
         terminal.clear();
-        changes.clear();
-        *changes_card = None;
         *notice_card = None;
         *notice_button = None;
         markdown_links.clear();

@@ -20,8 +20,9 @@ use plinth_render::{Color, FontKind, Frame, Rect};
 
 use super::*;
 use crate::app::Focus;
-use crate::app::MARK_W;
 use crate::app::terminal::strip::TAB_GAP;
+/// 终端命令块色带的宽度（逻辑像素）。
+const MARK_W: f32 = 3.0;
 use crate::app::terminal::{
     BAND_X, BlockHit, FIND_OPTIONS_MIN, FindPart, HeaderHit, TabEnd, TermTab, ViewRow,
     format_duration, header_height, tab_inset,

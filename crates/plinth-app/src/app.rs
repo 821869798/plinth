@@ -5,10 +5,10 @@
 //! [`Action`](crate::keymap::Action)，或直接修改状态。
 
 pub(crate) mod animation;
+pub(crate) mod dialog;
 pub(crate) mod diff;
 pub(crate) mod editor;
 mod fields;
-pub(crate) mod git;
 pub(crate) mod hits;
 mod input;
 mod lifecycle;
@@ -38,13 +38,6 @@ pub use editor::hint::NameHint;
 pub(crate) use editor::scrollbar::{ScrollArea, Scrollbars, ThumbLook};
 pub use editor::sticky::StickyRow;
 pub(crate) use editor::sticky::{place_sticky_rows, sticky_limit};
-pub(crate) use git::branch::picker::{GitAnchor, PickerPart};
-pub(crate) use git::changes::{ChangeTarget, MARK_W, mark_x, ruler_rows};
-pub(crate) use git::commit::{
-    COMMIT_ROW, CommitGroup, CommitLabels, CommitName, CommitOverflow, CommitParts, CommitRow,
-    CommitRows, CommitScope, CommitSort, CommitTarget, DRAWER_TOP, MESSAGE_LINE, MESSAGE_PAD,
-    OtherGroup, OtherRow, StashLine, StashView, SyncState, WorktreeLine,
-};
 pub(crate) use input::context_menu::{
     CHECK_COLUMN, ICON_COLUMN, MenuIcon, POPUP_PAD, POPUP_TEXT_X, PopupLevel, PopupMenu, PopupRow,
     folder_rows,
@@ -63,7 +56,7 @@ pub(crate) use scroll::ScrollTarget;
 pub(crate) use settings::shortcuts::KeyEdit;
 pub use settings::{DialogCache, SettingsState};
 pub(crate) use status::language_picker::LanguageRow;
-pub use status::motion::{StatusEntry, StatusKey, StatusMotion, StatusRow};
+pub use status::motion::{StatusEntry, StatusKey, StatusMotion};
 pub use status::status_bar::{StatusItem, indent_label};
 pub use workspace::file_drop::DropZone;
 pub use workspace::files::{Pick, PlaceholderAction, TabBar, TabHit};
@@ -75,7 +68,7 @@ pub(crate) use workspace::outline::{
 pub use workspace::outline::{OutlineEmpty, OutlineKind, OutlineState, OutlineTarget};
 pub use workspace::picker::{
     PICKER_ICON_X, PICKER_MAX_ROWS, PICKER_PAD, PICKER_ROW, PICKER_TEXT_X, PLACES_FOOTER,
-    PlacesGhost,
+    PickerPart, PlacesGhost,
 };
 pub(crate) use workspace::recent::{Parent, Recent, parents};
 pub use workspace::session::StartAction;
@@ -186,8 +179,6 @@ pub enum UserEvent {
     Formatted,
     /// 提示框中回答了是否允许运行项目自带的格式化工具。
     ToolChoice(ToolAnswer),
-    /// 提示框中回答了是否信任 Git 仓库（第一个参数）指纹为第二个参数的配置。
-    GitTrust(PathBuf, u64, bool),
     /// 后台查找定义有新进展。
     Definitions,
     /// 已打开目录中有文件被外部修改。
@@ -207,8 +198,6 @@ pub enum UserEvent {
     /// 程序坞菜单中选择了「新建窗口」。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     NewWindow,
-    /// 提示框中选择切换到已打开参数所指目录的另一个窗口。
-    FocusFolder(PathBuf),
     /// 保存磁盘上已被修改的文档时，提示框上选择了是否覆盖。
     Overwrite(DocumentId, OverwriteChoice),
     /// 用户确认放弃未保存的修改，按指定编码重新打开文档。
@@ -223,50 +212,10 @@ pub enum UserEvent {
     /// 窗口已关闭时点击了程序坞中的图标（macOS）：重新显示窗口。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Reopen,
-    /// 后台的 `git status` 已返回结果。
-    GitStatus,
-    /// 后台已取得某个文件在 Git 中的版本，可以打开差异。
-    GitContent,
     /// 后台已重新比较完一个差异标签。
     Rediffed,
     /// 后台已提取完大纲的符号。
     Outline,
-    /// 后台的提交、回滚已完成，或已取得上一次提交的信息。
-    GitCommit,
-    /// 确认框中确认回滚参数中的文件。
-    GitRollback(Vec<PathBuf>),
-    /// 确认框中确认中止进行中的合并、变基等操作。
-    GitAbort,
-    /// 确认框里选了跳过：跳过变基、拣选等操作停着的这个提交。
-    GitSkip,
-    /// 提示框中选择切换到参数中的分支；为 `true` 时先储藏未提交的更改，否则把更改带到新分支。
-    GitSwitchBranch(plinth_editor::git::Branch, bool),
-    /// 确认框中确认强制推送当前分支。
-    GitForcePush,
-    /// 新增 TODO 的确认框：仍然提交（`true`）或取消。
-    GitCommitTodo(bool),
-    /// 提示框中确认发布、推送或同步当前分支；为 `true` 时勾选了「不再询问」。
-    GitPushConfirmed(crate::app::git::commit::PushIntent, bool),
-    /// 推送的确认框里选了「查看提交」：打开 Git 日志。
-    GitShowLog,
-    /// Git 输出有了新的内容：开着的输出标签接着显示。
-    GitOutput,
-    /// 提示框中确认提交已勾选的文件并推送。
-    GitCommitAndPush,
-    /// 「提交并同步」的提示框确认了。
-    GitCommitAndSync,
-    /// 提示框中确认撤销上一次提交。
-    GitUndoCommit,
-    /// 后台已取得某个文件在 `HEAD` 中的内容（行号栏改动标记的基准）。
-    GitBase,
-    /// 后台的分支操作（获取、拉取、推送、签出等）已完成。
-    GitOperated,
-    /// 后台的 Git 操作发来了输入请求。
-    GitQuestion,
-    /// 后台已读取三栏合并的两侧。
-    GitMergeSides,
-    /// 后台已取得日志的一批提交、一个提交的详情或一个文件的差异。
-    GitLog,
     /// 终端的辅助进程发来了消息。
     Terminal,
     /// 确认框中确认关闭参数所指的终端（其中仍有程序在运行）：为真时关掉它所在的整个标签。
@@ -286,19 +235,11 @@ pub enum UserEvent {
     CloseConfirmed(bool),
     /// 确认框中确认把文字粘贴到指定的终端标签（多行文字，且程序未开启括号粘贴）。
     TerminalPaste(u16, String),
-    /// 确认框中确认日志中对一个提交的操作（签出该提交、硬重置）。
-    GitLogConfirmed(git::log::LogConfirmed),
-    /// 确认框中确认移除参数所指的工作树；第二个参数是一并删除的分支（勾选「同时删除分支」时）。
-    GitRemoveWorktree(PathBuf, Option<String>),
-    /// 提示框中选定了打开工作树的方式：目录、是否在新窗口、是否记住。
-    GitOpenWorktree(PathBuf, bool, bool),
     /// 拖放结束后询问拖入的目录怎样处理：目录，以及落在文件树上时的目标目录。
     FolderDropAsk(PathBuf, Option<PathBuf>),
     /// 对拖入目录的询问的答复：目录、文件树上的目标目录、是否加为附加目录（否则按落点处理）、
     /// 是否记住这个选择。
     FolderDropped(PathBuf, Option<PathBuf>, bool, bool),
-    /// 后台已计算完一个文档的逐行追溯。
-    GitBlame,
     /// 后台已检查或重读被其他程序修改的文件。
     Reread,
     /// 后台已重读文件树中被其他程序修改的目录。
@@ -331,14 +272,6 @@ pub enum UserEvent {
 pub enum PromptKind {
     /// 跳转到行（`⌃G`）。
     GoTo,
-    /// 储藏改动的说明（可为空）。
-    Stash,
-    /// 储藏这些文件的更改时输入说明。
-    StashFiles(Vec<PathBuf>),
-    /// 新 Git 标签的名称；`at` 为标签指向的提交（完整的提交号）。
-    NewTag { at: String },
-    /// 分支的新名称；`old` 为当前名称。
-    RenameBranch { old: String },
 }
 
 impl App {
@@ -385,15 +318,9 @@ pub enum Focus {
     KeySearch,
     /// 设置浮层分类栏顶部的搜索框。
     SettingsSearch,
-    /// 侧栏提交视图的提交信息输入框。
-    CommitMessage,
-    /// 侧栏提交视图的改动列表。
-    CommitList,
     /// 文件视图底部大纲的符号列表。
     Outline,
-    /// 日志标签标题栏的筛选输入框。
-    LogFilter,
-    /// 功能对话框（新建工作树）里的输入框。
+    /// 表单对话框里的输入框。
     Dialog,
 }
 
@@ -406,7 +333,6 @@ impl Focus {
                 | Focus::Tree
                 | Focus::Results
                 | Focus::Settings
-                | Focus::CommitList
                 | Focus::Outline
                 | Focus::Terminal
         )
@@ -444,17 +370,14 @@ pub enum Hover {
     WindowControl(WindowControl),
     /// 可以拖动改变窗口大小的边缘，参数是方向。
     ResizeEdge(winit::window::ResizeDirection),
-    /// 解决合并冲突的按钮。
-    Merge(git::merge::MergeTarget),
     /// 快速打开面板或位置浮窗中的一行，参数为结果的序号（从 0 起）。
     PickerRow(usize),
-    /// 选择面板里的一个按钮。
-    PickerPart(PickerPart),
     ProjectName,
     SidebarButton,
     Library(workspace::library::LibraryTarget),
     /// JSON 结构图的画布或按钮。
     Json(preview::json::Target),
+    PickerPart(PickerPart),
     NotebookNav(workspace::notebook::SidebarTarget),
     WorkspaceHistory(bool),
     NewTab,
@@ -481,8 +404,6 @@ pub enum Hover {
     Search(SearchButton),
     TreeRow(usize),
     CloudBadge(usize),
-    /// 历史差异侧栏标题行中切换树形与列表的按钮。
-    LogDiffLayout,
     /// 标签序号，以及是否悬停在该标签的关闭按钮上。
     Tab(usize, bool),
     Splitter,
@@ -533,18 +454,6 @@ pub enum Hover {
     ConflictButton(ConflictAction),
     /// 差异标签中的可点击目标。
     Diff(DiffTarget),
-    /// 提交视图中的可点击目标。
-    Commit(CommitTarget),
-    /// 行号栏改动卡片上的按钮。
-    Change(ChangeTarget),
-    /// 行号栏的改动标记，参数为改动的序号。
-    ChangeMark(usize),
-    /// 滚动条（概览标尺）上的改动标记，参数为改动的序号。
-    RulerChange(usize),
-    /// 日志标签中的可点击目标。
-    Log(git::log::LogTarget),
-    /// 逐行追溯栏中的一行，参数为行序号（从 0 起）。
-    Blame(usize),
 }
 
 impl Hover {
@@ -564,7 +473,6 @@ impl Hover {
                 | Hover::TreeMore
                 | Hover::CloudBadge(_)
                 | Hover::SidebarButton
-                | Hover::LogDiffLayout
                 | Hover::Tab(..)
                 | Hover::TabList
                 | Hover::Preview(_)
@@ -585,47 +493,12 @@ impl Hover {
                         | PanelButton::ReplaceAll
                 )
                 | Hover::RowAction(..)
-                | Hover::Change(_)
-                | Hover::RulerChange(_)
-                | Hover::Log(
-                    git::log::LogTarget::CopyOid
-                        | git::log::LogTarget::Refresh
-                        | git::log::LogTarget::Avatar(_)
-                        | git::log::LogTarget::Row(_)
-                        | git::log::LogTarget::File(_)
-                        | git::log::LogTarget::Line(..)
-                )
-                | Hover::Blame(_)
-                | Hover::PickerPart(PickerPart::Pull | PickerPart::Push | PickerPart::Fetch)
-                | Hover::Commit(
-                    CommitTarget::Log
-                        | CommitTarget::Sync
-                        | CommitTarget::Location
-                        | CommitTarget::WorktreeNew
-                        | CommitTarget::WorktreeMenu(_)
-                        | CommitTarget::Refresh
-                        | CommitTarget::More
-                        | CommitTarget::Commit
-                        | CommitTarget::CommitMenu
-                        | CommitTarget::OpenFile(_)
-                        | CommitTarget::RevertFile(_)
-                        | CommitTarget::GroupRevert(_)
-                        | CommitTarget::Check(_)
-                        | CommitTarget::StageFile(..)
-                        | CommitTarget::GroupStage(_)
-                )
                 | Hover::Diff(
                     DiffTarget::Previous
                         | DiffTarget::Next
-                        | DiffTarget::PreviousFile
-                        | DiffTarget::NextFile
                         | DiffTarget::Layout
                         | DiffTarget::Collapse
-                        | DiffTarget::Revert(_)
-                        | DiffTarget::Include(_)
-                        | DiffTarget::IncludeLine(..)
                 )
-                | Hover::Merge(git::merge::MergeTarget::Previous | git::merge::MergeTarget::Next)
         )
     }
 }
@@ -661,8 +534,6 @@ enum Drag {
         start_x: f32,
         start_width: f32,
     },
-    /// 在日志详情中拖选文字（`App::drag_log_text`）。
-    LogText,
     /// 在 Markdown 预览中拖选文字（`App::drag_markdown`）。
     MarkdownText,
     /// 拖动 JSON 结构图的画布。
@@ -701,16 +572,6 @@ enum Drag {
     /// 拖动编辑区窗格之间的第 `index` 道分隔线。
     PaneDivider {
         index: usize,
-    },
-    /// 拖动日志标签中列表与详情之间的分隔线：按下时的横坐标、详情栏当时的宽度。
-    LogDivider {
-        start_x: f32,
-        start_width: f32,
-    },
-    /// 拖动日志列表里作者一列的左边缘：按下时的横坐标、作者一列当时的宽度。
-    LogColumn {
-        start_x: f32,
-        start_width: f32,
     },
     /// 拖动缩略图的滑块；指针在纵坐标 `from`（逻辑像素）时，滚动位置是 `scroll`。
     Minimap {
@@ -910,10 +771,6 @@ pub struct App {
 
     /// 保存时格式化和修复的状态。
     pub format: FormatState,
-    /// Git 模块：仓库状态、文件树装饰，以及提交、日志、追溯、分支、合并各视图的状态。
-    ///
-    /// 模块关闭时为空。
-    pub git: git::GitState,
 
     // 右键菜单、关闭和退出
     /// 删除文件使用的函数：正常运行时移到废纸篓，测试中替换为直接删除，避免写入用户的废纸篓。
@@ -996,14 +853,6 @@ impl App {
     /// 事件循环与测试中就地运行的任务都经由此处，事件与结果处理函数的对应关系只在此处定义。
     fn finished(&mut self, done: UserEvent) {
         match done {
-            UserEvent::GitStatus => self.poll_git(),
-            UserEvent::GitContent => self.poll_git_content(),
-            UserEvent::GitCommit => self.poll_commit(),
-            UserEvent::GitBase => self.poll_bases(),
-            UserEvent::GitOperated => self.poll_branch_ops(),
-            UserEvent::GitMergeSides => self.poll_merge_sides(),
-            UserEvent::GitLog => self.poll_log(),
-            UserEvent::GitBlame => self.poll_blame(),
             UserEvent::Reread => self.poll_rereads(),
             UserEvent::TreeScanned => self.poll_tree_scans(),
             UserEvent::LibraryScanned => self.poll_library(),

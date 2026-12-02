@@ -313,14 +313,13 @@ impl App {
             self.scroll.glide = glide;
             return f(self);
         };
-        let saved = (self.layout, self.git.merge.geometry());
+        let saved = self.layout;
         self.use_pane_rects(rects);
         self.place_editor_parts();
         self.sync_wrap();
         let result = f(self);
         self.switch_pane(back);
-        self.layout = saved.0;
-        self.git.merge.set_geometry(saved.1);
+        self.layout = saved;
         self.sync_wrap();
         self.scroll.glide = glide;
         result

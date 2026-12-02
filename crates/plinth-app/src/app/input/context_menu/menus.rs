@@ -204,157 +204,6 @@ pub fn tab_menu(
     ]
 }
 
-/// 日志里一个提交的右键菜单：签出、在新工作树中签出、新建分支、新建标签，拣选、还原，把当前
-/// 分支重置到此提交（软、混合、硬在子菜单里，各自做什么写在副标题里），以及复制提交号与说明。
-///
-/// `enabled` 为 `false`（另一个 Git 操作还在运行，或者正停在合并、变基中间）时，会修改
-/// 仓库的几项灰显。`branch` 是当前分支名（分离的 `HEAD` 时为「HEAD」），写进重置子菜单
-/// 的标题。
-pub fn log_commit_menu(enabled: bool, branch: &str, tags: &[&str]) -> Vec<MenuEntry> {
-    use crate::app::git::branch::TagOp;
-    use MenuCommand::*;
-    use MenuEntry::{Item, Separator, Submenu};
-
-    let mut menu = vec![
-        Item(LogCheckout, enabled),
-        Item(LogNewWorktree, enabled),
-        Item(LogNewBranch, enabled),
-        Item(LogNewTag, enabled),
-    ];
-    // 提交上的标签：每个一个子菜单（推送、删除、从远程删除）。
-    for (i, name) in tags.iter().enumerate() {
-        let ops = TagOp::ALL
-            .into_iter()
-            .map(|op| Item(LogTag(op, i), enabled))
-            .collect();
-        menu.push(Submenu(t!("menu-log-tag", name = *name), ops));
-    }
-    menu.extend([
-        Separator,
-        Item(LogCherryPick, enabled),
-        Item(LogRevert, enabled),
-        Item(LogInteractiveRebase, enabled),
-        Submenu(
-            t!("menu-log-reset-branch", branch = branch),
-            vec![
-                Item(LogResetSoft, enabled),
-                Item(LogResetMixed, enabled),
-                Separator,
-                Item(LogResetHard, enabled),
-            ],
-        ),
-        Separator,
-        Item(LogCopyOid, true),
-        Item(LogCopyShortOid, true),
-        Item(LogCopyMessage, true),
-        Item(LogCopyPatch, true),
-        Separator,
-        Item(LogCompareRevision, true),
-        Separator,
-        Item(LogGoTo, true),
-    ]);
-    menu
-}
-
-/// 日志详情里一个改动文件的右键菜单：显示这次的差异、打开工作区里的文件、显示文件历史，
-/// 在文件树、文件管理器中显示，复制路径。
-///
-/// `exists` 为 `false`（文件已不在磁盘上）时，打开、定位的几项灰显。`in_workspace` 表示
-/// 文件在打开的目录里。
-pub fn log_file_menu(exists: bool, in_workspace: bool) -> Vec<MenuEntry> {
-    use MenuCommand::*;
-    use MenuEntry::{Item, Separator};
-
-    vec![
-        Item(GitShowDiff, true),
-        Item(LogCompareWithLocal, exists),
-        Item(GitOpenFile, exists),
-        Item(FileHistory, true),
-        Separator,
-        Item(RevealInTree, exists && in_workspace),
-        Item(Reveal, exists),
-        Separator,
-        Item(CopyPath, true),
-        Item(CopyRelativePath, in_workspace),
-    ]
-}
-
-/// 新建工作树对话框「基于」的菜单项：当前分支，然后是其余的本地分支、远程分支两组。
-pub fn form_base_menu(branches: &[plinth_editor::git::Branch]) -> Vec<MenuEntry> {
-    use MenuCommand::*;
-    use MenuEntry::{Item, Separator};
-
-    let mut menu = vec![Item(FormBase(0), true)];
-    for remote in [false, true] {
-        let group: Vec<usize> = (0..branches.len())
-            .filter(|&i| branches[i].remote == remote && !branches[i].current)
-            .collect();
-        if group.is_empty() {
-            continue;
-        }
-        menu.push(Separator);
-        menu.push(Item(GitHeading(remote), false));
-        menu.extend(group.into_iter().map(|i| Item(FormBase(i + 1), true)));
-    }
-    menu
-}
-
-/// 返回提交视图里一个文件的菜单项：显示差异、打开文件，回滚、储藏、加入 `.gitignore`，在文件
-/// 树中显示、在文件管理器中显示，复制路径。
-///
-/// `exists` 表示文件还在磁盘上，删掉的文件不能打开、不能在文件管理器中显示；`in_workspace`
-/// 表示它在打开的目录里。`ignore` 是可以加入 `.gitignore` 的各种范围，只有未跟踪的文件才有；
-/// 为空时没有这个子菜单。
-pub fn commit_file_menu(
-    exists: bool,
-    in_workspace: bool,
-    ignore: &[crate::app::git::commit::IgnoreKind],
-) -> Vec<MenuEntry> {
-    use MenuCommand::*;
-    use MenuEntry::{Item, Separator, Submenu};
-
-    let mut changes = vec![Item(GitRollbackFile, true), Item(GitStashFiles, true)];
-    if !ignore.is_empty() {
-        let kinds = ignore.iter().map(|&kind| Item(GitIgnore(kind), true));
-        changes.push(Submenu(t!("menu-git-ignore").to_owned(), kinds.collect()));
-    }
-    let mut menu = vec![
-        Item(GitShowDiff, true),
-        Item(GitOpenFile, exists),
-        Separator,
-    ];
-    menu.extend(changes);
-    menu.extend([
-        Separator,
-        Item(RevealInTree, exists && in_workspace),
-        Item(Reveal, exists),
-        Separator,
-        Item(CopyPath, true),
-        Item(CopyRelativePath, in_workspace),
-    ]);
-    menu
-}
-
-/// 返回提交视图里选中了多个文件、右键点在其中一个上时的菜单项：打开（`any_exists`：有还在
-/// 磁盘上的）、暂存、取消暂存、回滚、储藏、复制路径、复制相对路径，都作用于选中的各个文件。
-pub fn commit_selection_menu(any_exists: bool) -> Vec<MenuEntry> {
-    use MenuCommand::*;
-    use MenuEntry::{Item, Separator};
-
-    vec![
-        Item(GitOpenFile, any_exists),
-        Separator,
-        Item(CommitCheck(true), true),
-        Item(CommitCheck(false), true),
-        Separator,
-        Item(GitRollbackFile, true),
-        Item(GitStashFiles, true),
-        Separator,
-        Item(CopyPath, true),
-        Item(CopyRelativePath, true),
-    ]
-}
-
 /// 返回全局搜索结果里一行的菜单项：打开；文件行是复制路径、复制相对路径、在文件树中显示，
 /// 匹配行是复制这一行的文字；最后是替换（`replace`：替换输入展开着）和从结果中移除。
 ///
@@ -441,22 +290,15 @@ pub fn terminal_menu(selected: bool, running: bool, block: Option<(bool, bool)>)
     menu
 }
 
-/// 返回差异标签里文字的菜单项：右侧（`right`）是剪切、复制、粘贴，光标在改动上
-/// （`on_hunk`）时还有「回滚这处改动」；左侧只读，只有复制。
-pub fn diff_menu(right: bool, on_hunk: bool) -> Vec<MenuEntry> {
+/// 返回差异标签里文字的菜单项：右侧（`right`）是剪切、复制、粘贴；左侧只读，只有复制。
+pub fn diff_menu(right: bool) -> Vec<MenuEntry> {
     use MenuCommand::*;
-    use MenuEntry::{Item, Separator};
+    use MenuEntry::Item;
 
     if !right {
         return vec![Item(Copy, true)];
     }
-    vec![
-        Item(Cut, true),
-        Item(Copy, true),
-        Item(Paste, true),
-        Separator,
-        Item(GitRevertHunk, on_hunk),
-    ]
+    vec![Item(Cut, true), Item(Copy, true), Item(Paste, true)]
 }
 
 /// 返回项目名菜单的菜单项：最近的目录（不含当前目录；按住 `⌥` 时是「在新窗口中打开」），之后是
@@ -550,13 +392,6 @@ pub fn paragraph_spacing_menu() -> Vec<MenuEntry> {
             (0..crate::layout::PARAGRAPH_SPACING_OPTIONS.len())
                 .map(|i| MenuEntry::Item(MenuCommand::ParagraphSpacing(Some(i)), true)),
         )
-        .collect()
-}
-
-/// 返回「打开工作树」菜单的菜单项，当前的选择打勾。
-pub fn open_worktree_menu() -> Vec<MenuEntry> {
-    (0..plinth_config::WorktreeOpen::ALL.len())
-        .map(|i| MenuEntry::Item(MenuCommand::OpenWorktree(i), true))
         .collect()
 }
 

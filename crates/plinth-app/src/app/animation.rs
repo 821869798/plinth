@@ -217,13 +217,6 @@ impl Clock {
         1.0 - stage(self.linear(), 0.0, 1.0)
     }
 
-    /// 返回先淡入、停留、再淡出途中的不透明度，淡入和淡出各用 `edge`。
-    pub fn pulse(&self, edge: Duration) -> f32 {
-        let edge = (edge.as_secs_f32() / self.duration.as_secs_f32()).min(0.5);
-        let t = self.linear();
-        stage(t, 0.0, edge) * (1.0 - stage(t, 1.0 - edge, 1.0))
-    }
-
     /// 创建与 `self` 同时开始、时长为 `duration` 的时钟。
     pub fn lasting(self, duration: Duration) -> Clock {
         Clock { duration, ..self }
@@ -342,28 +335,12 @@ impl App {
 
         settle(&mut self.panels.sidebar.motion, |m| m.clock);
         settle(&mut self.panels.tree.motion, |m| m.clock);
-        self.settle_log_tree();
         self.panels.tree.labels.settle();
-        self.git.commit.names.settle();
         self.panels.global.names.settle();
-        settle(&mut self.git.commit.shift, |s| s.clock);
-        settle(&mut self.git.commit.actions_slide, |s| s.1);
-        settle(&mut self.git.context_row.motion, |m| m.1);
-        settle(&mut self.git.commit.motion, |m| m.clock);
-        settle(&mut self.git.log.branches_motion, |m| m.1);
-        settle(&mut self.git.log.branch_fold, |m| m.clock);
-        self.git.log.pills.settle();
-        settle(&mut self.git.commit.fold_motion, |m| m.clock);
-        settle(&mut self.git.commit.message_motion, |m| m.1);
-        settle(&mut self.git.commit.button_motion, |m| m.1);
-        settle(&mut self.git.commit.stashes.motion, |m| m.1);
-        settle(&mut self.git.commit.worktrees.motion, |m| m.1);
         settle(&mut self.panels.outline.motion, |m| m.1);
         settle(&mut self.panels.outline.fold, |f| f.clock);
         self.preview.markdown.settle_animations();
         self.library.settle_animations();
-        settle(&mut self.git.commit.card.motion, |m| m.1);
-        settle(&mut self.git.commit.undo.motion, |m| m.1);
         settle(&mut self.panels.global.field_motion, |m| m.2);
         settle(&mut self.panels.global.motion, |m| m.clock);
         settle(&mut self.motion.fold_motion, |m| m.clock);
@@ -375,19 +352,14 @@ impl App {
         settle(&mut self.preview.picture_view.zoom_motion, |m| m.clock);
         settle(&mut self.preview.pdf.strip_motion, |m| m.1);
         settle(&mut self.preview.pdf.tools.motion, |m| m.1);
-        settle(&mut self.overlays.picker.fold, |f| f.clock);
         if self.overlays.picker.places_in.is_some_and(|c| c.done()) {
             self.overlays.picker.places_in = None;
-        }
-        if self.git.branch.finished.is_some_and(|c| c.done()) {
-            self.git.branch.finished = None;
         }
         settle(&mut self.overlays.picker.places_out, |g| g.clock);
         if self.notice.entering.is_some_and(|c| c.done()) {
             self.notice.entering = None;
         }
         settle(&mut self.notice.leaving, |g| g.clock);
-        settle(&mut self.diff.fade, |f| f.clock);
         if self.diff.pulse.is_some_and(|c| c.done()) {
             self.diff.pulse = None;
         }
@@ -408,7 +380,6 @@ impl App {
         settle(&mut self.settings.switch_slide, |s| s.1);
         settle(&mut self.settings.key_slide, |s| s.1);
         self.show_update_notice();
-        settle(&mut self.git.log.fade, |c| *c);
         self.settle_hint();
         self.tabs.slides.retain(|s| !s.clock.done());
         self.tabs.closing.retain(|g| !g.clock.done());
@@ -461,27 +432,11 @@ impl App {
                 && self.animations_on())
             || self.library.animating()
             || (self.library_shown() && self.library.loading_visual() && self.animations_on())
-            || self.log_tree_animating()
             || self.panels.tree.labels.moving()
-            || self.git.commit.names.moving()
             || self.panels.global.names.moving()
-            || self.git.commit.actions_slide.is_some()
-            || self.git.commit.shift.is_some()
-            || self.git.commit.motion.is_some()
-            || self.git.log.branches_motion.is_some()
-            || self.git.log.branch_fold.is_some()
-            || self.git.log.pills.moving()
-            || self.git.commit.fold_motion.is_some()
-            || self.git.commit.message_motion.is_some()
-            || self.git.commit.button_motion.is_some()
-            || self.git.context_row.motion.is_some()
-            || self.git.commit.stashes.motion.is_some()
-            || self.git.commit.worktrees.motion.is_some()
             || self.panels.outline.motion.is_some()
             || self.panels.outline.fold.is_some()
             || self.preview.markdown.animating()
-            || self.git.commit.card.motion.is_some()
-            || self.git.commit.undo.motion.is_some()
             || self.panels.global.field_motion.is_some()
             || self.panels.global.motion.is_some()
             || self.drag_autoscrolling()
@@ -498,13 +453,11 @@ impl App {
             || self.preview.picture_view.zoom_motion.is_some()
             || self.preview.pdf.strip_motion.is_some()
             || self.preview.pdf.tools.motion.is_some()
-            || self.overlays.picker.fold.is_some()
             || self.overlays.picker.places_in.is_some()
             || self.overlays.picker.places_out.is_some()
             || self.notice.entering.is_some()
             || self.notice.leaving.is_some()
             || (self.notice.action.as_ref()).is_some_and(|action| action.in_progress())
-            || self.diff.fade.is_some()
             || self.diff.pulse.is_some()
             || self.panels.sidebar.view_slide.is_some()
             || self.settings.motion.is_some()
@@ -515,7 +468,6 @@ impl App {
             || self.settings.mode_slide.is_some()
             || self.settings.switch_slide.is_some()
             || self.settings.key_slide.is_some()
-            || self.git.log.fade.is_some()
             || self.hint_animating()
             || !self.tabs.slides.is_empty()
             || !self.tabs.closing.is_empty()
@@ -531,10 +483,6 @@ impl App {
             || self.overlays.tooltip.leaving.is_some()
             || self.tooltip_fading_in()
             || (self.disk.loads.bar).is_some_and(|b| b.clock.is_some())
-            || ((self.git.branch.running.is_some()
-                || self.git.branch.finished.is_some()
-                || self.commit_refreshing())
-                && self.commit_shown())
     }
 }
 

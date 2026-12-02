@@ -20,8 +20,6 @@ pub enum SettingsPage {
     Appearance,
     /// 编辑器：编辑区字体和字号、Tab 宽度、保存与滚动相关的选项。
     Editor,
-    /// Git：Git 模块的选项；模块关闭时不列出。
-    Git,
     /// 终端：默认 shell、面板位置、字体、字号和终端行为。
     Terminal,
     /// 快捷键：只列出键位，不含设置项，整页由 [`KeysLayout`] 单独布局。
@@ -33,16 +31,14 @@ pub enum SettingsPage {
 /// 各可选模块是否开启：决定分类栏列出哪些页。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Modules {
-    pub git: bool,
     pub terminal: bool,
 }
 
 impl SettingsPage {
     /// 全部分类，顺序与分类栏从上到下的顺序一致。
-    pub const ALL: [SettingsPage; 6] = [
+    pub const ALL: [SettingsPage; 5] = [
         SettingsPage::Appearance,
         SettingsPage::Editor,
-        SettingsPage::Git,
         SettingsPage::Terminal,
         SettingsPage::Keys,
         SettingsPage::About,
@@ -51,7 +47,6 @@ impl SettingsPage {
     /// 返回分类栏列出的分类，顺序同 [`Self::ALL`]；模块关闭时不列出它的那一页。
     pub fn listed(modules: Modules) -> impl Iterator<Item = SettingsPage> {
         Self::ALL.into_iter().filter(move |&page| match page {
-            SettingsPage::Git => modules.git,
             SettingsPage::Terminal => modules.terminal,
             _ => true,
         })
@@ -62,7 +57,6 @@ impl SettingsPage {
         match self {
             SettingsPage::Appearance => t!("settings-page-appearance"),
             SettingsPage::Editor => t!("settings-page-editor"),
-            SettingsPage::Git => t!("settings-page-git"),
             SettingsPage::Terminal => t!("settings-page-terminal"),
             SettingsPage::Keys => t!("settings-page-keys"),
             SettingsPage::About => t!("settings-page-about"),
@@ -123,7 +117,11 @@ impl SettingsPage {
                     Setting::DropFolder,
                     Setting::PreviewOnClick,
                 ]),
-                plain(vec![Setting::Outline, Setting::CompactFolders]),
+                plain(vec![
+                    Setting::Outline,
+                    Setting::CompactFolders,
+                    Setting::DiffInline,
+                ]),
             ],
             SettingsPage::Terminal => {
                 let mut behavior =
@@ -148,16 +146,6 @@ impl SettingsPage {
                     plain(behavior),
                 ]
             }
-            SettingsPage::Git => vec![
-                plain(vec![Setting::GitPath, Setting::GitOpenWorktree]),
-                plain(vec![Setting::GitStagingArea, Setting::GitTree]),
-                plain(vec![Setting::DiffInline, Setting::GitInlineBlame]),
-                plain(vec![
-                    Setting::GitConfirmPush,
-                    Setting::GitRememberCredentials,
-                    Setting::GitAutoFetch,
-                ]),
-            ],
             SettingsPage::Keys => Vec::new(),
             SettingsPage::About => vec![
                 plain(vec![Setting::Version]),
@@ -336,24 +324,8 @@ pub enum Setting {
     TerminalApplicationPriority,
     /// 终端中用作 Meta 键的 ⌥（只在 macOS 上列出）。
     TerminalOptionAsMeta,
-    /// 发布、推送或同步分支前确认（`git.confirmPush`）。
-    GitConfirmPush,
-    /// 允许记住 HTTP(S) 密码（`git.rememberCredentials`）。
-    GitRememberCredentials,
-    /// 光标所在行末尾的追溯提示（`git.inlineBlame`）。
-    GitInlineBlame,
-    /// 定时在后台获取（`git.autoFetch`）。
-    GitAutoFetch,
-    /// 提交视图的更改列表按目录排成树；记在状态文件里，与「⋯」菜单中的是同一个开关。
-    GitTree,
-    /// 提交视图显示暂存区（`git.stagingArea`）；关闭时用勾选决定提交的内容。
-    GitStagingArea,
-    /// 点击工作树时在哪个窗口打开它（`git.openWorktree`）。
-    GitOpenWorktree,
     /// 把目录拖进已打开目录的窗口时怎样处理（`dropFolder`）。
     DropFolder,
-    /// `git` 程序的路径（`git.path`）；未设置时在 `PATH` 里查找。
-    GitPath,
     /// 终端模块的开关。
     TerminalModule,
     /// 「快捷键」页顶部的搜索框。
@@ -424,6 +396,7 @@ impl Setting {
             | Setting::Minimap
             | Setting::Outline
             | Setting::LineNumbers
+            | Setting::DiffInline
             | Setting::RenderWhitespace => SettingsPage::Editor,
             Setting::Version
             | Setting::Updates
@@ -445,15 +418,6 @@ impl Setting {
             | Setting::TerminalShellIntegration
             | Setting::TerminalApplicationPriority
             | Setting::TerminalOptionAsMeta => SettingsPage::Terminal,
-            Setting::GitStagingArea
-            | Setting::GitOpenWorktree
-            | Setting::GitPath
-            | Setting::GitConfirmPush
-            | Setting::GitRememberCredentials
-            | Setting::GitInlineBlame
-            | Setting::GitAutoFetch
-            | Setting::GitTree
-            | Setting::DiffInline => SettingsPage::Git,
             Setting::KeySearch => SettingsPage::Keys,
             Setting::MarkdownFocus
             | Setting::MarkdownTypewriter
@@ -515,15 +479,7 @@ impl Setting {
             Setting::TerminalShellIntegration => t!("settings-terminal-shell-integration"),
             Setting::TerminalApplicationPriority => t!("settings-terminal-application-priority"),
             Setting::TerminalOptionAsMeta => t!("settings-terminal-option-as-meta"),
-            Setting::GitConfirmPush => t!("settings-git-confirm-push"),
-            Setting::GitRememberCredentials => t!("settings-git-remember-credentials"),
             Setting::SystemProxy => t!("settings-system-proxy"),
-            Setting::GitInlineBlame => t!("settings-git-inline-blame"),
-            Setting::GitAutoFetch => t!("settings-git-auto-fetch"),
-            Setting::GitTree => t!("settings-git-tree"),
-            Setting::GitStagingArea => t!("settings-git-staging-area"),
-            Setting::GitOpenWorktree => t!("settings-git-open-worktree"),
-            Setting::GitPath => t!("settings-git-path"),
             Setting::TerminalModule => t!("settings-terminal-module"),
             Setting::KeySearch => t!("settings-key-search"),
         }
@@ -551,15 +507,7 @@ impl Setting {
             Setting::CheckUpdates => Some(t!("settings-check-updates-desc")),
             // 绘制时换成当前的更新状态（`UpdateState`）。
             Setting::Updates => Some(t!("settings-updates-off")),
-            Setting::GitConfirmPush => Some(t!("settings-git-confirm-push-desc")),
-            Setting::GitRememberCredentials => Some(t!("settings-git-remember-credentials-desc")),
             Setting::SystemProxy => Some(t!("settings-system-proxy-desc")),
-            Setting::GitInlineBlame => Some(t!("settings-git-inline-blame-desc")),
-            Setting::GitAutoFetch => Some(t!("settings-git-auto-fetch-desc")),
-            Setting::GitTree => Some(t!("settings-git-tree-desc")),
-            Setting::GitStagingArea => Some(t!("settings-git-staging-area-desc")),
-            Setting::GitOpenWorktree => Some(t!("settings-git-open-worktree-desc")),
-            Setting::GitPath => Some(t!("settings-git-path-desc")),
             Setting::TerminalShell => Some(t!("settings-terminal-shell-desc")),
             Setting::TerminalCopyOnSelect => Some(t!("settings-terminal-copy-on-select-desc")),
             Setting::TerminalConfirmClose => Some(t!("settings-terminal-confirm-close-desc")),
@@ -601,20 +549,14 @@ impl Setting {
             | Setting::MarkdownFocus
             | Setting::MarkdownTypewriter
             | Setting::CheckUpdates
-            | Setting::GitConfirmPush
-            | Setting::GitRememberCredentials
             | Setting::SystemProxy
-            | Setting::GitInlineBlame
-            | Setting::GitAutoFetch
-            | Setting::GitTree
-            | Setting::GitStagingArea
             | Setting::TerminalModule
             | Setting::TerminalCopyOnSelect
             | Setting::TerminalConfirmClose
             | Setting::TerminalPrompt
             | Setting::TerminalShellIntegration
             | Setting::TerminalApplicationPriority => SettingControl::Switch,
-            Setting::TerminalShell | Setting::GitPath => SettingControl::Command,
+            Setting::TerminalShell => SettingControl::Command,
             Setting::LightTheme
             | Setting::DarkTheme
             | Setting::BodyFont
@@ -627,8 +569,7 @@ impl Setting {
             | Setting::TerminalTabPosition
             | Setting::TerminalOptionAsMeta
             | Setting::DropFolder
-            | Setting::AutoSave
-            | Setting::GitOpenWorktree => SettingControl::Choice,
+            | Setting::AutoSave => SettingControl::Choice,
             Setting::KeySearch => SettingControl::Search,
             Setting::Version => SettingControl::Product,
             Setting::ReleaseNotes
@@ -700,16 +641,6 @@ pub fn drop_folder_label(choice: plinth_config::FolderDrop) -> &'static str {
         Ask => t!("settings-git-open-worktree-ask"),
         Add => t!("settings-drop-folder-add"),
         Open => t!("settings-drop-folder-open"),
-    }
-}
-
-/// 返回打开工作树的方式 `choice` 在设置中显示的名称。
-pub fn open_worktree_label(choice: plinth_config::WorktreeOpen) -> &'static str {
-    use plinth_config::WorktreeOpen::{Ask, CurrentWindow, NewWindow};
-    match choice {
-        Ask => t!("settings-git-open-worktree-ask"),
-        NewWindow => t!("settings-git-open-worktree-new"),
-        CurrentWindow => t!("settings-git-open-worktree-current"),
     }
 }
 
@@ -822,8 +753,6 @@ pub struct SettingsView<'a> {
     /// 分类栏中「终端」一项的显示比例（0 到 1，开关终端模块时渐变，见
     /// [`SettingsPage::listed`]）。
     pub terminal: f32,
-    /// 分类栏中「Git」一项的显示比例，同 [`Self::terminal`]。
-    pub git: f32,
     /// 正在输入的设置项。
     pub editing: Option<Setting>,
     /// 正文的滚动量（像素）。
@@ -953,7 +882,6 @@ impl SettingsLayout {
             query,
             custom_font_size,
             terminal,
-            git,
             editing,
             scroll,
             ..
@@ -976,7 +904,6 @@ impl SettingsLayout {
             .filter_map(|page| {
                 let share = match page {
                     SettingsPage::Terminal => terminal,
-                    SettingsPage::Git => git,
                     _ => 1.0,
                 };
                 let h = SETTINGS_NAV_ROW * share;
@@ -1022,7 +949,6 @@ impl SettingsLayout {
 
         let sections = if searching {
             let modules = Modules {
-                git: git > 0.0,
                 terminal: terminal > 0.0,
             };
             search_sections(query, custom_font_size, modules)

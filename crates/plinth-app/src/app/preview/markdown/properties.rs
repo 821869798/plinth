@@ -9,8 +9,9 @@ use plinth_i18n::t;
 use plinth_preview::markdown::properties::{self, Field, Header, Kind};
 
 use super::*;
-use crate::app::git::form::{FormDialog, FormKind, FormPlan};
-use crate::app::git::question::{QuestionInput, QuestionValue, QuestionView};
+use crate::app::dialog::{
+    FormDialog, FormKind, FormPlan, QuestionInput, QuestionValue, QuestionView,
+};
 use crate::app::input::context_menu::{MenuCommand, MenuEntry, MenuTarget};
 use crate::field::TextField;
 use crate::layout::DialogPart;
@@ -53,7 +54,6 @@ impl PropertyEdit {
             values.push(QuestionValue {
                 label: t!("properties-name"),
                 text: name.clone(),
-                mono: false,
             });
         } else {
             inputs.push(QuestionInput {
@@ -64,7 +64,6 @@ impl PropertyEdit {
         values.push(QuestionValue {
             label: t!("properties-type"),
             text: self.kind.label().to_owned(),
-            mono: false,
         });
         inputs.push(QuestionInput {
             label: t!("properties-value"),
@@ -83,11 +82,8 @@ impl PropertyEdit {
                 t!("properties-add")
             }
             .into(),
-            message: None,
-            message_lines: 0,
             values,
             inputs,
-            confirm: t!("properties-apply"),
         }
     }
 
@@ -605,12 +601,8 @@ impl App {
             && properties::input_value(edit.kind, value).is_some()
             && (!edit.kind.is_choice() || option_input(options).is_some());
         FormPlan {
-            problem: None,
             confirm: t!("properties-apply"),
             enabled,
-            base: String::new(),
-            base_enabled: false,
-            dir: None,
         }
     }
 

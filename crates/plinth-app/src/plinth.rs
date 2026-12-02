@@ -91,8 +91,6 @@ pub enum Request {
     OpenSettings(WindowKey, Option<SettingsPage>),
     /// Open release notes in a document window rather than a preferences tab.
     SettingsReleaseNotes,
-    /// Apply the Git list/tree display choice to the document window.
-    SettingsGitTree(bool),
     /// 启动时为上次开着的目录新建窗口：用该目录记下的大小和位置，不相对当前窗口错开。
     RestoreWindow(PathBuf),
     /// 把这个窗口切到前台（它开着要打开的目录）。
@@ -602,13 +600,6 @@ impl Plinth {
                             app.open_release_notes(crate::release_notes::Scope::All);
                         }
                     }
-                    Request::SettingsGitTree(on) => {
-                        if let Some(app) = self.settings_document()
-                            && app.git.commit.flat() == on
-                        {
-                            app.toggle_commit_layout();
-                        }
-                    }
                     Request::RestoreWindow(folder) => {
                         self.new_window(event_loop, Some(folder), None, false);
                     }
@@ -808,17 +799,10 @@ impl Plinth {
         editor.tab_width = config.tab_width.unwrap_or(editor.tab_width);
         let (key, proxy) = self.reserve();
         let mut app = App::new(editor, proxy, Bench::off(), config);
-        app.watch_git_output();
         app.store.config_path = template.config_path;
         app.state = (template.state_path.as_deref())
             .map(State::load_from)
             .unwrap_or_default();
-        app.git.commit.set_flat(!app.state.commit_tree);
-        let sort = crate::app::CommitSort::from_key(&app.state.commit_sort);
-        app.git.commit.set_sort(sort);
-        app.git
-            .commit
-            .set_staging(app.config.git_staging_area == Some(true));
         app.restore_panel_width();
         app.editor.diff_unified = app.config.diff_inline == Some(true);
         App::apply_preview_state(&mut app.editor, &app.state);
@@ -889,7 +873,6 @@ impl Plinth {
                 .and_then(|d| d.path.as_deref()?.parent())
                 .map(Path::to_path_buf),
         );
-        let flat = source.git.commit.flat();
         let initial = self.settings.is_none().then(|| {
             (
                 source.config.clone(),
@@ -919,7 +902,6 @@ impl Plinth {
         let slot = self.settings.as_mut()?;
         self.menu_window = Some(slot.key);
         slot.app.set_settings_project(project);
-        slot.app.git.commit.set_flat(flat);
         slot.app.open_settings_page(page);
         Some(&mut slot.app)
     }

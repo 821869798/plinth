@@ -246,9 +246,40 @@ impl App {
                 | Focus::GlobalInclude
                 | Focus::GlobalExclude
                 | Focus::Results
-                | Focus::CommitMessage
-                | Focus::CommitList
         )
+    }
+
+    /// 项目侧栏顶栏的视图按钮。笔记侧栏在目录栏提供自己的入口。
+    pub(crate) fn sidebar_views(&self) -> Vec<crate::layout::SidebarView> {
+        if self.writing_workspace() {
+            return Vec::new();
+        }
+        crate::layout::BASE_VIEWS.to_vec()
+    }
+
+    /// 顶栏里各视图切换图标的位置。
+    pub(crate) fn sidebar_tabs(&self) -> Vec<(Rect, crate::layout::SidebarView)> {
+        let views: Vec<_> = self
+            .sidebar_views()
+            .into_iter()
+            .map(|v| (v, self.view_tab_share(v)))
+            .collect();
+        crate::layout::view_tabs(self.layout.sidebar_button, self.layout.sidebar, &views)
+    }
+
+    /// 视图 `view` 那一段的显示比例。
+    pub(crate) fn view_tab_share(&self, _view: crate::layout::SidebarView) -> f32 {
+        1.0
+    }
+
+    /// 侧栏视图切换中 `view` 一段图标的不透明度，0 到 1。
+    pub(crate) fn view_tab_opacity(&self, _view: crate::layout::SidebarView) -> f32 {
+        1.0
+    }
+
+    /// 鼠标没在拖东西、侧栏也没在开合：可以在悬停的行上展开写不下的名字。
+    pub(crate) fn idle_pointer(&self) -> bool {
+        self.panels.sidebar.motion.is_none() && matches!(self.pointer.drag, crate::app::Drag::None)
     }
 
     /// 展开或收起文件树里第 `index` 行的目录，带动画。
@@ -332,8 +363,6 @@ impl App {
         if let Some(ws) = &mut self.editor.workspace {
             ws.set_compact(compact);
         }
-        self.git.commit.set_compact(compact);
-        self.set_log_list_compact(compact);
         self.request_redraw();
     }
 
@@ -372,7 +401,6 @@ impl App {
             (true, SidebarView::Files) => Focus::Editor,
             (true, SidebarView::Outline) => Focus::Outline,
             (true, SidebarView::Search) => Focus::GlobalQuery,
-            (true, SidebarView::Commit) => self.commit_view_focus(),
             (false, _) if self.focus == Focus::Terminal => Focus::Terminal,
             (false, _) => Focus::Editor,
         };

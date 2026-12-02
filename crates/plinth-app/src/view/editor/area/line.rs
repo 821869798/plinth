@@ -134,8 +134,6 @@ impl Screen<'_> {
         };
 
         self.draw_number(frame, &row, number);
-        self.draw_change_marks(frame, &row);
-        self.draw_blame(frame, &row);
         self.draw_bookmark(frame, &row);
         self.draw_fold_arrow(frame, &row);
         self.draw_guides(frame, &row, guide_indent);
@@ -483,27 +481,6 @@ impl Screen<'_> {
                 let to = frame.text(FontKind::Ui, size, from, tail_baseline, show, color, clip);
                 long_hits.push((Rect::new(from, tail_y, to - from, self.lh), row.line));
             }
-        }
-
-        // 当前行追溯：行尾隔开两个字符宽，用小号淡色字写最后修改这一行的提交。截断、折叠的行
-        // 行尾另有内容，不写。
-        if let Some((line, text)) = &self.line_blame
-            && *line == row.line
-            && row.ends
-            && !row.truncated
-            && !row.collapsed
-        {
-            let x = origin_x + (cells + 2) as f32 * self.cell;
-            let size = app.fonts.ui_small;
-            frame.text(
-                FontKind::Ui,
-                size,
-                x,
-                tail_baseline,
-                text,
-                p.text_dim,
-                text_rect,
-            );
         }
 
         // 折叠行之后绘制一个含三个点的圆角小块，点击后展开。

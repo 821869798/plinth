@@ -34,8 +34,6 @@ pub enum Pick {
     OpenFolder,
     /// 把文档另存为，参数为要保存的文档。
     SaveAs(DocumentId),
-    /// 新建工作树对话框「位置」右端的目录按钮：选工作树放在哪个目录下面。
-    WorktreeFolder,
     /// 选择要加为附加目录的目录。
     AddFolder,
 }
@@ -125,8 +123,6 @@ pub struct TabGhost {
     pub name: String,
     /// 画图标用的文件名。
     pub icon: String,
-    /// 是日志标签（画 Git 的图标）。
-    pub log: bool,
     /// 关掉时是当前标签（凸起的底色跟着淡出）。
     pub active: bool,
     /// 内容淡出的时钟。
@@ -927,7 +923,6 @@ impl App {
                 if !quiet && !self.writing_workspace() {
                     self.flash(t!("workspace-saved", name = name));
                 }
-                self.blame_saved(id);
                 self.note_edit_saved(id, edited);
                 if saved_as {
                     if let Some((other, _)) = other {
@@ -991,10 +986,7 @@ impl App {
                     .or_else(|| self.editor.root().map(Path::to_path_buf));
                 (name, dir)
             }
-            Pick::Open
-            | Pick::OpenFolder
-            | Pick::WorktreeFolder
-            | Pick::AddFolder => (String::new(), None),
+            Pick::Open | Pick::OpenFolder | Pick::AddFolder => (String::new(), None),
         };
 
         #[cfg(target_os = "macos")]
@@ -1009,9 +1001,7 @@ impl App {
                     files: true,
                     dir: None,
                 },
-                Pick::OpenFolder
-                | Pick::WorktreeFolder
-                | Pick::AddFolder => Panel::Open {
+                Pick::OpenFolder | Pick::AddFolder => Panel::Open {
                     files: false,
                     dir: None,
                 },
@@ -1043,7 +1033,7 @@ impl App {
                     };
                     (choose, t!("cmd-open-file"))
                 }
-                Pick::OpenFolder | Pick::WorktreeFolder | Pick::AddFolder => {
+                Pick::OpenFolder | Pick::AddFolder => {
                     let choose = Choose::Open {
                         directory: true,
                         dir: None,
@@ -1074,7 +1064,7 @@ impl App {
             // 系统的对话框只能选文件或者只能选目录：「打开…」选文件，目录从「打开目录…」选。
             let title = match &kind {
                 Pick::Open => t!("cmd-open-file"),
-                Pick::OpenFolder | Pick::WorktreeFolder => t!("cmd-open-folder"),
+                Pick::OpenFolder => t!("cmd-open-folder"),
                 Pick::AddFolder => t!("cmd-add-folder"),
                 Pick::SaveAs(_) => t!("cmd-save-as"),
             };
@@ -1090,9 +1080,7 @@ impl App {
             std::thread::spawn(move || {
                 let path = match &kind {
                     Pick::Open => dialog.pick_file(),
-                    Pick::OpenFolder
-                    | Pick::WorktreeFolder
-                    | Pick::AddFolder => dialog.pick_folder(),
+                    Pick::OpenFolder | Pick::AddFolder => dialog.pick_folder(),
                     Pick::SaveAs(_) => dialog.set_file_name(&name).save_file(),
                 };
                 let _ = proxy.send_event(UserEvent::Picked(kind, path));
@@ -1125,7 +1113,7 @@ impl App {
         // 取消或保存失败时放弃整个关闭。
         let continuation = match kind {
             Pick::SaveAs(_) => self.closing.continuation.take(),
-            Pick::Open | Pick::OpenFolder | Pick::WorktreeFolder | Pick::AddFolder => None,
+            Pick::Open | Pick::OpenFolder | Pick::AddFolder => None,
         };
 
         let Some(path) = path else { return };
@@ -1136,7 +1124,6 @@ impl App {
                 self.note_opened_file(&path);
             }
             Pick::OpenFolder => self.open_path(&path),
-            Pick::WorktreeFolder => self.worktree_folder_picked(path),
             Pick::AddFolder => self.add_folder(&path),
             Pick::SaveAs(id) => {
                 if self.save_document(id, Some(path))
@@ -1157,23 +1144,11 @@ impl App {
     /// `⌘P` 的文件表在下次使用时于后台重新遍历。
     pub(in crate::app) fn check_disk(&mut self) {
         self.sync_documents(|_| true);
-        // 在终端里提交、切换分支时 `.git` 可能不在监视范围内：打开的是仓库中的子目录，或者没有
-        // 启动监视。工作树、子模块的 `.git` 是文件，真正的目录在其他位置。仓库根位于已监视的目录
-        // 中、`.git` 是目录时，它的变化已由监视报告，不必每次窗口重新获得焦点都启动 git。
-        // `.git` 的位置取自上一次读到的状态，不访问文件系统。
-        self.git_discover();
         let live = self
             .disk
             .watcher
             .as_ref()
             .is_some_and(plinth_editor::Watcher::reliable);
-        let watched = (self.disk.watcher.as_ref().filter(|_| live)).zip(self.git.root.as_deref());
-        let git_dir = (self.git.status.as_ref()).and_then(|status| status.git_dir.as_deref());
-        if !watched.is_some_and(|(w, root)| {
-            root.starts_with(w.root()) && git_dir == Some(root.join(".git").as_path())
-        }) {
-            self.git_refresh();
-        }
 
         if !live {
             if self.library_shown() {

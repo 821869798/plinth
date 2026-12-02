@@ -704,7 +704,6 @@ fn diff_navigation_keys_reach_their_commands_from_key_events() {
                 matches!(&found, Lookup::Run(actions) if actions.contains(&action)),
                 "{os:?} {named:?} {mods:?}"
             );
-            assert!(action.navigates_diff());
         }
     }
 }
@@ -734,9 +733,6 @@ fn idea_key_labels_per_system() {
     assert_eq!(label(Os::Mac, Action::GoToLine), ["⌘L"]);
     assert_eq!(label(Os::Mac, Action::ExpandSelection), ["⌥↑"]);
     assert_eq!(label(Os::Windows, Action::ExpandSelection), ["Ctrl+W"]);
-    assert_eq!(label(Os::Mac, Action::ShowCommit), ["⌘K"]);
-    assert_eq!(label(Os::Mac, Action::GitShowLog), ["⌘9"]);
-    assert_eq!(label(Os::Windows, Action::GitShowLog), ["Alt+9"]);
     assert_eq!(label(Os::Mac, Action::ToggleTerminal), ["⌥F12"]);
     assert_eq!(label(Os::Windows, Action::CloseTab), ["Ctrl+F4"]);
     assert_eq!(label(Os::Linux, Action::ZoomIn), ["Ctrl+Shift+Alt+="]);
@@ -759,13 +755,13 @@ fn idea_key_labels_per_system() {
         first(Mods::META, b, Context::Markdown),
         Some(Action::MarkdownBold)
     );
-    // ⌘T 在终端里新建标签，在其他地方更新项目。
+    // ⌘T 在终端里新建标签，在编辑区没有默认绑定。
     let t = KeyCode::Char('t');
     assert_eq!(
         first(Mods::META, t, Context::Terminal),
         Some(Action::NewTerminal)
     );
-    assert_eq!(first(Mods::META, t, Context::Editor), Some(Action::GitPull));
+    assert_eq!(first(Mods::META, t, Context::Editor), None);
     // 连按两下 Shift 是两段组合键，第一下单按不执行命令。
     let tap = Stroke {
         key: KeyCode::Tap,

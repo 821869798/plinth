@@ -46,14 +46,9 @@ impl App {
             old.preview_on_click != new.preview_on_click && new.preview_on_click == Some(false);
         let compact = old.compact_folders != new.compact_folders;
         let diff_layout = old.diff_inline != new.diff_inline;
-        let staging_view = old.git_staging_area != new.git_staging_area;
         // 窗口字体同步。
         let glyph_language = old.language != new.language
             && crate::set_locale(new.language.unwrap_or_default().resolve());
-        let git = old.git_enabled != new.git_enabled;
-        let git_program = old.git_path != new.git_path;
-        let forget_credentials = old.git_remember_credentials != Some(false)
-            && new.git_remember_credentials == Some(false);
         let title_bar = old.ui_native_title_bar != new.ui_native_title_bar;
         let stop_terminal =
             old.terminal_enabled != new.terminal_enabled && new.terminal_enabled == Some(false);
@@ -95,20 +90,9 @@ impl App {
         if diff_layout {
             self.apply_diff_layout();
         }
-        if staging_view {
-            self.apply_staging_view();
-        }
         plinth_editor::proxy::follow_system_proxy(self.config.system_proxy != Some(false));
         if images {
             self.preview.markdown.forget_images();
-        }
-        if git {
-            self.git_folder_changed();
-        } else if git_program {
-            self.git_program_changed();
-        }
-        if forget_credentials {
-            crate::app::git::question::forget_credentials();
         }
         if stop_terminal {
             self.stop_terminal();
@@ -124,24 +108,6 @@ impl App {
             self.sync_title_bar();
         }
         self.relayout();
-        self.request_redraw();
-    }
-
-    /// 设置 `git` 程序的路径；`None` 表示在 `PATH` 里查找。随后重新查找 `git` 并刷新。
-    pub(in crate::app) fn set_git_path(&mut self, path: Option<String>) {
-        if self.config.git_path == path {
-            return;
-        }
-        self.config.git_path = path;
-        self.save_config();
-        self.git_program_changed();
-        self.request_redraw();
-    }
-
-    /// 设置点击工作树时在哪个窗口打开它。
-    pub(in crate::app) fn set_open_worktree(&mut self, choice: plinth_config::WorktreeOpen) {
-        self.config.git_open_worktree = Some(choice);
-        self.save_config();
         self.request_redraw();
     }
 

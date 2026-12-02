@@ -4,22 +4,6 @@ use plinth_config::RenderWhitespace;
 
 use super::*;
 
-/// 标出删除位置：在 `(x, y)` 所在的行间分界上绘制一个朝右的小三角，`lit` 为真时尺寸大一号。
-pub(super) fn draw_deleted_mark(
-    frame: &mut Frame<'_>,
-    (x, y): (f32, f32),
-    color: Color,
-    lit: bool,
-    clip: Rect,
-) {
-    let half = if lit { 5.0 } else { 4.0 };
-    for i in 0..half as usize {
-        let h = (half - i as f32) * 2.0;
-        let column = Rect::new(x + i as f32, y - h / 2.0, 1.0, h);
-        frame.rect_clipped(column, color, 0.0, clip);
-    }
-}
-
 /// 返回代码中 `kind` 类文字使用的字体：注释用斜体，其余用正体。
 fn token_font(kind: TokenKind) -> FontKind {
     match kind {

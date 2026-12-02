@@ -1002,7 +1002,6 @@ fn notices_and_cards_stay_in_the_maximized_terminal() {
     app.apply_changes(plinth_editor::Changes {
         paths: vec![file.clone()],
         rescan: false,
-        git: false,
     });
     app.run_action(crate::keymap::Action::MaximizeTerminal);
     assert_eq!(app.layout.editor.w, 0.0);

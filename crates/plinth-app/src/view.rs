@@ -14,7 +14,6 @@ use plinth_render::{Color, Faux, FontKind, Frame, Rect};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::app::animation::{Card, LinkTooltip, dialog_curve, reveal};
-use crate::app::workspace::picker::picker_parts;
 use crate::app::workspace::tab_names::{tab_folder, tab_icon_name};
 use crate::app::{
     App, DropZone, Hover, MenuButton, Parent, ScrollArea, ThumbLook, WORD_HIGHLIGHT_COUNT,
@@ -31,7 +30,6 @@ mod dialog;
 mod diff;
 mod editor;
 mod fields;
-mod git;
 mod note_property;
 mod overlays;
 #[cfg(all(test, unix))]
@@ -77,21 +75,16 @@ pub(crate) fn base(app: &App) -> [(Rect, Color); 3] {
 
 /// 绘制一个窗格：标签栏和编辑区，以及分栏预览、合并的两侧等随标签变化的部分。`front` 为假
 /// 时是前台以外的窗格：合并的冲突只由前台窗格折叠、展开。
-fn draw_pane(app: &mut App, frame: &mut Frame<'_>, front: bool) {
+fn draw_pane(app: &mut App, frame: &mut Frame<'_>, _front: bool) {
     draw_top_bar(app, frame);
-    if front {
-        app.sync_merge_panes();
-    }
     match draw_editor(app, frame) {
         editor::PaneView::Drawn => {}
         editor::PaneView::Library => workspace::library::draw(app, frame),
         editor::PaneView::Start => workspace::start::draw(app, frame),
         editor::PaneView::Diff(index) => diff::draw_diff(app, frame, index),
-        editor::PaneView::Log(index) => git::log::draw_log(app, frame, index),
     }
     editor::draw_split(app, frame);
     preview::markdown::draw_diagram_view(app, frame);
-    git::merge::draw_side_panes(app, frame);
 }
 
 /// 绘制窗格之间的分隔线；悬停或拖动时加深。
@@ -197,16 +190,6 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let layout = app.layout;
     app.panels.tree.overflow = tree_overflow(app, frame);
     app.panels.global.overflow = workspace::panel::result_overflow(app, frame);
-    app.track_log_tree();
-    let before = app.git.commit.overflow.map(|o| o.row);
-    app.git.commit.overflow = git::commit::commit_overflow(app, frame);
-    app.track_commit_actions(before);
-    // 历史提交的文件列表借用提交视图的列表，同样计算写全名的那一行。
-    app.with_log_list(|app| {
-        let before = app.git.commit.overflow.map(|o| o.row);
-        app.git.commit.overflow = git::commit::commit_overflow(app, frame);
-        app.track_commit_actions(before);
-    });
 
     // 鼠标停在名称展开的行上并滚动文件树后，该位置对应的行可能不再展开名称；鼠标位于文件树
     // 范围之外时需要清除悬停状态。
@@ -247,15 +230,8 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     draw_file_drop(app, frame);
     draw_tree_overflow_closing(app, frame);
     draw_tree_overflow(app, frame);
-    git::commit::draw_commit_overflow_closing(app, frame);
-    git::commit::draw_commit_overflow(app, frame);
     workspace::panel::draw_result_overflow_closing(app, frame);
     workspace::panel::draw_result_overflow(app, frame);
-    app.with_log_list(|app| {
-        git::commit::draw_commit_overflow_closing(app, frame);
-        git::commit::draw_commit_overflow(app, frame);
-    });
-    git::changes::draw_change_popup(app, frame);
 
     if layout.search.h > 0.0 {
         draw_search(app, frame);
@@ -296,14 +272,6 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     editor::hint::draw_name_hint(app, frame);
 
     app.hits.conflict_card = draw_conflict(app, frame);
-    // 合并冲突的卡片排在磁盘冲突卡片下面。
-    let top = match &app.hits.conflict_card {
-        Some((card, _)) => card.bottom(),
-        None => app.overlay_top(),
-    } + 8.0;
-    let mut hits = std::mem::take(&mut app.hits.merge);
-    app.hits.merge_card = git::merge::draw_merge_card(app, frame, top, &mut hits);
-    app.hits.merge = hits;
     (app.hits.notice_card, app.hits.notice_button) = match app.notice.text.as_deref() {
         Some(message) => {
             let (card, button) = draw_live_notice(app, frame, message);
@@ -653,105 +621,10 @@ fn draw_tooltip(app: &App, frame: &mut Frame<'_>) {
                 };
                 (*rect, label.to_owned())
             }
-            // 日志列表中的作者头像：提示作者名和邮箱。
-            Hover::Log(crate::app::git::log::LogTarget::Avatar(i)) => {
-                let hit = app
-                    .hits
-                    .log
-                    .iter()
-                    .find(|(_, t)| *t == crate::app::git::log::LogTarget::Avatar(i));
-                let commit = app
-                    .editor
-                    .active()
-                    .and_then(|d| d.log.as_deref())
-                    .and_then(|v| v.commits.get(i));
-                match (hit, commit) {
-                    (Some(&(rect, _)), Some(c)) => (rect, format!("{} <{}>", c.author, c.email)),
-                    _ => return,
-                }
-            }
-            // 提交图中线段的目标：点击后跳转到的提交。
-            Hover::Log(crate::app::git::log::LogTarget::Line(row, line)) => {
-                let target = crate::app::git::log::LogTarget::Line(row, line);
-                if !app.hits.log.iter().any(|(_, t)| *t == target) {
-                    return;
-                }
-                // 线段的命中框很小，提示放在鼠标下方，不按命中框居中。
-                let (mx, my) = app.mouse();
-                let rect = Rect::new(mx, my + 6.0, 0.0, 0.0);
-                let commit = app.log_line_target(row, line).and_then(|j| {
-                    app.editor
-                        .active()
-                        .and_then(|d| d.log.as_deref())
-                        .and_then(|v| v.commits.get(j))
-                });
-                let label = match commit {
-                    Some(c) => t!(
-                        "workspace-tip-log-go-to",
-                        commit = crate::app::git::log::short(&c.oid),
-                        subject = c.subject.as_str()
-                    ),
-                    None => t!("workspace-tip-log-target-not-loaded").to_owned(),
-                };
-                (rect, label)
-            }
-            // 日志分支面板中截短了的分支名：提示全名。
-            Hover::Log(crate::app::git::log::LogTarget::BranchRow(i))
-                if app.git.log.long_branches.contains(&i) =>
-            {
-                use crate::app::git::log::{BranchRow, LogTarget};
-                let hit = app
-                    .hits
-                    .log
-                    .iter()
-                    .find(|(_, t)| *t == LogTarget::BranchRow(i));
-                let row = app.log_branch_rows().into_iter().nth(i);
-                match (hit, row) {
-                    (Some(&(rect, _)), Some(BranchRow::Branch { index, .. })) => {
-                        let branch = app.git.branches.get(index);
-                        (rect, branch.map_or_else(String::new, |b| b.name.clone()))
-                    }
-                    _ => return,
-                }
-            }
-            // 日志详情中目录被截短或文件被改名的条目：显示完整路径。
-            Hover::Log(crate::app::git::log::LogTarget::File(i))
-                if app.git.log.long_files.contains(&i) =>
-            {
-                let hit = app
-                    .hits
-                    .log
-                    .iter()
-                    .find(|(_, t)| *t == crate::app::git::log::LogTarget::File(i));
-                match (hit, app.log_file_tip(i)) {
-                    (Some(&(rect, _)), Some(tip)) => (rect, tip),
-                    _ => return,
-                }
-            }
-            // 日志列表中延伸到右端仍放不下的提交说明：提示整句。
-            Hover::Log(crate::app::git::log::LogTarget::Row(i))
-                if app.git.log.clipped == Some(i) =>
-            {
-                let hit = app
-                    .hits
-                    .log
-                    .iter()
-                    .find(|(_, t)| *t == crate::app::git::log::LogTarget::Row(i));
-                let commit = app
-                    .editor
-                    .active()
-                    .and_then(|d| d.log.as_deref())
-                    .and_then(|v| v.commits.get(i));
-                match (hit, commit) {
-                    (Some(&(rect, _)), Some(c)) => (rect, c.subject.clone()),
-                    _ => return,
-                }
-            }
             _ => return,
         },
     };
-    let beside = matches!(app.pointer.hover, Hover::RulerChange(_));
-    let tip = (button, label.as_str(), beside);
+    let tip = (button, label.as_str(), false);
     let opacity = app.tooltip_opacity();
     let card = draw_tip(app, frame, tip, opacity);
     if let Some((source, target)) = link_target.filter(|_| opacity > 0.0) {
@@ -763,7 +636,7 @@ fn draw_tooltip(app: &App, frame: &mut Frame<'_>) {
             target: target.clone(),
         });
     }
-    *app.overlays.tooltip.last.borrow_mut() = Some((button, label, beside));
+    *app.overlays.tooltip.last.borrow_mut() = Some((button, label, false));
 }
 
 /// 画一条提示：对着 `button`，文字 `label`；`beside` 时放在按钮左侧（概览标尺紧靠窗口右边缘），

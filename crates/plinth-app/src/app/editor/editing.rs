@@ -52,7 +52,7 @@ impl App {
         } else {
             digits.max(2) as f32 * self.metrics.cell
         };
-        numbers + 2.0 * GUTTER_PADDING + self.blame_width()
+        numbers + 2.0 * GUTTER_PADDING
     }
 
     /// 返回自动换行时一个显示行可容纳的单元格数，至少 10 格。
@@ -301,10 +301,6 @@ impl App {
     /// 差异标签让出顶部的标题栏，滑块、概览标尺和点击范围都不延伸到标题栏中的按钮旁边。
     pub(crate) fn scroll_track(&self) -> Rect {
         let editor = self.layout.editor;
-        // 日志标签：滚动条位于左侧提交列表的右边缘，详情栏不使用该滚动条。
-        if self.log_active() {
-            return self.log_parts().list;
-        }
         if self.editor.active().is_some_and(|d| d.diff.is_some()) {
             let header = crate::app::diff::DIFF_HEADER;
             Rect::new(
@@ -458,21 +454,6 @@ impl App {
 
     /// 复制选区（`cut` 为 `true` 时剪切）；没有选区时操作光标所在的整行。
     pub(in crate::app) fn copy(&mut self, cut: bool) {
-        // 日志标签：详情中有选中文字时复制选中的文字，否则复制选中提交的完整提交号，
-        // 效果同点击详情中的提交号。
-        if self.log_active() {
-            if cut {
-                return;
-            }
-            match self.log_selected_text() {
-                Some(text) => {
-                    self.set_clipboard(text, false);
-                    self.flash(t!("editor-selection-copied"));
-                }
-                None => self.press_log(crate::app::git::log::LogTarget::CopyOid),
-            }
-            return;
-        }
         // 表格：复制选中的单元格（表格只读，剪切也只复制）。
         if self.table_focused() {
             self.copy_table();

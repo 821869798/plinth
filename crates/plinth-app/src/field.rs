@@ -316,25 +316,9 @@ impl TextField {
         }
     }
 
-    /// 创建遮盖文字的输入框，用于密码和口令。
-    pub fn masked() -> Self {
-        Self {
-            masked: true,
-            ..Self::default()
-        }
-    }
-
     /// 是否遮盖文字。
     pub fn is_masked(&self) -> bool {
         self.masked
-    }
-
-    /// 创建多行输入框：文字中可以换行，粘贴的多行文字按原样保留（换行符统一为 `\n`）。
-    pub fn multiline() -> Self {
-        Self {
-            multiline: true,
-            ..Self::default()
-        }
     }
 
     /// Start a new edit with the caret at the end and an empty undo stack.
@@ -585,25 +569,9 @@ impl TextField {
         self.replace_selection("", false)
     }
 
-    /// 用 `entries`（最旧的在前）换掉输入历史，结束翻阅历史的状态；超过上限时只留最新的。
-    pub fn set_history(&mut self, entries: impl IntoIterator<Item = String>) {
-        let mut entries: Vec<String> = entries.into_iter().filter(|e| !e.is_empty()).collect();
-        let over = entries.len().saturating_sub(HISTORY_LIMIT);
-        entries.drain(..over);
-        self.history = History {
-            entries,
-            cursor: None,
-        };
-    }
-
     /// 把当前文字记入输入历史；查找、替换和关闭查找条时调用。
     pub fn remember(&mut self) {
         self.history.record(&self.text);
-    }
-
-    /// 是否正在翻阅输入历史（上一次修改文字来自 [`TextField::recall`]）。
-    pub fn recalling(&self) -> bool {
-        self.history.cursor.is_some()
     }
 
     /// 翻阅输入历史：`back` 为 `true` 时取更旧的一条，否则取更新的一条。

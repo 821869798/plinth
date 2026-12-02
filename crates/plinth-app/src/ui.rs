@@ -37,30 +37,6 @@ pub(crate) mod widgets {
         plinth_cpui::widgets::action_button(&p.cpui_theme(), size, title, kind, hovered, action)
     }
 
-    /// 构造支持启用/禁用状态和可选固定宽度的圆角操作按钮。
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn action_button_with<'a, A>(
-        p: &Palette,
-        size: f32,
-        title: impl Into<Cow<'a, str>>,
-        kind: ButtonKind,
-        enabled: bool,
-        hovered: bool,
-        fixed_w: Option<f32>,
-        action: A,
-    ) -> Node<'a, A> {
-        plinth_cpui::widgets::action_button_with(
-            &p.cpui_theme(),
-            size,
-            title,
-            kind,
-            enabled,
-            hovered,
-            fixed_w,
-            action,
-        )
-    }
-
     /// 构造对话框标准标题栏。
     pub(crate) fn dialog_header<'a, A>(
         p: &Palette,
@@ -122,7 +98,7 @@ mod tests {
             x_height: m.x_height,
             cap_height: m.cap_height,
         };
-        let layout = DialogLayout::compute(Rect::new(0.0, 0.0, 600.0, 400.0), false, &[]);
+        let layout = DialogLayout::question(Rect::new(0.0, 0.0, 600.0, 400.0), 0, 1);
         let p = &LIGHT;
         let mut header_hits = HitMap::new();
         let mut footer_hits = HitMap::new();

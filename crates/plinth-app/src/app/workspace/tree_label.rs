@@ -257,15 +257,6 @@ impl App {
         }
         self.clock(STATUS_SLIDE).is_some()
     }
-
-    /// 改动列表的名字本帧是否播放过渡，条件同 [`App::animate_tree_labels`]。
-    pub(crate) fn animate_commit_names(&mut self) -> bool {
-        #[cfg(test)]
-        if self.git.commit.names.animate_without_window {
-            return true;
-        }
-        self.clock(STATUS_SLIDE).is_some()
-    }
 }
 
 #[cfg(test)]

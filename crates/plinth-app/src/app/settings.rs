@@ -320,7 +320,6 @@ impl App {
                 .module_fx
                 .terminal
                 .share(self.terminal_enabled()),
-            git: self.motion.module_fx.git.share(self.git_enabled()),
             editing: self.settings.editing.as_ref().map(|(s, _)| *s),
             scroll: self.settings.scroll,
             offset: self.settings.offset,
@@ -347,7 +346,6 @@ impl App {
     /// 各可选模块是否开启，决定设置中列出哪些页。
     pub(crate) fn settings_modules(&self) -> crate::layout::Modules {
         crate::layout::Modules {
-            git: self.git_enabled(),
             terminal: self.terminal_enabled(),
         }
     }
@@ -683,13 +681,7 @@ impl App {
             Setting::MarkdownFocus => self.config.markdown_focus == Some(true),
             Setting::MarkdownTypewriter => self.config.markdown_typewriter == Some(true),
             Setting::CheckUpdates => self.config.update_auto_check != Some(false),
-            Setting::GitConfirmPush => self.config.git_confirm_push != Some(false),
-            Setting::GitRememberCredentials => self.config.git_remember_credentials != Some(false),
             Setting::SystemProxy => self.config.system_proxy != Some(false),
-            Setting::GitInlineBlame => self.config.git_inline_blame != Some(false),
-            Setting::GitAutoFetch => self.config.git_auto_fetch == Some(true),
-            Setting::GitTree => !self.git.commit.flat(),
-            Setting::GitStagingArea => self.config.git_staging_area == Some(true),
             Setting::TerminalModule => self.terminal_enabled(),
             Setting::TerminalCopyOnSelect => self.config.terminal_copy_on_select == Some(true),
             Setting::TerminalConfirmClose => self.config.terminal_confirm_close != Some(false),
@@ -742,28 +734,10 @@ impl App {
             Setting::MarkdownFocus => self.config.markdown_focus = Some(on),
             Setting::MarkdownTypewriter => self.config.markdown_typewriter = Some(on),
             Setting::CheckUpdates => self.config.update_auto_check = Some(on),
-            Setting::GitConfirmPush => self.config.git_confirm_push = Some(on),
-            Setting::GitRememberCredentials => {
-                self.config.git_remember_credentials = Some(on);
-                if !on {
-                    crate::app::git::question::forget_credentials();
-                }
-            }
-            Setting::GitTree if self.settings.standalone => {
-                self.git.commit.set_flat(!on);
-                self.link
-                    .shared
-                    .request(crate::plinth::Request::SettingsGitTree(on));
-            }
-            Setting::GitTree if on == self.git.commit.flat() => self.toggle_commit_layout(),
-            Setting::GitTree => {}
             Setting::SystemProxy => {
                 self.config.system_proxy = Some(on);
                 plinth_editor::proxy::follow_system_proxy(on);
             }
-            Setting::GitStagingArea => self.config.git_staging_area = Some(on),
-            Setting::GitInlineBlame => self.config.git_inline_blame = Some(on),
-            Setting::GitAutoFetch => self.config.git_auto_fetch = Some(on),
             Setting::TerminalModule => self.config.terminal_enabled = Some(on),
             Setting::TerminalCopyOnSelect => self.config.terminal_copy_on_select = Some(on),
             Setting::TerminalConfirmClose => self.config.terminal_confirm_close = Some(on),
@@ -795,9 +769,6 @@ impl App {
         }
         if setting == Setting::DiffInline {
             self.apply_diff_layout();
-        }
-        if setting == Setting::GitStagingArea {
-            self.apply_staging_view();
         }
         // 关闭预览标签时，现有的预览标签成为普通标签。
         if setting == Setting::PreviewOnClick && !on {
@@ -831,7 +802,6 @@ impl App {
                     .unwrap_or(Config::MARKDOWN_FONT_SIZE)
             )),
             Setting::TerminalShell => self.config.terminal_shell.clone(),
-            Setting::GitPath => self.config.git_path.clone(),
             _ => self.font_setting(setting).clone(),
         };
         let mut field = TextField::default();
@@ -967,13 +937,6 @@ impl App {
                 self.settings.error = None;
                 self.focus = Focus::Settings;
                 self.set_terminal_shell(value);
-            }
-            Setting::GitPath => {
-                self.settings.editing = None;
-                self.settings.editing_original = None;
-                self.settings.error = None;
-                self.focus = Focus::Settings;
-                self.set_git_path(value);
             }
             _ => self.settings_commit_font(setting, value),
         }

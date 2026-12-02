@@ -31,7 +31,7 @@ fn notebook_properties_panel_edits_one_field_and_saves_portable_yaml() {
     app.run_menu_command(MenuCommand::EditProperty);
     let dialog = app.overlays.form_dialog.as_mut().unwrap();
     assert!(
-        matches!(&dialog.kind, crate::app::git::form::FormKind::Property(edit) if edit.kind == Kind::Select)
+        matches!(&dialog.kind, crate::app::dialog::FormKind::Property(edit) if edit.kind == Kind::Select)
     );
     dialog.name.set_text("教程");
     dialog.second.set_text("文章，教程，工具");
@@ -64,7 +64,7 @@ fn notebook_properties_panel_edits_one_field_and_saves_portable_yaml() {
 
 #[test]
 fn property_values_open_anchored_editors_and_calendar_keeps_iso_yaml() {
-    use crate::app::git::branch::picker::PickerPart;
+    use crate::app::PickerPart;
     use crate::app::preview::markdown::properties::popup::CalendarPart;
     use plinth_preview::markdown::properties::{Kind, PROPERTY};
 

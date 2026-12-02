@@ -215,18 +215,18 @@ fn the_sidebar_toggle_stays_next_to_the_traffic_lights() {
         40.0,
         STATUS_HEIGHT,
     );
-    let all = [SidebarView::Files, SidebarView::Search, SidebarView::Commit].map(|v| (v, 1.0));
+    let all = [SidebarView::Files, SidebarView::Search].map(|v| (v, 1.0));
     let tabs = view_tabs(narrow.sidebar_button, narrow.sidebar, &all);
     assert!(tabs[0].0.x - 2.0 >= narrow.sidebar_button.right() + SEGMENT_GAP);
     assert!(tabs.last().unwrap().0.right() + 2.0 <= narrow.sidebar.right() - 8.0);
-    // 「提交」一段出现到一半：它和前面的缝都只有一半宽，整个控件仍靠右，前两段往右让出一半。
+    // 第二段出现到一半：它和前面的缝都只有一半宽，整个控件仍靠右，前一段往右让出一半。
     let mut growing = all;
-    growing[2].1 = 0.5;
+    growing[1].1 = 0.5;
     let half = view_tabs(open.sidebar_button, open.sidebar, &growing);
     let full = view_tabs(open.sidebar_button, open.sidebar, &all);
-    assert_eq!(half[2].0.w, SEGMENT_W / 2.0);
-    assert_eq!(half[2].0.right(), full[2].0.right());
-    assert_eq!(half[2].0.x, half[1].0.right() + SEGMENT_SPACING / 2.0);
+    assert_eq!(half[1].0.w, SEGMENT_W / 2.0);
+    assert_eq!(half[1].0.right(), full[1].0.right());
+    assert_eq!(half[1].0.x, half[0].0.right() + SEGMENT_SPACING / 2.0);
     assert_eq!(
         half[0].0.x - full[0].0.x,
         (SEGMENT_W + SEGMENT_SPACING) / 2.0

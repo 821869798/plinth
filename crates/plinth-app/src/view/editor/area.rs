@@ -5,17 +5,13 @@
 mod gutter;
 mod line;
 
-use plinth_core::diff::LineHunk;
 use plinth_core::text::Columns;
 use plinth_core::wrap::Breaks;
 use plinth_editor::Document;
-use plinth_editor::git::Blame;
-use plinth_editor::git::merge::Conflict;
 use plinth_syntax::{Language, Token};
 
 use super::*;
 use crate::app::FoldMotion;
-use crate::app::git::merge::MergeTarget;
 
 /// 绘制当前文档的文本区，`index` 是它在 `documents` 中的位置。
 ///
@@ -82,43 +78,10 @@ pub(super) fn draw_text_area(app: &mut App, frame: &mut Frame<'_>, index: usize)
     };
     let brace = matching_brace(app, index);
 
-    // 文件中的合并冲突标记行。
-    let conflicts = app.conflicts(index);
-    let mut merge_hits = Vec::new();
-
-    // 与 `HEAD` 比较得到的改动绘制在行号右侧；改动卡片打开的一处在文字区铺一层底色。
-    app.update_line_changes(index);
-    let id = app.editor.documents[index].id;
-
-    // 逐行追溯绘制在行号栏左侧额外的一栏中。
-    app.update_blame(id);
-    let blame_w = app.blame_width();
-    let blame = (blame_w > 0.0).then(|| app.blame_of(id)).flatten();
-    // 提交时间的范围：最旧的提交色条最淡，最新的最深。
-    let ages = blame.as_ref().map(|b| {
-        let times = b.commits.iter().filter(|c| !c.uncommitted).map(|c| c.time);
-        (times.clone().min().unwrap_or(0), times.max().unwrap_or(0))
-    });
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64);
-    // 当前行追溯：光标所在行的末尾写一行说明。
-    let line_blame = app.inline_blame(now);
-    let blame_hover = match app.pointer.hover {
-        Hover::Blame(line) => blame.as_ref().and_then(|b| b.lines.get(line).copied()),
-        _ => None,
-    };
-
     let mut scratch = Scratch::new();
 
     {
         let app = &*app;
-        // 三栏合并中改动由连接带表示，不再标出与 `HEAD` 的差别。
-        let hunks = if app.merge_panes_placed() {
-            &[][..]
-        } else {
-            app.git.changes.hunks(id)
-        };
         let doc = &app.editor.documents[index];
         let text = doc.text();
         let tab_width = doc.tab_width(app.editor.tab_width);
@@ -191,24 +154,8 @@ pub(super) fn draw_text_area(app: &mut App, frame: &mut Frame<'_>, index: usize)
             caret_line,
             caret_col,
             extra_carets: &extra_carets,
-            hunks,
-            open: app
-                .git
-                .changes
-                .popup
-                .filter(|popup| popup.doc == id)
-                .map(|popup| popup.hunk),
-            blame: blame.as_deref(),
-            blame_w,
-            ages,
-            now,
-            blame_hover,
-            line_blame,
         };
 
-        screen.draw_conflict_tints(frame, &conflicts);
-        screen.draw_merge_tints(frame);
-        screen.draw_open_hunk(frame);
         screen.draw_current_lines(frame);
         screen.draw_selections(frame);
 
@@ -249,10 +196,7 @@ pub(super) fn draw_text_area(app: &mut App, frame: &mut Frame<'_>, index: usize)
                 ControlFlow::Continue(())
             });
         }
-
-        screen.draw_conflict_markers(frame, &conflicts, &mut merge_hits);
     }
-    app.hits.merge = merge_hits;
 
     app.hits.folded = scratch.folded_hits;
     app.hits.long_lines = scratch.long_hits;
@@ -321,18 +265,6 @@ struct Screen<'a> {
     caret_line: usize,
     caret_col: usize,
     extra_carets: &'a [(usize, usize)],
-    /// 与 `HEAD` 比较得到的改动，以及改动卡片打开的一处。
-    hunks: &'a [LineHunk],
-    open: Option<usize>,
-    /// 逐行追溯、追溯栏的宽度、最旧和最新的提交时间、当前时间（Unix 秒），以及鼠标所指的
-    /// 提交（`commits` 中的位置）。
-    blame: Option<&'a Blame>,
-    blame_w: f32,
-    ages: Option<(i64, i64)>,
-    now: i64,
-    blame_hover: Option<u32>,
-    /// 当前行追溯：光标所在的行和要写在行尾的说明。
-    line_blame: Option<(usize, String)>,
 }
 
 /// 行尾可点击的区域及其所在的行。
@@ -480,104 +412,6 @@ impl Screen<'_> {
             .is_some_and(|m| m.rows.contains(&self.doc.row_of(line)))
     }
 
-    /// 为三栏合并的结果一栏中连接带对应的各段铺底色，从行号栏延伸到右边缘，与连接带连续。
-    ///
-    /// 展开着的冲突由 [`Screen::draw_conflict_tints`] 按当前、对方分别上色。
-    fn draw_merge_tints(&self, frame: &mut Frame<'_>) {
-        let Some((_, aligned)) = self
-            .app
-            .git
-            .merge
-            .panes
-            .as_ref()
-            .and_then(|p| p.aligned.as_ref())
-        else {
-            return;
-        };
-        if !self.app.merge_panes_placed() {
-            return;
-        }
-        let p = self.app.palette;
-        let editor = self.app.layout.editor;
-        let clip = Rect::new(editor.x, self.text_rect.y, editor.w, self.text_rect.h);
-        // 冲突在两侧各有一段，底色半透明，只按第一侧绘制，避免叠加后颜色加深。
-        let segments = (aligned.iter().enumerate()).flat_map(|(side, align)| {
-            (align.segments().iter()).filter(move |segment| side == 0 || segment.conflict.is_none())
-        });
-        for segment in segments {
-            let shade = match segment.conflict {
-                Some(_) if !self.doc.folds().is_collapsed(segment.file.start) => continue,
-                Some(_) => super::conflict_shade(p),
-                None => super::merged_shade(p, segment),
-            };
-            let (color, edge) = (shade.line, shade.edge);
-            if segment.file.is_empty() {
-                let line = segment.file.start;
-                if self.visible.contains(&line) && self.shown(line) {
-                    let mark = Rect::new(editor.x, self.row_y(line) - 1.0, editor.w, 2.0);
-                    frame.rect_clipped(mark, edge, 0.0, clip);
-                }
-                continue;
-            }
-            let start = segment.file.start.max(self.visible.start);
-            for line in start..segment.file.end.min(self.visible.end) {
-                if self.shown(line) {
-                    let h = self.doc.rows_of(line) as f32 * self.lh;
-                    let band = Rect::new(editor.x, self.row_y(line), editor.w, h);
-                    frame.rect_clipped(band, color, 0.0, clip);
-                }
-            }
-        }
-    }
-
-    /// 为合并冲突的当前、对方、共同祖先各铺一种底色；标记行在文字绘制后绘制为标题。
-    fn draw_conflict_tints(&self, frame: &mut Frame<'_>, conflicts: &[Conflict]) {
-        let p = self.app.palette;
-        let text_rect = self.text_rect;
-        for conflict in conflicts {
-            let lines = conflict.lines();
-            for line in lines.start.max(self.visible.start)..lines.end.min(self.visible.end) {
-                if let Some(color) =
-                    super::conflict_tint(p, conflict, line).filter(|_| self.shown(line))
-                {
-                    let h = self.doc.rows_of(line) as f32 * self.lh;
-                    let band = Rect::new(text_rect.x, self.row_y(line), text_rect.w, h);
-                    frame.rect_clipped(band, color, 0.0, text_rect);
-                }
-            }
-        }
-    }
-
-    /// 标出改动卡片打开的一处：当前内容铺一层比卡片中原内容更浅的改动底色，使大段改动仍不遮挡
-    /// 文字，便于与卡片对照；删除处绘制一道线。
-    fn draw_open_hunk(&self, frame: &mut Frame<'_>) {
-        let Some(h) = self.open.and_then(|i| self.hunks.get(i)) else {
-            return;
-        };
-        let (text, text_rect) = (self.doc.text(), self.text_rect);
-        let shade = super::hunk_shade(self.app.palette, h);
-        if h.new.is_empty() {
-            let line = h.new.start.min(text.line_count() - 1);
-            if self.shown(line) {
-                let y = if h.new.start > line {
-                    self.part_y(line, self.doc.rows_of(line))
-                } else {
-                    self.row_y(line)
-                };
-                let mark = Rect::new(text_rect.x, y - 1.0, text_rect.w, 2.0);
-                frame.rect_clipped(mark, shade.edge, 0.0, text_rect);
-            }
-        } else {
-            for line in h.new.start.max(self.visible.start)..h.new.end.min(self.visible.end) {
-                if self.shown(line) {
-                    let h = self.doc.rows_of(line) as f32 * self.lh;
-                    let band = Rect::new(text_rect.x, self.row_y(line), text_rect.w, h);
-                    frame.rect_clipped(band, shade.line.alpha(0.6), 0.0, text_rect);
-                }
-            }
-        }
-    }
-
     /// 为每个光标所在的显示段（自动换行时的一个显示行）绘制当前行底色，同一段只绘制一次。
     ///
     /// 带选区的光标不绘制：整行底色叠在选区下方时，无法分辨选中的范围。其余光标已按位置排序，
@@ -643,34 +477,6 @@ impl Screen<'_> {
                 draw_wrapped_selection(app, frame, selection, segments, origin_x, &line_y);
             } else {
                 draw_selection(app, frame, selection, segments, columns, origin_x, &row_y);
-            }
-        }
-    }
-
-    /// 把合并冲突的标记行绘制为标题，点击区域记录到 `hits`。
-    fn draw_conflict_markers(
-        &self,
-        frame: &mut Frame<'_>,
-        conflicts: &[Conflict],
-        hits: &mut Vec<(Rect, MergeTarget)>,
-    ) {
-        let text_rect = self.text_rect;
-        for (i, conflict) in conflicts.iter().enumerate() {
-            let markers = [Some(conflict.start), conflict.base, Some(conflict.middle)];
-            for line in markers.into_iter().flatten().chain([conflict.end]) {
-                if self.visible.contains(&line) && self.shown(line) {
-                    let band = Rect::new(text_rect.x, self.row_y(line), text_rect.w, self.lh);
-                    super::draw_conflict_marker(
-                        self.app,
-                        frame,
-                        i,
-                        conflicts.len(),
-                        conflict,
-                        line,
-                        band,
-                        hits,
-                    );
-                }
             }
         }
     }

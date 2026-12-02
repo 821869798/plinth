@@ -181,7 +181,7 @@ fn draw_search(app: &mut App, frame: &mut Frame<'_>, layout: &SettingsLayout) ->
 /// 绘制分类栏：每项一个图标加名称，行样式与文件树的行相同：当前页铺选中底色，悬停的项铺淡底色。
 fn draw_nav(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
     for &(page, row) in &layout.pages {
-        // 「Git」「终端」两项随各自的模块淡入淡出（`App::track_modules`），高度在布局中按显示比例收放；
+        // 「终端」一项随模块开关淡入淡出（`App::track_modules`），高度在布局中按显示比例收放；
         // 图标和文字仍按整行的高度居中，不随高度挤压。
         let opacity = match page {
             SettingsPage::Terminal => app
@@ -189,7 +189,6 @@ fn draw_nav(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
                 .module_fx
                 .terminal
                 .opacity(app.terminal_enabled()),
-            SettingsPage::Git => app.motion.module_fx.git.opacity(app.git_enabled()),
             _ => 1.0,
         };
         let full = Rect::new(row.x, row.y, row.w, SETTINGS_NAV_ROW);
@@ -226,7 +225,6 @@ fn draw_nav_row(
     match page {
         SettingsPage::Appearance => icons::appearance(frame, icon, p.text_muted, layout.nav),
         SettingsPage::Editor => icons::code(frame, icon, p.text_muted, layout.nav),
-        SettingsPage::Git => icons::git(frame, icon, 1.0, p.text_muted, layout.nav),
         SettingsPage::Terminal => icons::console(frame, icon, p.text_muted, layout.nav),
         SettingsPage::Keys => icons::keyboard(frame, icon, p.text_muted, layout.nav),
         SettingsPage::About => icons::about(frame, icon, p.text_muted, layout.nav),
@@ -431,10 +429,7 @@ fn draw_row(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) 
     match row.setting.control() {
         SettingControl::Font => draw_field(app, frame, row, clip),
         SettingControl::Number => draw_number_field(app, frame, row, clip),
-        // 「Git 程序」是填写的路径，没有可选的菜单：始终画成输入框。
-        SettingControl::Command if editing || row.setting == Setting::GitPath => {
-            draw_field(app, frame, row, clip)
-        }
+        SettingControl::Command if editing => draw_field(app, frame, row, clip),
         SettingControl::Command => {
             let text = match app.configured_shell() {
                 Some(shell) => shell.name,
@@ -492,10 +487,6 @@ fn draw_row(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) 
                 Setting::DropFolder => {
                     let choice = app.config.drop_folder.unwrap_or_default();
                     (crate::layout::drop_folder_label(choice).to_owned(), false)
-                }
-                Setting::GitOpenWorktree => {
-                    let choice = app.config.git_open_worktree.unwrap_or_default();
-                    (crate::layout::open_worktree_label(choice).to_owned(), false)
                 }
                 Setting::TerminalPosition => {
                     let text = if app.terminal_right() {
@@ -681,7 +672,6 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
             t!("settings-terminal-font-default"),
         ),
         Setting::TerminalShell => (None, t!("settings-terminal-shell-placeholder")),
-        Setting::GitPath => (app.config.git_path.clone(), t!("settings-git-path-auto")),
         _ => (app.config.editor_font.clone(), t!("settings-font-default")),
     };
     // 字体输入框的文字不进入右端的下拉按钮。

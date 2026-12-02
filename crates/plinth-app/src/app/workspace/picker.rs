@@ -28,6 +28,20 @@ pub const PICKER_MAX_ROWS: usize = 10;
 /// 位置浮窗（定义、用法、书签）底栏的高度（逻辑像素）：显示选中项的完整路径。
 pub const PLACES_FOOTER: f32 = 28.0;
 /// 位置浮窗的宽度（逻辑像素）：放得下文件名、行号和一行代码；窄窗口下随编辑区收窄。
+/// 选择面板与浮层里可点击的按钮部件。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PickerPart {
+    /// 最近文件夹列表第 `i` 项右侧的遗忘按钮。
+    ForgetFolder(usize),
+    /// 笔记库搜索卡片右上角的关闭按钮。
+    CloseNoteSearch,
+    /// 笔记库搜索卡片切换预览按钮。
+    NotePreview,
+    /// 笔记库搜索卡片切换「仅标题」按钮。
+    NoteTitles,
+    /// 笔记属性日历控件中的部件。
+    PropertyCalendar(crate::app::preview::markdown::properties::popup::CalendarPart),
+}
 const PLACES_WIDTH: f32 = 720.0;
 /// 位置浮窗与名字所在行之间的间距（逻辑像素）。
 const PLACES_GAP: f32 = 4.0;
@@ -148,8 +162,6 @@ impl App {
         self.hits.picker_parts.clear();
         self.overlays.picker.places = None;
         self.overlays.picker.places_out = None;
-        self.overlays.picker.branch_rows = None;
-        self.overlays.picker.location_rows = None;
         self.overlays.picker.folders = false;
         self.overlays.picker.languages = false;
         self.overlays.picker.notebook = notebook;
@@ -193,12 +205,9 @@ impl App {
         if self.overlays.picker.property.take().is_some() {
             self.overlays.picker.input = crate::field::TextField::default();
         }
-        self.overlays.picker.branch_rows = None;
-        self.overlays.picker.location_rows = None;
         self.overlays.picker.folders = false;
         self.overlays.picker.languages = false;
         self.hits.picker_parts.clear();
-        self.overlays.picker.fold = None;
         self.overlays.picker.places_in = None;
         if let Some(places) = self.overlays.picker.places.take()
             && let Some(clock) = self.clock(POPUP_OUT)
@@ -237,10 +246,8 @@ impl App {
         }
 
         let target = self.layout.picker.h;
-        // 位置浮窗和分支、位置选择器都依附于触发位置，筛选时高度直接到位：卡片边沿的滑动会使
-        // 列表看起来在滚动。
+        // 位置浮窗依附于触发位置，筛选时高度直接到位：卡片边沿的滑动会使列表看起来在滚动。
         if self.overlays.picker.places.is_some()
-            || self.picker_is_git()
             || self.overlays.picker.property.is_some()
         {
             self.overlays.picker.motion = None;
@@ -310,9 +317,27 @@ impl App {
         self.layout.picker = Rect::new(x, y.round(), w, h);
     }
 
-    /// 面板是否为分支选择器或位置选择器。
-    pub(crate) fn picker_is_git(&self) -> bool {
-        self.picker_lists_branches() || self.picker_lists_locations()
+    /// 点了选择面板里的 `part`。
+    pub(in crate::app) fn press_picker_part(&mut self, part: PickerPart) {
+        match part {
+            PickerPart::NoteTitles => {
+                if let Some(search) = &mut self.overlays.picker.notebook {
+                    search.titles_only = !search.titles_only;
+                    self.picker_refresh();
+                    self.request_redraw();
+                }
+            }
+            PickerPart::NotePreview => {
+                if let Some(search) = &mut self.overlays.picker.notebook {
+                    search.preview = !search.preview;
+                    self.request_redraw();
+                }
+            }
+            PickerPart::CloseNoteSearch => self.close_picker(),
+            PickerPart::PropertyCalendar(part) => self.press_property_calendar(part),
+            PickerPart::ForgetFolder(row) => self.forget_picker_folder(row),
+        }
+        self.request_redraw();
     }
 
     /// 位置浮窗是否在名字上方。
@@ -359,19 +384,6 @@ impl App {
         if self.overlays.picker.places.is_some() {
             self.overlays.picker.goto = None;
             self.places_refresh();
-            return;
-        }
-        self.overlays.picker.fold = None;
-        if self.picker_lists_branches() {
-            self.overlays.picker.goto = None;
-            self.drop_symbols();
-            self.branch_picker_refresh();
-            return;
-        }
-        if self.picker_lists_locations() {
-            self.overlays.picker.goto = None;
-            self.drop_symbols();
-            self.location_picker_refresh();
             return;
         }
         if self.overlays.picker.folders {
@@ -502,8 +514,6 @@ impl App {
         let files = self.overlays.picker.property.is_none()
             && !self.picker_lists_commands()
             && !self.picker_lists_symbols()
-            && !self.picker_lists_branches()
-            && !self.picker_lists_locations()
             && !self.overlays.picker.folders
             && !self.overlays.picker.languages;
         if self.overlays.picker.open && files && self.overlays.picker.places.is_none() {
@@ -552,9 +562,7 @@ impl App {
         }
         let last = self.overlays.picker.hits.len() - 1;
         self.overlays.picker.default = None;
-        self.overlays.picker.selected = if self.picker_lists_branches() {
-            self.branch_picker_step(down)
-        } else if down {
+        self.overlays.picker.selected = if down {
             (self.overlays.picker.selected + 1).min(last)
         } else {
             self.overlays.picker.selected.saturating_sub(1)
@@ -603,14 +611,6 @@ impl App {
         }
         if self.overlays.picker.places.is_some() {
             self.places_accept();
-            return;
-        }
-        if self.picker_lists_branches() {
-            self.branch_picker_accept();
-            return;
-        }
-        if self.picker_lists_locations() {
-            self.location_picker_accept();
             return;
         }
         if self.overlays.picker.folders {
@@ -665,7 +665,6 @@ impl App {
         self.overlays.picker.index.apply(plinth_editor::Changes {
             paths,
             rescan: false,
-            git: false,
         });
     }
 
@@ -722,14 +721,12 @@ impl App {
             && self.notice.leaving.is_none()
             && self.jumps.name_hint.is_none()
             && self.hits.conflict_card.is_none()
-            && self.hits.merge_card.is_none()
             && !self.dragging()
     }
 }
 
 /// 返回快速打开卡片（或位置浮窗）中结果列表可显示区域的高度（逻辑像素）。
-///
-/// 界面还没有排版（没有窗口）时为 0。
+#[cfg(test)]
 pub(crate) fn picker_span(app: &App) -> f32 {
     picker_parts(app, app.picker_rect()).list.h
 }
@@ -745,14 +742,6 @@ pub(crate) fn picker_parts(app: &App, card: Rect) -> PickerParts {
         super::note_search::search_parts(card, search.preview)
     } else if app.overlays.picker.places.is_some() {
         PickerParts::places(card)
-    } else if app.picker_is_git() {
-        use crate::app::git::branch::picker::GIT_PICKER_ACTIONS;
-        let actions = if app.picker_has_actions() {
-            GIT_PICKER_ACTIONS
-        } else {
-            0.0
-        };
-        PickerParts::menu(card, actions, app.git_picker_footer())
     } else {
         PickerParts::new(card)
     }
@@ -794,22 +783,14 @@ pub struct Picker {
     pub(crate) symbols: Option<crate::app::editor::symbols::SymbolList>,
     /// 转到定义找到多个位置时，卡片中列出的位置。
     pub(crate) places: Option<crate::app::editor::definition::Places>,
-    /// 面板列出分支（分支选择器）时的各行。
-    pub(crate) branch_rows: Option<Vec<crate::app::git::branch::picker::BranchRow>>,
-    /// 面板列出位置（位置选择器）时的各行。
-    pub(crate) location_rows: Option<Vec<crate::app::git::location_picker::Place>>,
     /// 面板是否列出最近打开的目录（`⌃R`）；为真时 `Picker::hits` 是最近列表中的下标。
     pub(crate) folders: bool,
     /// 面板是否列出语言（更改文件的语言）；为真时 `Picker::hits` 的含义见
     /// `status::language_picker::LanguageRow::of`。
     pub(crate) languages: bool,
-    /// 分支选择器、位置选择器的展开位置。
-    pub(crate) anchor: GitAnchor,
     /// ⌘P 面板上次排版时的高度，以及当时的窗口大小。
     pub(crate) height: Option<(f32, (f32, f32))>,
     pub(in crate::app) motion: Option<PickerMotion>,
-    /// 分支、位置选择器中目录或分组展开、收起的动画。
-    pub(crate) fold: Option<crate::app::git::branch::picker::PickerFold>,
     /// `⌘P` 面板出现、消失的动画。
     pub(crate) card: crate::app::animation::CardFx,
     /// 位置浮窗（定义、用法、书签）位于名字上方时浮窗底边的纵坐标。
@@ -843,14 +824,10 @@ impl Default for Picker {
             scroll: 0.0,
             symbols: None,
             places: None,
-            branch_rows: None,
-            location_rows: None,
             folders: false,
             languages: false,
-            anchor: GitAnchor::Branch,
             height: None,
             motion: None,
-            fold: None,
             card: Default::default(),
             places_bottom: None,
             places_wheel: 0.0,

@@ -5,8 +5,7 @@ use crate::layout::hscrollbar_thumb;
 
 /// 绘制编辑区的滚动条，同时是概览标尺。
 ///
-/// 左侧一列（[`GIT_LANE`]）标出与 `HEAD` 比较得到的改动，右侧一列（[`MARK_LANE`]）标出查找结果
-/// 或选中文字的其他出现，以及书签；半透明的滑块绘制在标记之上，可滚动时还标出光标所在的行。
+/// 标出查找结果或选中文字的其他出现，以及书签；半透明的滑块绘制在标记之上，可滚动时还标出光标所在的行。
 ///
 /// # Panics
 ///
@@ -27,23 +26,6 @@ pub(super) fn draw_editor_scrollbar(app: &mut App, frame: &mut Frame<'_>, index:
     let content = editor_content_height(total, layout.editor.h, app.fonts.line_height);
     let track = layout.editor;
     let ruler = Ruler::new(track, total);
-
-    // Git 改动：标记高度与改动所占的行数成比例，鼠标所指的一处向左加宽 1 逻辑像素。
-    // 三栏合并中改动由连接带表示，不再标出与 `HEAD` 的差别。
-    let hunks = if app.merge_panes_placed() {
-        Default::default()
-    } else {
-        app.git.changes.hunks(doc.id)
-    };
-    for (i, h) in hunks.iter().enumerate() {
-        let color = super::hunk_shade(p, h).mark;
-        let lane = if app.pointer.hover == Hover::RulerChange(i) {
-            (GIT_LANE.0 + 1.0, GIT_LANE.1 + 1.0)
-        } else {
-            GIT_LANE
-        };
-        ruler.mark(frame, lane, ruler_rows(doc, h), color);
-    }
 
     // 按行号换算为显示行并直接绘制，不另行收集：查找结果的数量可能很大。
     let mut marks = |lines: &[usize], color: Color| {

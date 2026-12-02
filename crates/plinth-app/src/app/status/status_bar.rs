@@ -24,10 +24,6 @@ pub enum StatusItem {
     Encoding,
     /// 文档的语言：手动改用别的语言（没保存过的文件选了语言才能格式化），或按文件名重新识别。
     Language,
-    /// 当前的仓库或工作树（有多个位置时才有）：点了弹出系统菜单切换。
-    Worktree,
-    /// Git 的当前分支：点了弹出系统菜单切换。
-    Branch,
     /// 终端面板的开关（终端模块开着时在设置按钮左边）。
     Terminal,
     /// 设置按钮（始终在最右边）：点了打开设置。
@@ -57,10 +53,6 @@ impl App {
         if item == StatusItem::Terminal {
             return self.click_terminal_button();
         }
-        // 面板开着时点在面板外先关掉它（`click_picker`），再点一下才展开：点分支名就是开和关。
-        if item == StatusItem::Branch {
-            return self.open_branch_picker(crate::app::GitAnchor::Status);
-        }
         if item == StatusItem::Settings {
             return self.open_settings();
         }
@@ -75,21 +67,13 @@ impl App {
             return;
         };
         let target = match (item, self.editor.active().map(|d| d.id)) {
-            // 这个菜单不依赖当前文档。
-            (StatusItem::Worktree, _) => MenuTarget::StatusPlaces(self.location_places()),
             (_, None) => return,
             (StatusItem::Indent, Some(id)) => MenuTarget::Indent(id),
             (StatusItem::LineEnding, Some(id)) => MenuTarget::LineEnding(id),
             (StatusItem::Encoding, Some(id)) => MenuTarget::Encoding(id),
             (StatusItem::Language, Some(id)) => MenuTarget::Language(id),
             (StatusItem::ReadOnly, Some(id)) => MenuTarget::ReadOnly(id),
-            (
-                StatusItem::Branch
-                | StatusItem::Terminal
-                | StatusItem::Settings
-                | StatusItem::Update,
-                _,
-            ) => return,
+            (StatusItem::Terminal | StatusItem::Settings | StatusItem::Update, _) => return,
         };
         self.open_button_menu(
             MenuButton::Status(item),

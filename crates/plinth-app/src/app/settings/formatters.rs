@@ -21,7 +21,6 @@ impl App {
             Setting::ContentWidth => MenuTarget::ContentWidth,
             Setting::ParagraphSpacing => MenuTarget::ParagraphSpacing,
             Setting::RenderWhitespace => MenuTarget::Whitespace,
-            Setting::GitOpenWorktree => MenuTarget::OpenWorktree,
             Setting::DropFolder => MenuTarget::DropFolder,
             Setting::AutoSave => MenuTarget::AutoSave,
             Setting::TerminalPosition => MenuTarget::TerminalPosition,
@@ -32,7 +31,6 @@ impl App {
                 self.settings.selected = setting;
                 return self.open_context_menu(MenuTarget::DefaultShell, menu_below(row.control));
             }
-            Setting::GitPath => return self.settings_start_editing(setting),
             Setting::Updates => return self.settings_check_updates(),
             _ => return,
         };

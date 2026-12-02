@@ -9,11 +9,9 @@
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 mod app;
-mod askpass;
 mod bench;
 mod cli;
 mod crash;
-mod credentials;
 mod field;
 mod frame_log;
 mod icons;
@@ -68,10 +66,6 @@ use plinth::{Envelope, Plinth};
 ///
 /// 无需窗口的情形（输出用法或版本、把目标交给已在运行的 plinth、参数有误）直接返回或退出进程。
 pub fn run() {
-    // 作为 `git`、`ssh` 的 askpass 程序启动时不创建窗口。
-    if let Some(code) = askpass::helper() {
-        std::process::exit(code);
-    }
     shell_command::enter_real_path();
     crash::install();
     #[cfg(windows)]
@@ -231,15 +225,8 @@ pub fn run() {
     let mut plinth = Plinth::new(Some(event_loop.create_proxy()), template);
     let (key, proxy) = plinth.reserve();
     let mut app = App::new(editor, proxy, bench, config);
-    app.watch_git_output();
     plinth_editor::proxy::follow_system_proxy(app.config.system_proxy != Some(false));
     app.store.config_path = config_path;
-    app.git.commit.set_flat(!state.commit_tree);
-    let sort = crate::app::CommitSort::from_key(&state.commit_sort);
-    app.git.commit.set_sort(sort);
-    app.git
-        .commit
-        .set_staging(app.config.git_staging_area == Some(true));
     app.editor.diff_unified = app.config.diff_inline == Some(true);
     app.state = state;
     app.restore_panel_width();

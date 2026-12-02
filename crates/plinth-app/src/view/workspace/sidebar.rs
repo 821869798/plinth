@@ -49,11 +49,6 @@ pub(in crate::view) fn draw_sidebar(app: &mut App, frame: &mut Frame<'_>) {
         return;
     }
 
-    if app.panels.sidebar.view == SidebarView::Commit {
-        draw_commit_view(app, frame);
-        return;
-    }
-
     if app.panels.sidebar.view == SidebarView::Outline {
         outline::draw_outline(app, frame);
         super::notebook::draw_back_button(app, frame);
@@ -70,89 +65,6 @@ pub(in crate::view) fn draw_sidebar(app: &mut App, frame: &mut Frame<'_>) {
         super::notebook::draw_folder_actions(app, frame);
     }
     outline::draw_outline(app, frame);
-}
-
-/// 绘制提交视图：工作区改动，或从日志打开的差异的文件列表（见 `App::with_log_list`）。
-///
-/// 两者切换时列表直接替换，只有标题行右端过渡（[`App::log_tree_share`]）：前一半时间里离开
-/// 一方的按钮（或提交号）淡出，后一半时间里目标一方的淡入，两者位置重叠，不同时显示；左侧
-/// 项目栏的右端随之伸缩。
-fn draw_commit_view(app: &mut App, frame: &mut Frame<'_>) {
-    let share = app.log_tree_share();
-    let version = (2.0 * share - 1.0).clamp(0.0, 1.0);
-    let tools = (1.0 - 2.0 * share).clamp(0.0, 1.0);
-    // 项目栏的右端：提交视图在工具按钮之前，文件列表在提交号之前；上下文栏自己会在右边留出
-    // 4 的间距。
-    let commit_right = app.with_log_tree_shown(false, |app| app.commit_parts().tools[0].0.x - 4.0);
-    let right = match log_version_left(app, frame) {
-        Some(left) => commit_right + (left - 4.0 - commit_right) * share,
-        None => commit_right,
-    };
-    let bar = ContextBar::new(app, frame);
-    draw_context_bar(app, frame, &bar, right);
-
-    if app.log_diff_tree().is_some() {
-        if tools > 0.0 {
-            app.with_log_tree_shown(false, |app| {
-                git::commit::draw_commit_tools(app, frame, tools);
-            });
-        }
-        app.with_log_list(|app| git::commit::draw_commit_browse(app, frame));
-        frame.with_opacity(version, |frame| draw_log_diff_version(app, frame, version));
-    } else {
-        if version > 0.0 {
-            app.with_log_tree_shown(true, |app| {
-                frame.with_opacity(version, |frame| draw_log_diff_version(app, frame, version));
-            });
-        }
-        if let Some(caret) = git::commit::draw_commit(app, frame, tools) {
-            app.ime.cursor = Some(caret);
-        }
-    }
-}
-
-/// 返回文件列表标题行中版本（提交号）的左边；没有文件列表时返回 `None`。与
-/// [`draw_log_diff_version`] 使用同一套排法。
-fn log_version_left(app: &App, frame: &mut Frame<'_>) -> Option<f32> {
-    let version = app.log_tree_version()?;
-    let header = app.layout.sidebar_header;
-    let right = app.log_diff_layout_button().x - 4.0;
-    let version = truncate_end(
-        frame,
-        version,
-        app.fonts.ui_small,
-        (header.w / 2.0).max(0.0),
-    );
-    Some(right - frame.measure(FontKind::Ui, app.fonts.ui_small, &version))
-}
-
-/// 在侧栏标题行右端、提交视图工具按钮的位置绘制切换树形与列表的按钮和文件列表的版本
-/// （提交号），返回版本的左边。
-///
-/// 按钮显示切换后的显示方式。`reveal` 是文件列表的露出比例：切换过程中版本从右侧滑入。
-fn draw_log_diff_version(app: &mut App, frame: &mut Frame<'_>, reveal: f32) -> f32 {
-    let Some(version) = app.log_tree_version().map(str::to_owned) else {
-        return app.layout.sidebar_header.right();
-    };
-    let p = app.palette;
-    let header = app.layout.sidebar_header;
-    let button = app.log_diff_layout_button();
-    let hovered = app.pointer.hover == Hover::LogDiffLayout;
-    draw_button(frame, p, button, header, hovered, false);
-    let color = if hovered { p.text } else { p.text_muted };
-    if app.log_list().flat() {
-        icons::tree_view(frame, center(button), color, header);
-    } else {
-        icons::list_view(frame, center(button), color, header);
-    }
-    let right = button.x - 4.0;
-    let room = (header.w / 2.0).max(0.0);
-    let version = truncate_end(frame, &version, app.fonts.ui_small, room);
-    let width = frame.measure(FontKind::Ui, app.fonts.ui_small, &version);
-    let left = right - width;
-    let x = left + (1.0 - reveal) * 8.0;
-    ui_text_small(frame, app, x, header, &version, p.text_dim, header);
-    left
 }
 
 /// 绘制文件视图的第二行：左边是上下文栏（项目、当前分支），右端是文件树工具栏。
@@ -185,12 +97,9 @@ fn draw_project_header(app: &mut App, frame: &mut Frame<'_>) {
     draw_tree_tools(app, frame);
 }
 
-/// 文件树中目录有 Git 改动时，右端圆点的直径（逻辑像素）。
-const GIT_DOT: f32 = 6.0;
-
 /// 侧栏第二行左边的上下文栏：现在在哪个项目。
 ///
-/// 项目按钮三个视图（文件、搜索、提交）都一样，切换视图时不动：首字母徽章、项目名和下拉箭头，
+/// 项目按钮两个视图（文件、搜索）都一样，切换视图时不动：首字母徽章、项目名和下拉箭头，
 /// 点了弹项目菜单（最近的目录、打开目录、关闭目录）。
 pub(in crate::view) struct ContextBar {
     /// 项目名；没有打开目录时是「未打开目录」。
@@ -284,18 +193,11 @@ pub(super) fn draw_context_bar(app: &mut App, frame: &mut Frame<'_>, bar: &Conte
 
 /// 绘制项目名前面的徽章：圆角方块内是 [`crate::theme::ProjectBadge::initials`]；窗口中有附加的
 /// 目录时是一组目录的图标。
-///
-/// 打开的是附属工作树时，徽章用主工作树的颜色（同一个仓库的工作树颜色相同），右下角加一个工作树
-/// 记号。
 fn draw_badge(app: &App, frame: &mut Frame<'_>, rect: Rect, project: &str, header: Rect) {
-    let main = app.git.main_worktree();
-    let color = match main {
-        Some(main) => app.state.badge_color(&main.path),
-        None => app
-            .editor
-            .root()
-            .map_or(0, |root| app.state.badge_color(root)),
-    };
+    let color = app
+        .editor
+        .root()
+        .map_or(0, |root| app.state.badge_color(root));
     let badge = app.palette.project_badge(project, color);
     frame.rect_clipped(rect, badge.background, 6.0, header);
 
@@ -316,15 +218,6 @@ fn draw_badge(app: &App, frame: &mut Frame<'_>, rect: Rect, project: &str, heade
             (rect.x + (rect.w - w) / 2.0, rect),
             &badge.initials,
             badge.text,
-            header,
-        );
-    }
-    if main.is_some() {
-        let colors = (app.palette.sidebar_bg, badge.background, badge.text);
-        icons::worktree_mark(
-            frame,
-            (rect.right() - 1.0, rect.bottom() - 1.0),
-            colors,
             header,
         );
     }
@@ -634,8 +527,6 @@ fn draw_tree_entry(
         .map(|_| cloud_badge_rect(tree, row));
     let room = if let Some(badge) = badge {
         badge.x - 6.0
-    } else if app.git.change_of(&entry.path).is_some() {
-        tree.right() - 16.0 - GIT_DOT - 6.0
     } else {
         tree.right() - 12.0
     } - label_x;
@@ -716,34 +607,15 @@ fn draw_tree_entry(
         icons::link_badge(frame, (x + 2.5, cy + 4.0), bg, p.text_muted, clip);
     }
 
-    // 右端的 Git 状态与提交视图相同：文件显示带颜色的字母（M、U、A……），目录中有改动时
-    // 显示圆点。名称会被状态截断的行在悬停时不绘制状态，以完整显示名称；
-    // 放不下的部分继续绘制在编辑区上方。
-    let change = if app.notebook_sidebar() {
-        None
-    } else {
-        app.git.change_of(&entry.path)
-    };
-    let letter = change
-        .filter(|_| entry.kind != EntryKind::Dir)
-        .map(|c| c.letter().to_string());
-    let mark_w = match (&letter, change) {
-        (Some(letter), _) => frame.measure(FontKind::Ui, app.fonts.ui_small, letter),
-        (None, Some(_)) => GIT_DOT,
-        (None, None) => 0.0,
-    };
-    let mark_x = tree.right() - 16.0 - mark_w;
-    let change = change.filter(|_| !(hovered && label_end > mark_x - 6.0));
-    // 名字画到哪里为止：有状态时停在状态左边，没有时到侧栏边缘。
+    // 名字画到哪里为止：留给云盘角标或目录操作按钮时让出宽度，其余到侧栏边缘。
     let folder_actions = app.notebook_sidebar() && hovered && entry.kind == EntryKind::Dir;
-    let (text_right, cut) = match change {
-        _ if badge.is_some() => (label_x + room, false),
-        _ if folder_actions => {
-            let right = tree.right() - 60.0;
-            (right, label_end > right)
-        }
-        Some(_) => (mark_x - 6.0, label_end > mark_x - 6.0),
-        None => (tree.right(), overflows),
+    let (text_right, cut) = if badge.is_some() {
+        (label_x + room, false)
+    } else if folder_actions {
+        let right = tree.right() - 60.0;
+        (right, label_end > right)
+    } else {
+        (tree.right(), overflows)
     };
 
     let color = tree_entry_color(app, entry, selected);
@@ -798,19 +670,6 @@ fn draw_tree_entry(
         let solid = background.map_or(p.sidebar_bg, |c| over(p.sidebar_bg, c));
         let edge = Rect::new(text_right - reach, row.y, reach, row.h);
         frame.within(clip, |frame| fade(frame, edge, solid, false));
-    }
-
-    if let Some(change) = change {
-        let color = p.git_change(change);
-        match &letter {
-            Some(letter) => {
-                ui_text_small(frame, app, mark_x, row, letter, color, clip);
-            }
-            None => {
-                let dot = Rect::new(mark_x, cy - GIT_DOT / 2.0, GIT_DOT, GIT_DOT);
-                frame.rect_clipped(dot, color, GIT_DOT / 2.0, clip);
-            }
-        }
     }
 
     // 横向滚动范围按折叠后的宽度计算，鼠标移到这一行上时滚动条不变。
@@ -1020,13 +879,10 @@ fn tree_entry_color(app: &App, entry: &Entry, selected: bool) -> Color {
     let p = &app.palette;
     let active = app.editor.active().and_then(|d| d.path.as_deref());
     let is_active = !app.tree_open_pending() && active == Some(entry.path.as_path());
-    let color = match app.git.change_of(&entry.path) {
-        Some(change) if !is_active || selected => p.git_change(change),
-        _ if is_active && !selected => p.accent,
-        // 被 Git 忽略的条目（`target/`、`node_modules/` 及其中的项）用淡色绘制，
-        // 表示其不受版本控制。
-        _ if app.git.is_ignored(&entry.path) => p.text_dim,
-        _ => p.text,
+    let color = if is_active && !selected {
+        p.accent
+    } else {
+        p.text
     };
     // 剪切了、还没粘贴的项绘制得更淡；合并显示的目录逐级判断（见 `draw_chain`）。
     if entry.chain().is_empty() && app.link.shared.cut_files.borrow().contains(&entry.path) {

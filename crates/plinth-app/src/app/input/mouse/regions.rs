@@ -183,11 +183,8 @@ impl App {
             && let Some(index) = parts.row_at(y, scroll)
             && index < self.overlays.picker.hits.len()
         {
-            // 分组标题点了没有反应。
-            if self.picker_row_selectable(index) {
-                self.overlays.picker.selected = index;
-                self.picker_accept();
-            }
+            self.overlays.picker.selected = index;
+            self.picker_accept();
         }
 
         true
@@ -197,7 +194,7 @@ impl App {
     pub(super) fn click_panel(&mut self, x: f32, y: f32) -> bool {
         let sidebar = self.layout.sidebar;
 
-        let spilled = self.in_commit_overflow(x, y) || self.in_result_overflow(x, y);
+        let spilled = self.in_result_overflow(x, y);
         if sidebar.right() <= 0.0 || !(sidebar.contains(x, y) || spilled) {
             return false;
         }
@@ -208,8 +205,7 @@ impl App {
                 SidebarView::Files => self.show_files(),
                 SidebarView::Outline => self.show_outline(),
                 SidebarView::Search => self.open_global_search(false),
-                SidebarView::Commit => self.show_commit(),
-            }
+                }
 
             return true;
         }
@@ -222,21 +218,6 @@ impl App {
             return true;
         }
 
-        if self.log_diff_tree().is_some() && y >= self.panel_rect().y {
-            if self.log_diff_layout_button().contains(x, y) {
-                self.toggle_log_diff_layout();
-                return true;
-            }
-            if self.on_splitter_outside_commit_overflow(x, y) {
-                return false;
-            }
-            if let Some(target) = hit(&self.hits.commit, x, y) {
-                self.with_log_list(|app| app.press_commit(target));
-            }
-            self.request_redraw();
-            return true;
-        }
-
         if self.layout.outline.contains(x, y) {
             if self.panels.sidebar.visible && self.layout.splitter.contains(x, y) {
                 return false;
@@ -245,20 +226,6 @@ impl App {
                 self.press_outline(target);
             } else if self.outline_list().contains(x, y) {
                 self.focus = Focus::Outline;
-            }
-            self.request_redraw();
-            return true;
-        }
-
-        if self.commit_shown() && y >= self.panel_rect().y {
-            if self.on_splitter_outside_commit_overflow(x, y) {
-                return false;
-            }
-            if let Some(focus) = self.field_at(x, y) {
-                self.focus = focus;
-                self.click_field(x, y);
-            } else if let Some(target) = hit(&self.hits.commit, x, y) {
-                self.press_commit(target);
             }
             self.request_redraw();
             return true;

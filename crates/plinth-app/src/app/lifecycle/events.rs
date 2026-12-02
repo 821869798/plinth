@@ -380,10 +380,6 @@ impl ApplicationHandler<UserEvent> for App {
                 if self.terminal.open {
                     self.update_terminal_link();
                 }
-                // 按住 `⌥` 时分支选择器中的「拉取」变为「拉取并变基」，提交按钮变为「提交并推送」。
-                if (self.overlays.picker.open && self.picker_has_actions()) || self.commit_shown() {
-                    self.request_redraw();
-                }
                 // 拖动文件树项时按下、松开 `⌥` 在移动与复制之间切换，放置目标和拖动卡片随之更新。
                 if self.tree_dragging().is_some() {
                     let (x, y) = self.pointer.mouse;
@@ -468,18 +464,9 @@ impl App {
             UserEvent::Searched => self.poll_global(),
             UserEvent::Definitions => self.poll_definitions(),
             UserEvent::FilesChanged => self.files_changed(),
-            UserEvent::GitQuestion => self.poll_git_questions(),
             #[cfg(target_os = "macos")]
             UserEvent::CloudRows => self.finished(UserEvent::CloudRows),
-            done @ (UserEvent::GitStatus
-            | UserEvent::GitContent
-            | UserEvent::GitCommit
-            | UserEvent::GitBase
-            | UserEvent::GitOperated
-            | UserEvent::GitMergeSides
-            | UserEvent::GitLog
-            | UserEvent::GitBlame
-            | UserEvent::Reread
+            done @ (UserEvent::Reread
             | UserEvent::TreeScanned
             | UserEvent::LibraryScanned
             | UserEvent::NotebookSearchScanned
@@ -492,22 +479,6 @@ impl App {
             | UserEvent::Wrapped) => self.finished(done),
             UserEvent::Rediffed => self.poll_rediffs(),
             UserEvent::Outline => self.poll_outline(),
-            UserEvent::GitRollback(paths) => self.git_rollback(paths),
-            UserEvent::GitSkip => {
-                self.run_branch_command(crate::app::input::context_menu::MenuCommand::GitSkip);
-            }
-            UserEvent::GitAbort => {
-                self.run_branch_command(crate::app::input::context_menu::MenuCommand::GitAbort);
-            }
-            UserEvent::GitSwitchBranch(branch, stash) => self.switch_branch(branch, stash),
-            UserEvent::GitForcePush => self.run_git_sync(true),
-            UserEvent::GitCommitTodo(ok) => self.todo_confirmed(ok),
-            UserEvent::GitPushConfirmed(intent, never) => self.push_confirmed(intent, never),
-            UserEvent::GitShowLog => self.git_show_log(),
-            UserEvent::GitOutput => self.refresh_git_output(),
-            UserEvent::GitCommitAndPush => self.git_commit_and_push(),
-            UserEvent::GitCommitAndSync => self.git_commit_and_sync(),
-            UserEvent::GitUndoCommit => self.undo_last_commit(),
             UserEvent::ReplaceAllConfirmed(total) => self.replace_all_confirmed(total),
             UserEvent::TerminalClose(id, whole) => self.confirmed_terminal_close(id, whole),
             UserEvent::TerminalRestart(id) => self.confirmed_terminal_restart(id),
@@ -528,11 +499,6 @@ impl App {
                 }
             }
             UserEvent::CloseConfirmed(ok) => self.close_confirmed(ok),
-            UserEvent::GitLogConfirmed(op) => self.run_log_confirmed(op),
-            UserEvent::GitRemoveWorktree(path, branch) => self.remove_worktree_now(&path, branch),
-            UserEvent::GitOpenWorktree(path, new, remember) => {
-                self.open_worktree_chosen(&path, new, remember);
-            }
             UserEvent::FolderDropAsk(path, into) => self.ask_folder_drop(&path, into),
             UserEvent::FolderDropped(path, into, add, remember) => {
                 self.folder_drop_chosen(&path, into, add, remember);
@@ -543,8 +509,6 @@ impl App {
             UserEvent::Overwrite(id, choice) => self.answer_overwrite(id, choice),
             UserEvent::FolderItem(path) => self.open_path(&path),
             UserEvent::NewWindow => self.new_window(None),
-            // 提示框对应的窗口可能已经关闭：找不到目标窗口时不打开。
-            UserEvent::FocusFolder(path) => _ = self.focus_window_with(&path),
             // 应用层在将事件分发给窗口之前已处理。
             UserEvent::Launched(_, answer) => {
                 let _ = answer.send(false);
@@ -596,9 +560,6 @@ impl App {
             UserEvent::Delete(paths, permanent) => self.delete_entries(&paths, permanent),
             UserEvent::Formatted => self.poll_formatting(),
             UserEvent::ToolChoice(answer) => self.answer_tool_choice(answer),
-            UserEvent::GitTrust(root, fingerprint, trusted) => {
-                self.answer_git_trust(&root, fingerprint, trusted);
-            }
             UserEvent::StdinRead => self.poll_stdin(),
             UserEvent::ReopenEncoding(id, encoding) => self.reopen_with_encoding(id, encoding),
             UserEvent::ImageReady => self.poll_images(),
@@ -636,22 +597,9 @@ impl App {
             self.request_redraw();
         }
 
-        if self
-            .git
-            .commit
-            .committed
-            .as_ref()
-            .is_some_and(|(_, t)| now >= *t)
-        {
-            self.git.commit.committed = None;
-            self.request_redraw();
-        }
-
-        let committed = self.git.commit.committed.as_ref().map(|(_, t)| *t);
         let mut wake = [
             self.status.until,
             self.notice.until,
-            committed,
             self.hint_tick(now),
             self.touch_tick(now),
         ]
@@ -776,10 +724,6 @@ impl App {
 
         earliest(&mut wake, self.sync_outline(now));
 
-        earliest(&mut wake, self.blame_tick(now));
-
-        earliest(&mut wake, self.auto_fetch_tick(now));
-
         // 停止绘制后处理空闲的呈现缓冲（每块与窗口大小相同）：
         // 标记为可清除或释放，无需等到下一次绘制。
         if let Some(renderer) = &mut self.frame.renderer
@@ -800,7 +744,6 @@ impl App {
 
         earliest(&mut wake, self.format_progress_tick(now));
 
-        earliest(&mut wake, self.log_tick(now));
         earliest(&mut wake, self.definition_tick(now));
 
         if let Some(at) = self.frame.next_frame {

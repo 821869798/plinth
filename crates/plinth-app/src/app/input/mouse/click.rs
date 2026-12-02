@@ -15,10 +15,6 @@ impl App {
         native_click_count: Option<u8>,
     ) {
         self.scroll.keyed = false;
-        // 选择面板的动画期间高度还在变，而点击按最终的布局：先取消动画，使显示直接到位。
-        if self.overlays.picker.fold.take().is_some() {
-            self.relayout();
-        }
         let (x, y) = self.pointer.mouse;
         // 折叠动画期间绘制的是展开状态，而点击按的是折叠后的布局：先取消动画，使显示直接到位。
         self.motion.fold_motion = None;
@@ -189,19 +185,6 @@ impl App {
             return;
         }
 
-        // 改动卡片：点按钮执行；点卡片里的其他位置什么都不做；点卡片外面关掉卡片，
-        // 该事件仍然向下传递。
-        if let Some(card) = self.hits.changes_card {
-            if let Some(target) = hit(&self.hits.changes, x, y) {
-                self.press_change(target);
-                return;
-            }
-            if card.contains(x, y) {
-                return;
-            }
-            self.git.changes.popup = None;
-        }
-
         // 设置浮层位于最上层，打开时所有点击都先交给它。
         if self.settings.open {
             self.click_settings(x, y);
@@ -236,20 +219,12 @@ impl App {
         match target {
             Target::Blocked | Target::None => {}
             Target::NoticeButton => self.run_notice_action(),
-            Target::Change(target) => self.press_change(target),
-            Target::Merge(target) => self.press_merge(target),
             Target::Conflict(action) => self.resolve_conflict(action),
             Target::Picker => {
                 self.click_picker(x, y);
             }
             _ if self.overlays.picker.open => self.close_picker(),
-            Target::Scrollbar(
-                bar @ (Scrollbar::Panel
-                | Scrollbar::Commit
-                | Scrollbar::Outline
-                | Scrollbar::LogBranches),
-                grab,
-            ) => {
+            Target::Scrollbar(bar @ (Scrollbar::Panel | Scrollbar::Outline), grab) => {
                 self.grab_scrollbar(bar, grab);
             }
             Target::Panel(_) => {
@@ -307,7 +282,6 @@ impl App {
                     self.keep_tab(index);
                 }
             }
-            Target::RulerChange(hunk) => self.go_to_change(hunk),
             Target::Scrollbar(bar, grab) => self.grab_scrollbar(bar, grab),
             Target::Minimap => self.press_minimap(y),
             Target::Crumb(index) => self.open_crumb_menu(index),
@@ -328,43 +302,6 @@ impl App {
             Target::Suggest(row) => self.accept_suggest(row),
             Target::SelectionTool(tool) => self.run_selection_tool(tool),
             Target::Diff(target) => self.press_diff(target),
-            Target::Log(crate::app::git::log::LogTarget::AuthorEdge) => {
-                let double = self.click_count(x, y) == 2;
-                self.press_log_author_edge(x, double);
-            }
-            Target::Log(crate::app::git::log::LogTarget::Divider) => {
-                // 双击回到默认宽度。
-                if self.click_count(x, y) == 2 {
-                    self.git.log.details_w = None;
-                    self.request_redraw();
-                } else {
-                    self.pointer.drag = Drag::LogDivider {
-                        start_x: x,
-                        start_width: self.log_parts().details.w,
-                    };
-                }
-            }
-            // 分支面板里的分支：单击筛选，双击签出（第一下已经按它筛选了），再连着点不做别的。
-            Target::Log(target @ crate::app::git::log::LogTarget::BranchRow(i)) => {
-                match self.click_count(x, y) {
-                    1 => self.press_log(target),
-                    2 => self.checkout_log_branch_row(i),
-                    _ => {}
-                }
-            }
-            Target::Log(target) => {
-                let count = self.click_count(x, y);
-                self.press_log(target);
-                // 双击一个提交时打开其改动的第一个文件，效果等同于按回车。
-                if let (
-                    2,
-                    crate::app::git::log::LogTarget::Row(row)
-                    | crate::app::git::log::LogTarget::Avatar(row),
-                ) = (count, target)
-                {
-                    self.open_log_row_first_file(row);
-                }
-            }
             // 按住 `⌥` 点击最近的目录时在新窗口中打开，与项目菜单中 `⌥` 的含义保持统一。
             Target::Start(crate::app::StartAction::Recent(i))
                 if self.pointer.modifiers.alt_key() =>
@@ -378,22 +315,11 @@ impl App {
                 self.focus = Focus::Editor;
                 self.show_whole_line(line);
             }
-            Target::Blame(line) => self.click_blame(line),
-            Target::ChangeMark(_) => {
-                self.click_change_mark(x, y);
-            }
             // 行号栏：点折叠箭头折叠或展开，点行号选中整行（由编辑区处理）。
             Target::Gutter => match self.fold_at(x, y) {
                 Some(line) => self.click_fold(line),
                 None => self.click_editor(x, y),
             },
-            Target::LogText => {
-                // 详情里没按在可点击的条目上：选字（双击选一整行），按在空白处清掉选中。
-                let count = self.click_count(x, y);
-                if self.press_log_text(x, y, count) {
-                    self.pointer.drag = Drag::LogText;
-                }
-            }
             Target::Editor => self.click_editor(x, y),
             Target::Picture => self.click_picture(x, y),
             Target::Terminal => {

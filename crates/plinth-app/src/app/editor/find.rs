@@ -9,13 +9,6 @@ use super::*;
 
 use crate::app::scroll::set_scroll_line;
 
-/// 返回用于输入分支名、标签名的输入框。
-///
-/// 依据 `git check-ref-format` 的规则，名称中不能含空白和 `~ ^ : ? * [ \`，输入框拒绝这些字符。
-pub(in crate::app) fn ref_name_field() -> TextField {
-    TextField::with_filter(|c| !c.is_whitespace() && !"~^:?*[\\".contains(c))
-}
-
 impl App {
     /// 打开查找条。
     ///
@@ -551,23 +544,6 @@ impl App {
         self.open_prompt(PromptKind::GoTo, field);
     }
 
-    /// 打开储藏改动的输入条：输入说明（可为空），回车后储藏。
-    pub(in crate::app) fn open_stash_prompt(&mut self) {
-        self.open_prompt(PromptKind::Stash, TextField::default());
-    }
-
-    /// 打开输入条，输入要在提交 `at` 上创建的标签名（来自日志中提交的右键菜单）。
-    pub(in crate::app) fn open_tag_prompt(&mut self, at: String) {
-        self.open_prompt(PromptKind::NewTag { at }, ref_name_field());
-    }
-
-    /// 打开输入条，输入本地分支 `old` 的新名称；输入框预填当前名称并已全选。
-    pub(in crate::app) fn open_rename_prompt(&mut self, old: String) {
-        let mut field = ref_name_field();
-        field.set_text(&old);
-        self.open_prompt(PromptKind::RenameBranch { old }, field);
-    }
-
     /// 关闭跳转条以及文件树中的名称输入行。
     pub(in crate::app) fn close_prompt(&mut self) {
         self.bars.goto_input = None;
@@ -591,10 +567,6 @@ impl App {
         self.focus = Focus::Editor;
         match std::mem::replace(&mut self.bars.prompt_kind, PromptKind::GoTo) {
             PromptKind::GoTo => self.goto_line(&input),
-            PromptKind::Stash => self.git_stash(&input),
-            PromptKind::StashFiles(paths) => self.git_stash_files(&input, paths),
-            PromptKind::NewTag { at } => self.git_new_tag(&input, at),
-            PromptKind::RenameBranch { old } => self.git_rename_branch(old, &input),
         }
         self.relayout();
         self.request_redraw();

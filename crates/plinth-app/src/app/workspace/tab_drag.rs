@@ -431,7 +431,6 @@ impl App {
             width: widths[index],
             name,
             icon,
-            log: doc.log.is_some(),
             active: self.editor.active == Some(index),
             fade,
             clock,

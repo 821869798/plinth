@@ -342,13 +342,7 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
                 draw_tab_fill(frame, p, full, true, false, clip);
             }
             let icon = (tab.x + 10.0, icon_center_y(app, tab, app.fonts.ui));
-            let text_x = if ghost.log {
-                let c = (icon.0 + icons::FILE_WIDTH / 2.0, icon.1);
-                icons::git(frame, c, 1.0, p.accent, clip);
-                icon.0 + icons::FILE_WIDTH + 7.0
-            } else {
-                draw_file_icon(frame, p, icon, &ghost.icon, clip) + 7.0
-            };
+            let text_x = draw_file_icon(frame, p, icon, &ghost.icon, clip) + 7.0;
             let color = if ghost.active { p.text } else { p.text_muted };
             ui_text(frame, app, text_x, tab, &ghost.name, color, clip);
         });
@@ -532,17 +526,12 @@ fn draw_tab(
         draw_tab_fill(frame, p, tab, active, hovered, view);
     }
 
-    // 图标按 `tab_icon_name` 取；日志标签绘制 Git 的图标。
+    // 图标按 `tab_icon_name` 取。
     let icon_name = tab_icon_name(doc);
     let icon = (tab.x + 10.0, icon_center_y(app, tab, app.fonts.ui));
     let cx = if doc.reading == Some(plinth_editor::Reading::Library) {
         let c = (icon.0 + icons::FILE_WIDTH / 2.0, icon.1);
         super::library::home_icon(frame, c, p.accent, view);
-        icon.0 + icons::FILE_WIDTH + 7.0
-    } else if doc.log.is_some() {
-        let c = (icon.0 + icons::FILE_WIDTH / 2.0, icon.1);
-        // 实色的强调色，与文件标签的彩色图标同样醒目。
-        icons::git(frame, c, 1.0, p.accent, view);
         icon.0 + icons::FILE_WIDTH + 7.0
     } else {
         draw_file_icon(frame, p, icon, &icon_name, view) + 7.0

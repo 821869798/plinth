@@ -91,16 +91,13 @@ impl App {
         client.extend(self.sidebar_tabs().iter().map(|(r, _)| *r));
         client.extend(self.hits.tree_tools.iter().map(|(r, _)| *r));
         client.extend(self.hits.terminal.iter().map(|(r, _)| *r));
-        client.extend(self.hits.merge.iter().map(|(r, _)| *r));
         client.extend(self.hits.crumbs.iter().map(|(r, _)| *r));
         client.extend(self.hits.workspace_history);
         client.extend(self.hits.status.iter().map(|(r, _)| *r));
         client.extend(
             [
-                self.hits.changes_card,
                 self.hits.notice_card,
                 self.hits.notice_button,
-                self.hits.merge_card,
                 self.hits.conflict_card.as_ref().map(|(r, _)| *r),
                 self.hits.tree_more,
             ]
@@ -179,8 +176,6 @@ impl App {
                 | Target::OutlineDivider
                 | Target::SplitDivider
                 | Target::PaneDivider(_)
-                | Target::Log(crate::app::git::log::LogTarget::Divider)
-                | Target::Log(crate::app::git::log::LogTarget::AuthorEdge)
         )
     }
 
@@ -209,8 +204,6 @@ impl App {
             Target::WindowControl(control) => Hover::WindowControl(control),
             Target::ResizeEdge(direction) => Hover::ResizeEdge(direction),
             Target::NoticeButton => Hover::NoticeButton,
-            Target::Change(target) => Hover::Change(target),
-            Target::Merge(target) => Hover::Merge(target),
             Target::Conflict(action) => Hover::ConflictButton(action),
             Target::Picker
                 if let Some(&(_, part)) =
@@ -261,7 +254,6 @@ impl App {
             Target::MarkdownText(None) | Target::PdfThumb(_) | Target::Picture => Hover::None,
             Target::PdfTool(tool) => Hover::PdfTool(tool),
             Target::Tab(index, on_close) => Hover::Tab(index, on_close),
-            Target::RulerChange(hunk) => Hover::RulerChange(hunk),
             Target::Crumb(index) => Hover::Crumb(index),
             Target::Status(item) => Hover::Status(item),
             Target::TreeDisclosure(row) => Hover::TreeRow(row),
@@ -279,13 +271,10 @@ impl App {
             }),
             Target::Placeholder(action) => Hover::Placeholder(action),
             Target::Diff(target) => Hover::Diff(target),
-            Target::Log(target) => Hover::Log(target),
             Target::Start(action) => Hover::Start(action),
             Target::Sticky(row) => Hover::Sticky(row.depth),
             Target::Folded(line) => Hover::Folded(line),
             Target::LongLine(line) => Hover::LongLine(line),
-            Target::Blame(line) => Hover::Blame(line),
-            Target::ChangeMark(hunk) => Hover::ChangeMark(hunk),
             Target::Gutter => Hover::Gutter,
             Target::TerminalDivider => Hover::TerminalDivider,
             Target::OutlineDivider => Hover::OutlineDivider,
@@ -297,7 +286,6 @@ impl App {
             Target::Blocked
             | Target::Prompt
             | Target::TitleBar
-            | Target::LogText
             | Target::Editor
             | Target::Terminal
             | Target::None => Hover::None,
@@ -331,12 +319,7 @@ impl App {
             let tool = hit(&self.hits.selection_tools, x, y);
             return tool.map_or(Target::Blocked, Target::SelectionTool);
         }
-        // 浮于编辑区之上的卡片和提示条：只响应其中的按钮，卡片的其余区域遮挡下方的部件。
-        if let Some(card) = self.hits.changes_card
-            && card.contains(x, y)
-        {
-            return hit(&self.hits.changes, x, y).map_or(Target::Blocked, Target::Change);
-        }
+        // 浮于编辑区之上的提示条：只响应其中的按钮，卡片的其余区域遮挡下方的部件。
         if self.hits.notice_button.is_some_and(|b| b.contains(x, y)) {
             return Target::NoticeButton;
         }
@@ -345,13 +328,6 @@ impl App {
             .notice_card
             .is_some_and(|card| card.contains(x, y))
         {
-            return Target::Blocked;
-        }
-        // 合并冲突的按钮既位于卡片上，也位于冲突标记行上。
-        if let Some(target) = hit(&self.hits.merge, x, y) {
-            return Target::Merge(target);
-        }
-        if self.hits.merge_card.is_some_and(|card| card.contains(x, y)) {
             return Target::Blocked;
         }
         if let Some((card, buttons)) = &self.hits.conflict_card
@@ -369,18 +345,11 @@ impl App {
         if self.hits.tree_more.is_some_and(|more| more.contains(x, y)) {
             return Target::TreeMore;
         }
-        // 搜索结果、改动列表的滚动条位于行的右端，先于行判断。显示全名的那一行覆盖在滚动条
+        // 搜索结果列表的滚动条位于行的右端，先于行判断。显示全名的那一行覆盖在滚动条
         // 之上：鼠标移到这一行的右端时全名保持显示，按下作用于这一行。
-        let over_commit_row = self.over_commit_overflow_row(y);
         let over_result_row = self.over_result_overflow_row(y);
-        let side = |bar| {
-            matches!(
-                bar,
-                Scrollbar::Panel | Scrollbar::Commit | Scrollbar::Outline | Scrollbar::LogBranches
-            )
-        };
+        let side = |bar| matches!(bar, Scrollbar::Panel | Scrollbar::Outline);
         if let Some((bar, grab)) = self.scrollbar_at(x, y).filter(|(bar, _)| side(*bar))
-            && !(over_commit_row && bar == Scrollbar::Commit)
             && !(over_result_row && bar == Scrollbar::Panel)
         {
             return Target::Scrollbar(bar, grab);
@@ -401,10 +370,10 @@ impl App {
         if l.search.contains(x, y) {
             return Target::Search;
         }
-        // 名称显示不全而展开的行（文件树、改动列表）覆盖在分隔条上，该行优先；
+        // 名称显示不全而展开的行（文件树）覆盖在分隔条上，该行优先；
         // 其余各行仍可拖动分隔条。
         let over_row = self.over_tree_overflow_row(y);
-        let over_any = over_row || over_commit_row || over_result_row;
+        let over_any = over_row || over_result_row;
         if self.panels.sidebar.visible && !over_any && l.splitter.contains(x, y) {
             return Target::Splitter;
         }
@@ -452,11 +421,6 @@ impl App {
         if let Some((index, on_close)) = self.tab_at(x, y) {
             return Target::Tab(index, on_close);
         }
-        // 概览标尺上的 Git 改动标记位于滑块左侧，先于滚动条判断。滚动条叠在文件树最下一行和
-        // 编辑区右侧文字之上，在这些区域内按下时拖动的是滚动条。
-        if let Some((hunk, _)) = self.ruler_change_at(x, y) {
-            return Target::RulerChange(hunk);
-        }
         // 展开的行覆盖文件树的滚动条，鼠标进入滚动条时该行不收起；展开的标题列表覆盖宽表格的
         // 水平滚动条，鼠标经过该滚动条时列表同样不收起。下方判定标题列表时沿用此处的命中结果。
         let toc = (self.preview.markdown.area.contains(x, y))
@@ -465,7 +429,6 @@ impl App {
         let over_toc = toc.is_some();
         if let Some((bar, grab)) = self.scrollbar_at(x, y).filter(|(bar, _)| {
             !(over_row && *bar == Scrollbar::Tree
-                || over_commit_row && *bar == Scrollbar::Commit
                 || over_toc && *bar == Scrollbar::MarkdownTable)
         }) {
             return Target::Scrollbar(bar, grab);
@@ -542,9 +505,6 @@ impl App {
         if let Some(target) = hit(&self.hits.diff, x, y) {
             return Target::Diff(target);
         }
-        if let Some(target) = hit(&self.hits.log, x, y) {
-            return Target::Log(target);
-        }
         if let Some(action) = hit(&self.hits.start, x, y) {
             return Target::Start(action);
         }
@@ -557,21 +517,12 @@ impl App {
         if let Some(line) = hit(&self.hits.long_lines, x, y) {
             return Target::LongLine(line);
         }
-        if let Some(line) = self.blame_at(x, y) {
-            return Target::Blame(line);
-        }
-        if let Some(hunk) = self.change_mark_at(x, y) {
-            return Target::ChangeMark(hunk);
-        }
         if self.editor.active.is_some()
             && self.active_shows_text()
             && l.gutter.contains(x, y)
             && y >= l.text.y
         {
             return Target::Gutter;
-        }
-        if self.log_active() && self.log_parts().details.contains(x, y) {
-            return Target::LogText;
         }
         // 标题指示条和展开的标题列表覆盖在预览文字之上，先于文字判断。
         if let Some(target) = toc {
@@ -643,15 +594,6 @@ impl App {
                 return Some((Scrollbar::Panel, grab(y, thumb.y, thumb.h)));
             }
         }
-        // 日志左侧的分支面板。
-        if self.log_active() {
-            let list = self.log_parts().branches;
-            if list.w > 0.0 && list.contains(x, y) && x >= list.right() - SCROLLBAR_HIT {
-                let content = self.git.log.branches_max + list.h;
-                let thumb = scrollbar_thumb(list, self.git.log.branches_scroll, content)?;
-                return Some((Scrollbar::LogBranches, grab(y, thumb.y, thumb.h)));
-            }
-        }
         // 大纲的符号列表。
         if self.outline_shown() {
             let list = self.outline_list();
@@ -659,22 +601,6 @@ impl App {
                 let content = self.outline_max_scroll() + list.h;
                 let thumb = scrollbar_thumb(list, self.panels.outline.scroll, content)?;
                 return Some((Scrollbar::Outline, grab(y, thumb.y, thumb.h)));
-            }
-        }
-        // Git 侧栏里正在显示的改动列表，或历史提交的文件列表。
-        if self.log_diff_tree().is_some() {
-            let list = self.commit_parts().list;
-            if list.contains(x, y) && x >= list.right() - SCROLLBAR_HIT {
-                let content = self.log_list_max_scroll() + list.h;
-                let thumb = scrollbar_thumb(list, self.log_list().scroll, content)?;
-                return Some((Scrollbar::Commit, grab(y, thumb.y, thumb.h)));
-            }
-        } else if self.commit_shown() {
-            let list = self.commit_parts().list;
-            if list.contains(x, y) && x >= list.right() - SCROLLBAR_HIT {
-                let content = self.commit_max_scroll() + list.h;
-                let thumb = scrollbar_thumb(list, self.git.commit.scroll, content)?;
-                return Some((Scrollbar::Commit, grab(y, thumb.y, thumb.h)));
             }
         }
 
@@ -921,13 +847,9 @@ impl App {
             && !self.over_corner_card(x, y)
             && x < self.layout.editor.right() - SCROLLBAR_HIT
             || self.over_diff_text(x, y) && x < self.layout.editor.right() - SCROLLBAR_HIT;
-        // 日志详情中可选择的文字上（不含可点击的提交号和文件）显示文本光标。
         let in_field = self.field_at(x, y).is_some()
-            || matches!(self.pointer.drag, Drag::LogText | Drag::MarkdownText)
-            || (self.preview.markdown.area.contains(x, y) && self.markdown_link_at(x, y).is_none())
-            || (self.log_active()
-                && crate::layout::hit(&self.hits.log, x, y).is_none()
-                && self.log_text_at(x, y, false).is_some());
+            || matches!(self.pointer.drag, Drag::MarkdownText)
+            || (self.preview.markdown.area.contains(x, y) && self.markdown_link_at(x, y).is_none());
         let in_property_field = self.focus == Focus::Picker
             && self.overlays.picker.property.is_some()
             && self.overlays.picker.input.view.area.contains(x, y);
@@ -966,16 +888,10 @@ impl App {
             }
         } else if matches!(
             self.pointer.drag,
-            Drag::Splitter { .. }
-                | Drag::LogDivider { .. }
-                | Drag::LogColumn { .. }
-                | Drag::SplitDivider { .. }
+            Drag::Splitter { .. } | Drag::SplitDivider { .. }
         ) || matches!(
             self.pointer.hover,
-            Hover::Splitter
-                | Hover::SplitDivider
-                | Hover::Log(crate::app::git::log::LogTarget::Divider)
-                | Hover::Log(crate::app::git::log::LogTarget::AuthorEdge)
+            Hover::Splitter | Hover::SplitDivider
         ) {
             CursorIcon::ColResize
         } else if matches!(self.pointer.drag, Drag::Json { .. }) {
@@ -991,8 +907,7 @@ impl App {
             CursorIcon::Text
         } else if matches!(
             self.pointer.hover,
-            Hover::Log(crate::app::git::log::LogTarget::Line(..))
-                | Hover::TerminalBlock(_)
+            Hover::TerminalBlock(_)
                 | Hover::Diff(crate::app::DiffTarget::Sticky(..))
                 | Hover::MarkdownLink(_)
                 | Hover::PickerPart(crate::app::PickerPart::PropertyCalendar(_))
@@ -1003,7 +918,7 @@ impl App {
                 )
         ) || self.terminal.link.is_some()
         {
-            // 提交图中的线可点击（沿线跳转）；终端中命令块的色带和吸顶的命令行同样可点击。
+            // 终端中命令块的色带和吸顶的命令行同样可点击。
             CursorIcon::Pointer
         } else if matches!(self.pointer.drag, Drag::Picture { .. }) {
             CursorIcon::Grabbing
@@ -1029,19 +944,11 @@ impl App {
         }
     }
 
-    /// (`x`, `y`) 是否在分隔条上、且不在提交视图里写全名的那一行上：该行覆盖在分隔条之上，与文件
-    /// 树的处理相同（见 [`App::target_at`]）。
-    pub(super) fn on_splitter_outside_commit_overflow(&self, x: f32, y: f32) -> bool {
-        self.panels.sidebar.visible
-            && self.layout.splitter.contains(x, y)
-            && !self.over_commit_overflow_row(y)
-    }
-
     /// 返回侧栏顶部切换按钮和搜索面板中的悬停目标；不在这些位置时返回 `None`。
     pub(super) fn panel_hover_at(&self, x: f32, y: f32) -> Option<Hover> {
         let sidebar = self.layout.sidebar;
 
-        let spilled = self.in_commit_overflow(x, y) || self.in_result_overflow(x, y);
+        let spilled = self.in_result_overflow(x, y);
         if sidebar.right() <= 0.0 || !(sidebar.contains(x, y) || spilled) {
             return None;
         }
@@ -1057,32 +964,12 @@ impl App {
             return Some(Hover::ProjectName);
         }
 
-        // 历史提交的文件列表借用提交视图的列表，按绘制时记下的位置找。
-        if self.log_diff_tree().is_some() && y >= self.panel_rect().y {
-            if self.log_diff_layout_button().contains(x, y) {
-                return Some(Hover::LogDiffLayout);
-            }
-            if self.on_splitter_outside_commit_overflow(x, y) {
-                return None;
-            }
-            return Some(hit(&self.hits.commit, x, y).map_or(Hover::None, Hover::Commit));
-        }
-
         // 文件视图底部的大纲：按绘制时记下的位置找；分隔条由 `Target::Splitter` 处理。
         if self.layout.outline.contains(x, y) {
             if self.panels.sidebar.visible && self.layout.splitter.contains(x, y) {
                 return None;
             }
             return Some(hit(&self.hits.outline, x, y).map_or(Hover::None, Hover::Outline));
-        }
-
-        // 提交视图：输入框之外按绘制时记下的位置找。
-        if self.commit_shown() && y >= self.panel_rect().y {
-            // 分隔条由 `Target::Splitter` 处理，写全名的那一行除外：该行覆盖在分隔条之上。
-            if self.on_splitter_outside_commit_overflow(x, y) {
-                return None;
-            }
-            return Some(hit(&self.hits.commit, x, y).map_or(Hover::None, Hover::Commit));
         }
 
         // 面板只负责顶栏以下、分隔条以左的区域；侧栏开关和分隔条由后面的判断处理。写全名的结果行
@@ -1169,11 +1056,6 @@ impl App {
             (Focus::GlobalReplace, shown && g.replace_open, &g.replace),
             (Focus::GlobalInclude, shown && g.details_open, &g.include),
             (Focus::GlobalExclude, shown && g.details_open, &g.exclude),
-            (
-                Focus::CommitMessage,
-                self.commit_shown() && self.commit_compose_shown(),
-                &self.git.commit.message,
-            ),
         ];
 
         visible
@@ -1195,8 +1077,6 @@ pub(super) enum Target {
     /// 点击时不做任何操作，也不传给下方的部件。
     Blocked,
     NoticeButton,
-    Change(crate::app::ChangeTarget),
-    Merge(crate::app::git::merge::MergeTarget),
     Conflict(crate::app::editor::conflict::ConflictAction),
     /// 快速打开面板内。
     Picker,
@@ -1240,8 +1120,6 @@ pub(super) enum Target {
     ImageHandle,
     /// 标签，参数为标签下标与是否位于关闭按钮上。
     Tab(usize, bool),
-    /// 概览标尺上的改动，参数为改动块的序号。
-    RulerChange(usize),
     /// 状态栏路径中的一段，参数为段号（从 0 起）。
     Crumb(usize),
     /// 状态栏右侧的一项。
@@ -1257,21 +1135,14 @@ pub(super) enum Target {
     TreeDisclosure(usize),
     Placeholder(crate::app::PlaceholderAction),
     Diff(crate::app::DiffTarget),
-    Log(crate::app::git::log::LogTarget),
     Start(crate::app::StartAction),
     Sticky(crate::app::editor::sticky::StickyRow),
     /// 折叠处，参数为行号（从 0 起）。
     Folded(usize),
     /// 超长行截断说明中的「显示整行」，参数为行号（从 0 起）。
     LongLine(usize),
-    /// 逐行追溯的标注，参数为行号（从 0 起）。
-    Blame(usize),
-    /// 行号栏上标出的改动，参数为改动块的序号。
-    ChangeMark(usize),
     /// 行号栏（包含折叠箭头）。
     Gutter,
-    /// 日志详情中的文字。
-    LogText,
     Editor,
     /// 图片或 SVG 的预览区域。
     Picture,

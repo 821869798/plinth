@@ -233,59 +233,8 @@ pub enum Action {
     ToggleReadOnlyAll,
     NextDifference,
     PreviousDifference,
-    /// 差异里的下一个文件。
-    NextDiffFile,
-    /// 差异里的上一个文件。
-    PreviousDiffFile,
     /// 切换差异的单栏显示和并排显示。
     ToggleDiffLayout,
-    GitShowChanges,
-    /// 更改列表：显示选中文件的差异，焦点移到差异上。
-    ChangesShowDiff,
-    /// 更改列表：在编辑区打开选中的文件。
-    ChangesOpenSource,
-    /// 更改列表：回滚选中的文件（先确认）。
-    ChangesRollback,
-    GitShowLog,
-    GitGoToRevision,
-    /// 在只读标签中打开 Git 操作的输出。
-    GitShowOutput,
-    /// 克隆仓库。
-    GitClone,
-    /// 在当前目录中初始化仓库。
-    GitInit,
-    /// 打开提交视图并展开位置选择器。
-    GitSwitchRepository,
-    GitSwitchWorktree,
-    GitNewWorktree,
-    /// 展开分支选择器（提交视图里从分支行，否则从状态栏）。
-    GitSwitchBranch,
-    /// 打开新建分支的对话框（从当前分支）。
-    GitNewBranch,
-    /// 获取远程仓库的更新。
-    GitFetch,
-    /// 拉取当前分支的上游。
-    GitPull,
-    /// 拉取当前分支的上游并变基。
-    GitPullRebase,
-    /// 推送当前分支（没有上游时推上去并设为上游）。
-    GitPush,
-    /// 和上游同步：先拉取再推送。
-    GitSync,
-    /// 储藏工作区里的更改（输入说明）。
-    GitStash,
-    /// 把全部更改加入暂存区，未跟踪的文件除外。
-    GitStageAll,
-    /// 把暂存区中的全部内容移出暂存区。
-    GitUnstageAll,
-    /// 把当前文件的更改加入暂存区。
-    GitStageFile,
-    GitFileHistory,
-    /// 当前文件中选中的几行的历史。
-    GitSelectionHistory,
-    GitBlame,
-    ShowCommit,
-    GitRevertChange,
     ToggleTerminal,
     /// 显示或隐藏终端面板，与焦点位置无关。
     ToggleTerminalPanel,
@@ -336,8 +285,6 @@ pub enum Action {
 /// 属于模块的命令只在模块开着时出现在命令面板里、响应快捷键。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Module {
-    /// Git 模块。
-    Git,
     /// 终端模块。
     Terminal,
 }
@@ -554,37 +501,7 @@ impl Action {
             ToggleWhitespace => t!("cmd-toggle-whitespace"),
             NextDifference => t!("cmd-next-difference"),
             PreviousDifference => t!("cmd-previous-difference"),
-            NextDiffFile => t!("cmd-next-diff-file"),
-            PreviousDiffFile => t!("cmd-previous-diff-file"),
             ToggleDiffLayout => t!("cmd-toggle-diff-layout"),
-            GitShowChanges => t!("cmd-git-show-changes"),
-            ChangesShowDiff => t!("cmd-changes-show-diff"),
-            ChangesOpenSource => t!("cmd-changes-open-source"),
-            ChangesRollback => t!("cmd-changes-rollback"),
-            GitShowLog => t!("cmd-git-show-log"),
-            GitGoToRevision => t!("cmd-git-go-to-revision"),
-            GitShowOutput => t!("cmd-git-show-output"),
-            GitClone => t!("cmd-git-clone"),
-            GitInit => t!("cmd-git-init"),
-            GitSwitchRepository => t!("cmd-git-switch-repository"),
-            GitSwitchWorktree => t!("cmd-git-switch-worktree"),
-            GitNewWorktree => t!("cmd-git-new-worktree"),
-            GitSwitchBranch => t!("cmd-git-switch-branch"),
-            GitNewBranch => t!("cmd-git-new-branch"),
-            GitFetch => t!("cmd-git-fetch"),
-            GitPull => t!("cmd-git-pull"),
-            GitPullRebase => t!("cmd-git-pull-rebase"),
-            GitPush => t!("cmd-git-push"),
-            GitSync => t!("cmd-git-sync"),
-            GitStash => t!("cmd-git-stash"),
-            GitStageAll => t!("cmd-git-stage-all"),
-            GitUnstageAll => t!("cmd-git-unstage-all"),
-            GitStageFile => t!("cmd-git-stage-file"),
-            GitFileHistory => t!("cmd-git-file-history"),
-            GitSelectionHistory => t!("cmd-git-selection-history"),
-            GitBlame => t!("cmd-git-blame"),
-            ShowCommit => t!("cmd-show-commit"),
-            GitRevertChange => t!("cmd-git-revert-change"),
             ToggleTerminal => t!("cmd-toggle-terminal"),
             ToggleTerminalPanel => t!("cmd-toggle-terminal-panel"),
             EnableTerminal => t!("cmd-enable-terminal"),
@@ -793,37 +710,7 @@ impl Action {
             | ToggleReadOnlyAll
             | NextDifference
             | PreviousDifference
-            | NextDiffFile
-            | PreviousDiffFile
             | ToggleDiffLayout
-            | GitShowChanges
-            | ChangesShowDiff
-            | ChangesOpenSource
-            | ChangesRollback
-            | GitShowLog
-            | GitGoToRevision
-            | GitShowOutput
-            | GitClone
-            | GitInit
-            | GitSwitchRepository
-            | GitSwitchWorktree
-            | GitNewWorktree
-            | GitSwitchBranch
-            | GitNewBranch
-            | GitFetch
-            | GitPull
-            | GitPullRebase
-            | GitPush
-            | GitSync
-            | GitStash
-            | GitStageAll
-            | GitUnstageAll
-            | GitStageFile
-            | GitFileHistory
-            | GitSelectionHistory
-            | GitBlame
-            | ShowCommit
-            | GitRevertChange
             | ToggleTerminal
             | ToggleTerminalPanel
             | EnableTerminal
@@ -867,15 +754,6 @@ impl Action {
             | NextPane
             | PreviousPane => Group::View,
         }
-    }
-
-    /// 是否是在差异里导航的命令：跳到改动、切换文件。
-    pub fn navigates_diff(self) -> bool {
-        use Action::*;
-        matches!(
-            self,
-            NextDifference | PreviousDifference | NextDiffFile | PreviousDiffFile
-        )
     }
 
     /// 是否为只在编辑 Markdown 时可用的命令：行内格式、段落类型、插入块和链接，以及专注、
@@ -986,34 +864,6 @@ impl Action {
     /// 命令属于哪个可选模块；不属于任何模块的命令总是可用。
     pub fn module(self) -> Option<Module> {
         match self {
-            Action::GitShowChanges
-            | Action::ChangesShowDiff
-            | Action::ChangesOpenSource
-            | Action::ChangesRollback
-            | Action::GitShowLog
-            | Action::GitGoToRevision
-            | Action::GitShowOutput
-            | Action::GitClone
-            | Action::GitInit
-            | Action::GitSwitchRepository
-            | Action::GitSwitchWorktree
-            | Action::GitNewWorktree
-            | Action::GitSwitchBranch
-            | Action::GitNewBranch
-            | Action::GitFetch
-            | Action::GitPull
-            | Action::GitPullRebase
-            | Action::GitPush
-            | Action::GitSync
-            | Action::GitStash
-            | Action::GitStageAll
-            | Action::GitUnstageAll
-            | Action::GitStageFile
-            | Action::GitFileHistory
-            | Action::GitSelectionHistory
-            | Action::GitBlame
-            | Action::ShowCommit
-            | Action::GitRevertChange => Some(Module::Git),
             Action::ToggleTerminal
             | Action::ToggleTerminalPanel
             | Action::ClearTerminal
@@ -1283,34 +1133,6 @@ pub const ACTIONS: &[Action] = {
         MarkdownSourceMode,
         ToggleReadOnly,
         ToggleReadOnlyAll,
-        ShowCommit,
-        GitShowChanges,
-        ChangesShowDiff,
-        ChangesOpenSource,
-        ChangesRollback,
-        GitShowLog,
-        GitGoToRevision,
-        GitShowOutput,
-        GitClone,
-        GitInit,
-        GitSwitchRepository,
-        GitSwitchWorktree,
-        GitNewWorktree,
-        GitSwitchBranch,
-        GitNewBranch,
-        GitFetch,
-        GitPull,
-        GitPullRebase,
-        GitPush,
-        GitSync,
-        GitStash,
-        GitStageAll,
-        GitUnstageAll,
-        GitStageFile,
-        GitFileHistory,
-        GitSelectionHistory,
-        GitBlame,
-        GitRevertChange,
         ToggleTerminal,
         ToggleTerminalPanel,
         EnableTerminal,
@@ -1350,8 +1172,6 @@ pub const ACTIONS: &[Action] = {
         SendToTerminal,
         NextDifference,
         PreviousDifference,
-        NextDiffFile,
-        PreviousDiffFile,
         ToggleDiffLayout,
     ]
 };

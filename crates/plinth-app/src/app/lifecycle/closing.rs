@@ -465,7 +465,6 @@ impl App {
         };
         self.cancel_format(id);
         if let Some(doc) = self.editor.close(index) {
-            self.forget_git_document(doc.id, doc.path.as_deref());
             self.preview.markdown.forget(doc.id);
         }
         self.bars.search.reset_position();
@@ -486,7 +485,6 @@ impl App {
             _ => self.editor.close(index),
         };
         if let Some(doc) = closed {
-            self.forget_git_document(doc.id, doc.path.as_deref());
             self.preview.markdown.forget(doc.id);
         }
         self.bars.search.reset_position();

@@ -76,21 +76,13 @@ impl Presence {
     }
 }
 
-/// Git、终端模块带来的几样东西出现、消失的动画。
+/// 终端模块、预览切换等随状态出现、消失的动画。
 #[derive(Debug, Default)]
 pub struct ModuleFx {
     /// 第一帧只记下有哪些，不做动画：启动时这些元素已经存在。
     primed: bool,
-    /// 视图切换里的「提交」一段。
-    pub commit_tab: Presence,
     /// 状态栏右端的终端开关和设置分类栏中的「终端」一项：二者都随终端模块出现、消失。
     pub terminal: Presence,
-    /// 设置分类栏中的「Git」一项，随 Git 模块出现、消失。
-    pub git: Presence,
-    /// 状态栏的分支名。
-    pub branch: Presence,
-    /// 最近一帧画的分支名：分支名消失（模块关了、仓库状态清掉了）以后淡出用。
-    pub branch_label: Option<String>,
     /// 标签栏右端「源代码 / 分栏 / 预览」三个按钮的显示状态。
     pub preview: Presence,
     /// 最近一帧绘制时三个按钮中选中的模式，供切换到不可预览的文件后按钮收起的动画使用。
@@ -102,33 +94,20 @@ pub struct ModuleFx {
 impl ModuleFx {
     /// 是否有东西正在出现或消失。
     pub fn moving(&self) -> bool {
-        self.commit_tab.moving()
-            || self.terminal.moving()
-            || self.git.moving()
-            || self.branch.moving()
-            || self.preview.moving()
-            || self.browser.moving()
+        self.terminal.moving() || self.preview.moving() || self.browser.moving()
     }
 }
 
 impl App {
-    /// 每帧绘制前调用：与上一帧比较「提交」一段、终端开关、分支名、预览切换和「在浏览器中打开」
-    /// 是否出现或消失。
+    /// 每帧绘制前调用：与上一帧比较终端开关、预览切换和「在浏览器中打开」是否出现或消失。
     pub(in crate::app) fn track_modules(&mut self) {
-        let commit = self.git.root.is_some();
         let terminal = self.terminal_enabled();
-        let git = self.git_enabled();
-        let branch = self.git.status.as_ref().is_some_and(|s| s.head.is_some());
         let preview = self.preview_switch_available();
         let browser = self.browser_page().is_some();
         let fx = &self.motion.module_fx;
-        let changed = fx.commit_tab.shown != commit
-            || fx.terminal.shown != terminal
-            || fx.git.shown != git
-            || fx.branch.shown != branch
+        let changed = fx.terminal.shown != terminal
             || fx.preview.shown != preview
             || fx.browser.shown != browser;
-        // 同一帧变了的几样（开关 Git 模块时「提交」一段和分支名）共用一个时钟。
         let primed = std::mem::replace(&mut self.motion.module_fx.primed, true);
         let clock = if primed && changed {
             self.clock(MODULE_FADE)
@@ -136,13 +115,7 @@ impl App {
             None
         };
         let fx = &mut self.motion.module_fx;
-        fx.commit_tab.track(commit, clock);
         fx.terminal.track(terminal, clock);
-        fx.git.track(git, clock);
-        fx.branch.track(branch, clock);
-        if !branch && !fx.branch.moving() {
-            fx.branch_label = None;
-        }
         fx.preview.track(preview, clock);
         fx.browser.track(browser, clock);
         if !preview && !fx.preview.moving() {

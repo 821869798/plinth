@@ -43,12 +43,6 @@ const PICTURE: &[StatusKey] = &[
 /// PDF 预览组的项。
 const PDF: &[StatusKey] = &[StatusKey::PdfPage];
 
-/// 分支图标的宽度（逻辑像素），位于分支名左侧。
-const BRANCH_ICON: f32 = 14.0;
-
-/// 下拉箭头的宽度（逻辑像素），位于分支名右侧。
-const BRANCH_ARROW: f32 = 12.0;
-
 /// 更新按钮中图标所占的宽度（逻辑像素）：直径 11 的图标，加上与文字之间的间距。
 const UPDATE_ICON: f32 = 16.0;
 
@@ -93,7 +87,6 @@ fn draw_group(
         .into_iter()
         .map(|(key, text, item)| {
             let extra = match item {
-                Some(StatusItem::Branch | StatusItem::Worktree) => BRANCH_ICON + BRANCH_ARROW,
                 Some(StatusItem::Update) => UPDATE_ICON,
                 _ => 0.0,
             };
@@ -148,9 +141,7 @@ fn draw_group(
                 pill,
                 bar,
                 app.pointer.hover == Hover::Status(item),
-                app.overlays.menu_button == Some(MenuButton::Status(item))
-                    || (item == StatusItem::Branch
-                        && app.branch_picker_from(crate::app::GitAnchor::Status)),
+                app.overlays.menu_button == Some(MenuButton::Status(item)),
             );
             hits.push((pill, item));
         }
@@ -207,23 +198,10 @@ fn draw_content(
         Some(button) => button.colors(p, hovered).1,
         None => p.text_muted,
     };
-    let picker = matches!(key, StatusKey::Branch | StatusKey::Worktree);
     let icon = match key {
-        _ if picker => BRANCH_ICON,
         StatusKey::Update => UPDATE_ICON,
         _ => 0.0,
     };
-    if picker {
-        let cy = icon_center_y(app, bar, app.fonts.ui_small);
-        let text_w = frame.measure(FontKind::Ui, app.fonts.ui_small, text);
-        if key == StatusKey::Branch {
-            icons::branch_small(frame, (x + 4.0, cy), fade(p.text_muted), clip);
-        } else {
-            icons::folder_small(frame, (x + 4.0, cy), fade(p.text_muted), clip);
-        }
-        let arrow = (x + icon + text_w + 7.0, cy);
-        icons::chevron(frame, arrow, 5.5, Direction::Down, fade(p.text_dim), clip);
-    }
     ui_text_small(frame, app, x + icon, bar, text, fade(ink), clip);
 }
 
@@ -643,63 +621,6 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
         }
     }
 
-    // Git 模块开着、目录在仓库里时，右侧一组的最左边是工作树（有多个位置时）和分支名，分支名有
-    // 上游时跟着领先落后的提交数，有分支操作在跑时跟着在做什么。点了弹出系统菜单。
-    // 开关模块、换仓库时淡入淡出（`App::track_modules`），消失途中用最后绘制的分支名；左边的
-    // 路径能占的宽度跟着慢慢变。
-    let live = app
-        .git
-        .status
-        .as_ref()
-        .and_then(branch_label)
-        .map(|mut label| {
-            if let Some(running) = &app.git.branch.running {
-                label.push_str(" · ");
-                label.push_str(&t!(
-                    "workspace-status-branch-running",
-                    task = running.as_str()
-                ));
-            } else if let Some(operation) = app.git.status.as_ref().and_then(|s| s.operation) {
-                label.push_str(" · ");
-                let operation = operation.label();
-                label.push_str(&t!(
-                    "workspace-status-branch-operation",
-                    operation = operation
-                ));
-            }
-            label
-        });
-    let share = app.motion.module_fx.branch.share(live.is_some());
-    let opacity = app.motion.module_fx.branch.opacity(live.is_some());
-    if live.is_some() {
-        app.motion.module_fx.branch_label.clone_from(&live);
-    }
-    if let Some(label) = live.or_else(|| app.motion.module_fx.branch_label.clone())
-        && share > 0.0
-    {
-        let start = right;
-        let mut items = Vec::new();
-        if app.git.status.is_some() && app.git_has_locations() {
-            let (name, worktree) = app.git_location_label();
-            let name = worktree.map_or(name.clone(), |worktree| format!("{name} › {worktree}"));
-            items.push((StatusKey::Worktree, name, Some(StatusItem::Worktree)));
-        }
-        items.push((StatusKey::Branch, label, Some(StatusItem::Branch)));
-        draw_group(
-            frame,
-            app,
-            &mut motion,
-            animate,
-            &[StatusKey::Worktree, StatusKey::Branch],
-            items,
-            opacity,
-            bar,
-            &mut right,
-            &mut status_hits,
-        );
-        right = start - (start - right) * share;
-    }
-
     let left = Rect::new(bar.x, bar.y, (right - 16.0 - bar.x).max(0.0), bar.h);
     let mut x = bar.x + 14.0;
     if !app.writing_workspace() && doc.is_some() {
@@ -783,20 +704,4 @@ pub(super) fn draw_crumbs(app: &mut App, frame: &mut Frame<'_>, bar: Rect, path_
     }
     app.hits.crumbs = hits;
     x
-}
-
-/// 状态栏上的分支：分支名（分离头指针时是提交号），领先、落后时加上 ↑、↓ 和提交数。
-fn branch_label(status: &plinth_editor::git::Status) -> Option<String> {
-    use plinth_editor::git::Head;
-    let mut label = match status.head.as_ref()? {
-        Head::Branch(name) => name.clone(),
-        Head::Detached(oid) => format!("({oid})"),
-    };
-    if status.ahead > 0 {
-        label.push_str(&format!(" ↑{}", status.ahead));
-    }
-    if status.behind > 0 {
-        label.push_str(&format!(" ↓{}", status.behind));
-    }
-    Some(label)
 }

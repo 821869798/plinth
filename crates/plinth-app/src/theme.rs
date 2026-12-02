@@ -139,14 +139,10 @@ pub struct Palette {
     pub drop_target: Color,
     /// 标签上表示有未保存修改的圆点颜色。
     pub modified_dot: Color,
-    /// Git 状态：修改、改名的文件名和行号栏标记。
-    pub git_modified: Color,
     /// Git 状态：新增、未跟踪的文件名和行号栏标记。
     pub git_added: Color,
     /// Git 状态：删除的文件名和行号栏标记。
     pub git_deleted: Color,
-    /// Git 状态：有冲突的文件名。
-    pub git_conflict: Color,
     /// 差异里修改的一段（两侧都有行）。
     pub diff_modified: DiffShade,
     /// 差异里新增的一段（只有右侧有行）。
@@ -451,10 +447,8 @@ impl Palette {
             drop_target: t.accent.alpha(if dark { 0.14 } else { 0.1 }),
             badges: if dark { BADGES_DARK } else { BADGES_LIGHT },
             modified_dot: t.text,
-            git_modified: t.git[0],
             git_added: t.git[1],
             git_deleted: t.git[2],
-            git_conflict: t.git[3],
             diff_modified: shade(t.git[0], t.card, dark),
             diff_added: shade(t.git[1], t.card, dark),
             // 删除用中性灰，不随主题的 Git 状态色变红：红色留给合并冲突。
@@ -572,17 +566,6 @@ impl Palette {
             },
             background,
             text,
-        }
-    }
-
-    /// 返回 Git 改动状态 `change` 在文件树和变更视图里用的颜色。
-    pub fn git_change(&self, change: plinth_editor::git::Change) -> Color {
-        use plinth_editor::git::Change;
-        match change {
-            Change::Modified | Change::Renamed => self.git_modified,
-            Change::Added | Change::Untracked => self.git_added,
-            Change::Deleted => self.git_deleted,
-            Change::Conflicted => self.git_conflict,
         }
     }
 
@@ -795,10 +778,6 @@ pub const SCROLLBAR_END: f32 = 6.0;
 pub const SCROLLBAR_THUMB: f32 = 6.0;
 /// 滑块离卡片边缘的距离（逻辑像素）：紧贴着卡片的右边（水平滚动条是下边），只留一线。
 pub const SCROLLBAR_INSET: f32 = 1.0;
-/// 加载图标每秒旋转的圈数（圈）。
-///
-/// 1.25 圈每秒即 0.8 秒一圈：同步、提交、刷新的图标都按它转，转速一致。
-pub use crate::icons::SPIN_SPEED;
 /// 鼠标悬停在按钮上多久后显示提示（毫秒）。
 ///
 /// 与 macOS 的悬停提示一致：指针停留约 0.5 s 后出现，扫过按钮时不弹出。
@@ -888,8 +867,6 @@ pub const DIALOG_W: f32 = 460.0;
 /// 输入框、分支菜单、位置的高度，与提交信息框、侧栏搜索框相同
 /// （一行文字 20，上下各留 2）。
 pub const DIALOG_FIELD_H: f32 = 24.0;
-/// 左边名称列的宽度：名称都是两个字（分支、基于、位置），右对齐。
-pub const DIALOG_LABEL_W: f32 = 40.0;
 /// 名称列和框之间的距离。
 pub const DIALOG_LABEL_GAP: f32 = 12.0;
 /// 框内文字到框左右边缘的距离，与提交信息框相同。
@@ -898,8 +875,6 @@ pub const DIALOG_FIELD_INSET: f32 = 10.0;
 pub const DIALOG_GAP: f32 = 10.0;
 /// 底部按钮（「取消」「创建」）的宽度。
 pub const DIALOG_BUTTON_W: f32 = 72.0;
-/// 「位置」右端选目录按钮（一个目录图标）的宽度。
-pub const DIALOG_CHANGE_W: f32 = 28.0;
 
 /// 「快捷键」页标题行中搜索框的宽度（逻辑像素）。
 pub const KEYS_SEARCH_W: f32 = 240.0;

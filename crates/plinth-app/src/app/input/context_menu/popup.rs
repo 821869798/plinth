@@ -700,77 +700,11 @@ impl App {
         if let MenuCommand::ShowTab(i) = command {
             return self.editor.active == Some(i);
         }
-        if command == MenuCommand::ToggleBlame {
-            return self
-                .editor
-                .active()
-                .is_some_and(|d| self.git.blame.is_on(d.id));
-        }
-        if let MenuCommand::LogColumn(column) = command {
-            return self.log_column_shown(column);
-        }
-        if let Some(on) = self.log_filter_checked(command) {
-            return on;
-        }
-        if command == MenuCommand::CommitAmend {
-            return self.git.commit.amend;
-        }
-        if command == MenuCommand::CommitTree {
-            return !self.git.commit.flat();
-        }
-        if command == MenuCommand::CommitList {
-            return self.git.commit.flat();
-        }
-        if command == MenuCommand::CommitChangeList {
-            return !self.git.commit.staging();
-        }
-        if let MenuCommand::CommitSortBy(sort) = command {
-            return self.git.commit.sort() == sort;
-        }
-        if command == MenuCommand::CommitAllRepositories {
-            return self.commit_all_repositories();
-        }
-        if command == MenuCommand::CommitStagingArea {
-            return self.git.commit.staging();
-        }
-        if command == MenuCommand::CommitSignOff {
-            return self.commit_signs_off();
-        }
-        if command == MenuCommand::CommitNoVerify {
-            return self.git.commit.no_verify;
-        }
-        if command == MenuCommand::CommitCheckTodo {
-            return self.state.commit_check_todo;
-        }
-        if command == MenuCommand::CommitReformat {
-            return self.state.commit_reformat;
-        }
         if command == MenuCommand::TerminalMaximize {
             return self.terminal.maximized;
         }
         if command == MenuCommand::MarkdownLineNumbers {
             return self.markdown_line_numbers_on();
-        }
-        // 日志的作者筛选：现在用着的那一项。
-        let query = self
-            .editor
-            .active()
-            .and_then(|d| d.log.as_deref())
-            .map(|v| &v.query);
-        if let MenuCommand::FormBase(i) = command {
-            return self.form_base_chosen(i);
-        }
-        if let MenuCommand::FormRemote(i) = command {
-            return self.form_remote_chosen(i);
-        }
-        if let MenuCommand::StatusPlace(i) = command {
-            return self.location_places().get(i).is_some_and(|p| p.current);
-        }
-        if let (MenuCommand::LogAuthor(i), Some(q)) = (command, query) {
-            return match i.checked_sub(1) {
-                None => q.authors.is_empty(),
-                Some(i) => (self.git.log.authors.get(i)).is_some_and(|a| q.authors.contains(a)),
-            };
         }
 
         // 状态栏的缩进、行尾、编码、语言菜单：当前使用的那一种。
@@ -807,10 +741,6 @@ impl App {
             MenuCommand::Whitespace(i) => {
                 plinth_config::RenderWhitespace::ALL.get(i)
                     == Some(&self.config.render_whitespace.unwrap_or_default())
-            }
-            MenuCommand::OpenWorktree(i) => {
-                plinth_config::WorktreeOpen::ALL.get(i)
-                    == Some(&self.config.git_open_worktree.unwrap_or_default())
             }
             MenuCommand::DropFolder(i) => {
                 plinth_config::FolderDrop::ALL.get(i)

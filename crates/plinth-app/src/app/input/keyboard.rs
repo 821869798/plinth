@@ -130,18 +130,7 @@ impl App {
             | Focus::GlobalInclude
             | Focus::GlobalExclude => self.on_key_panel_field(event, &base, cmd),
             Focus::Results => self.on_key_results(event),
-            Focus::CommitMessage => self.on_key_commit_message(event, &base, cmd),
-            // 历史提交的文件列表借用提交视图的列表，按键同样交给它处理。
-            Focus::CommitList => {
-                if self
-                    .with_log_list(|app| app.on_key_commit_list(event))
-                    .is_none()
-                {
-                    self.on_key_commit_list(event);
-                }
-            }
             Focus::Outline => self.outline_key(&event.logical_key),
-            Focus::LogFilter => self.on_key_log_filter(event, &base, cmd),
             Focus::Terminal => self.on_key_terminal(event),
             // 这两个输入框使用终端的键位表，Windows、Linux 的 Ctrl+V 不在表中，在此处理。
             Focus::TerminalFind | Focus::TerminalRename if cmd && base == "v" => self.paste(),
@@ -158,7 +147,6 @@ impl App {
             Focus::Search => Context::Find,
             Focus::Replace => Context::Replace,
             Focus::Tree => Context::Tree,
-            Focus::CommitList => Context::Changes,
             // 终端的查找框、标签上改名字的输入框也按终端的键位：`⌘W` 关的是终端标签，`⌘F` 回到
             // 终端的查找，不进入编辑区（编辑用的快捷键见 `run_action`，留给输入框）。
             Focus::Terminal | Focus::TerminalFind | Focus::TerminalRename => Context::Terminal,
@@ -196,8 +184,6 @@ impl App {
     /// 是快捷键则执行并返回 `true`；是两步组合键的第一步则等待第二步，同样返回 `true`。
     /// 不是快捷键时返回 `false`，按键交给焦点所在的部件。
     pub(in crate::app) fn on_shortcut(&mut self, stroke: Stroke) -> bool {
-        let table = keymap::current();
-
         // 程序开始运行或输入策略改变后，旧的组合键等待不能继续截获程序输入。
         if self.focus == Focus::Terminal
             && self.pending_chord.is_some()
@@ -225,16 +211,6 @@ impl App {
                 }
             }
             return true;
-        }
-
-        // 在提交列表里点文件后焦点留在列表上，差异显示在编辑区：在差异里导航的快捷键也要生效，焦点
-        // 不移动，上下键仍然在列表里选文件。
-        if self.focus == Focus::CommitList
-            && self.diff_active()
-            && let Lookup::Run(actions) = keymap::lookup(&table, stroke, None, Context::Editor)
-            && let Some(&action) = actions.iter().find(|a| a.navigates_diff())
-        {
-            return self.run_action(action);
         }
 
         match self.lookup_shortcut(stroke, None) {
@@ -275,10 +251,6 @@ impl App {
         if self.editor.active.is_none() {
             return;
         }
-        if self.log_active() {
-            self.log_key(&event.logical_key);
-            return;
-        }
         if self.editor.active().is_some_and(|d| d.diff.is_some()) {
             if !self.diff_edit_key(event, cmd) {
                 self.diff_key(&event.logical_key, cmd);
@@ -289,12 +261,6 @@ impl App {
             || self.table_key(&event.logical_key, cmd)
             || self.pdf_key(&event.logical_key)
         {
-            return;
-        }
-        // 改动卡片开着时 `Esc` 先关卡片。
-        if self.git.changes.popup.is_some() && event.logical_key == Key::Named(NamedKey::Escape) {
-            self.git.changes.popup = None;
-            self.request_redraw();
             return;
         }
 
@@ -627,23 +593,10 @@ impl App {
                     | crate::layout::DialogPart::Third
             )
         });
-        // 交互式变基的信息框是多行的：回车换行，⌘回车开始变基。
-        let multiline = on_name
-            && (self.overlays.form_dialog.as_ref())
-                .is_some_and(|d| matches!(d.kind, crate::app::git::form::FormKind::Rebase(_)));
-        if !cmd
-            && !matches!(key, Key::Named(NamedKey::Escape | NamedKey::Tab))
-            && self.rebase_list_key(key, base)
-        {
-            return true;
-        }
         match key {
             Key::Named(NamedKey::Escape) => self.close_form_dialog(),
             Key::Named(NamedKey::Tab) => self.form_focus_move(self.pointer.modifiers.shift_key()),
             _ if cmd && base == "w" => self.close_form_dialog(),
-            Key::Named(NamedKey::Enter) if multiline && !cmd => {
-                self.edit_field(|field| field.insert("\n"));
-            }
             Key::Named(NamedKey::Enter) if on_name => self.submit_form_dialog(),
             Key::Named(NamedKey::Enter | NamedKey::Space) if !on_name => self.form_activate(),
             _ if !on_name => {}
@@ -750,17 +703,6 @@ impl App {
             }
             Key::Named(NamedKey::ArrowUp) => {
                 self.picker_move(false);
-                return;
-            }
-            // 分支、位置选择器没有输入查询时，左右键展开、收起目录，右键打开操作菜单。
-            Key::Named(NamedKey::ArrowRight)
-                if self.branch_picker_side(true) || self.location_picker_side(true) =>
-            {
-                return;
-            }
-            Key::Named(NamedKey::ArrowLeft)
-                if self.branch_picker_side(false) || self.location_picker_side(false) =>
-            {
                 return;
             }
             // macOS 上 `⌃N` / `⌃P` 也可以上下选择（Cocoa 文本系统的标准按键绑定）。

@@ -402,7 +402,6 @@ fn settings_pages_are_listed_on_the_left() {
 
     // 分类栏列出每一页，每页只放属于该页的设置项；所有页合起来恰好是全部设置，不遗漏也不重复。
     app.config.terminal_enabled = Some(true);
-    app.config.git_enabled = Some(true);
     let layout = app.settings_layout();
     assert_eq!(
         layout
@@ -413,7 +412,6 @@ fn settings_pages_are_listed_on_the_left() {
         [
             SettingsPage::Appearance,
             SettingsPage::Editor,
-            SettingsPage::Git,
             SettingsPage::Terminal,
             SettingsPage::Keys,
             SettingsPage::About,
@@ -430,7 +428,6 @@ fn settings_pages_are_listed_on_the_left() {
             query: "",
             custom_font_size,
             terminal: 1.0,
-            git: 1.0,
             editing: None,
             scroll: 0.0,
             offset: (0.0, 0.0),
@@ -932,64 +929,6 @@ fn line_numbers_and_the_status_bar_can_be_hidden() {
     assert_eq!(app.layout.editor.bottom(), editor_bottom);
     paint(&mut app);
     assert!(!app.hits.status.is_empty());
-
-    std::fs::remove_dir_all(&dir).unwrap();
-}
-
-/// 「Git」页只在 Git 模块开启时列出，放着 Git 的选项；停在该页时关闭模块，回到外观页。
-#[test]
-fn the_git_page_is_listed_only_when_the_module_is_on() {
-    let dir = sample_folder("settings-git-page");
-    let mut app = app_with(&dir.join("short.rs"), false);
-    app.open_settings();
-    let listed = |app: &App| {
-        (app.settings_layout().pages.iter()).any(|&(page, _)| page == SettingsPage::Git)
-    };
-    assert!(!listed(&app));
-    assert_eq!(Setting::GitConfirmPush.page(), Some(SettingsPage::Git));
-    assert_eq!(Setting::DiffInline.page(), Some(SettingsPage::Git));
-
-    // 开启 Git 模块后立即列出，「显示暂存区」「推送前确认」与「单栏差异视图」在该页。
-    app.toggle_git_module();
-    assert!(listed(&app));
-    app.settings_show_page(SettingsPage::Git);
-    let rows: Vec<Setting> = (app.settings_layout().rows.iter())
-        .map(|row| row.setting)
-        .collect();
-    let expected = [
-        Setting::GitPath,
-        Setting::GitOpenWorktree,
-        Setting::GitStagingArea,
-        Setting::GitTree,
-        Setting::DiffInline,
-        Setting::GitInlineBlame,
-        Setting::GitConfirmPush,
-        Setting::GitRememberCredentials,
-        Setting::GitAutoFetch,
-    ];
-    assert_eq!(rows, expected);
-    // 代理不只管 Git：放在「关于」页的更新旁边，关掉 Git 模块也找得到。
-    assert_eq!(Setting::SystemProxy.page(), Some(SettingsPage::About));
-    // 「树形显示更改」与提交视图「⋯」菜单里的是同一个开关，记在状态文件里。
-    assert!(app.git.commit.flat() && !app.switch_on(Setting::GitTree));
-    app.settings_toggle(Setting::GitTree);
-    assert!(!app.git.commit.flat() && app.state.commit_tree);
-    assert!(app.switch_on(Setting::GitTree));
-    app.settings_toggle(Setting::GitTree);
-    assert!(app.git.commit.flat() && !app.state.commit_tree);
-    // 配置文件中打开「显示暂存区」：提交视图随之换成暂存区视图。
-    assert!(!app.git.commit.staging());
-    let mut config = app.config.clone();
-    config.git_staging_area = Some(true);
-    app.adopt_config(config);
-    assert!(app.git.commit.staging());
-
-    // 配置文件中关闭 Git 模块：不再列出该页，停在该页时回到外观页。
-    let mut config = app.config.clone();
-    config.git_enabled = Some(false);
-    app.adopt_config(config);
-    assert!(!listed(&app));
-    assert_eq!(app.settings_layout().page, SettingsPage::Appearance);
 
     std::fs::remove_dir_all(&dir).unwrap();
 }

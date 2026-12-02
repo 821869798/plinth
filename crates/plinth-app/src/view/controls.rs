@@ -109,8 +109,6 @@ pub(in crate::view) mod list {
     pub(in crate::view) const NAME_FADE: f32 = 20.0;
     /// 项目按钮里徽章占的宽度（逻辑像素）：左边 6、徽章 20、右边 8。
     pub(in crate::view) const BADGE_ROOM: f32 = 34.0;
-    /// 徽章中心相对项目按钮左边的距离（逻辑像素）。
-    pub(in crate::view) const BADGE_CENTER: f32 = 16.0;
     /// 名字收回时，末尾的淡出从过渡的这个进度开始出现（经验值）：名字已基本缩回侧栏。
     pub(in crate::view) const FADE_FROM: f32 = 0.7;
     /// 合并显示的目录之间分隔符的不透明度（经验值）：比目录名淡，一眼能分出各级。
