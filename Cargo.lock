@@ -2284,7 +2284,6 @@ dependencies = [
  "plinth-syntax",
  "plinth-typeset",
  "plinth-version",
- "plinth-vim",
  "rfd",
  "ropey",
  "roxmltree",
@@ -2474,16 +2473,6 @@ dependencies = [
 [[package]]
 name = "plinth-version"
 version = "0.0.0"
-
-[[package]]
-name = "plinth-vim"
-version = "0.0.0"
-dependencies = [
- "fancy-regex",
- "plinth-core",
- "regex",
- "ropey",
-]
 
 [[package]]
 name = "plinth-watch"
@@ -4228,7 +4217,6 @@ dependencies = [
  "plinth-config",
  "plinth-preview",
  "plinth-version",
- "plinth-vim",
  "png",
 ]
 

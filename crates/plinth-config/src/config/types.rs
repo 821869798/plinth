@@ -35,23 +35,6 @@ impl OptionAsMeta {
     }
 }
 
-/// Vim 模式下无名寄存器与系统剪贴板的同步方式。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum VimClipboard {
-    /// 只有 `"+`、`"*` 使用系统剪贴板。
-    #[default]
-    Register,
-    /// 复制时同时写入系统剪贴板。
-    Yank,
-    /// 无名寄存器与系统剪贴板同步。
-    Always,
-}
-
-impl VimClipboard {
-    /// 全部取值，按设置菜单中的顺序排列。
-    pub const ALL: [Self; 3] = [Self::Register, Self::Yank, Self::Always];
-}
-
 /// 什么时候自动保存有修改的文档。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AutoSave {
@@ -103,40 +86,6 @@ impl WorktreeOpen {
     pub const ALL: [Self; 3] = [Self::Ask, Self::NewWindow, Self::CurrentWindow];
 }
 
-/// Vim 模式下映射生效的模式。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VimMapMode {
-    /// 普通模式。
-    Normal,
-    /// 可视模式。
-    Visual,
-    /// 插入模式。
-    Insert,
-    /// 已输入操作符、等待动作时。
-    Operator,
-}
-
-impl VimMapMode {
-    /// 各模式及其在配置文件中的写法。
-    pub const NAMES: [(Self, &'static str); 4] = [
-        (Self::Normal, "normal"),
-        (Self::Visual, "visual"),
-        (Self::Insert, "insert"),
-        (Self::Operator, "operator"),
-    ];
-}
-
-/// Vim 模式下的一条映射。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct VimMapping {
-    /// 生效的模式。
-    pub mode: VimMapMode,
-    /// 左侧的按键，按键记法。
-    pub keys: String,
-    /// 右侧：按键记法，或命令的英文名。
-    pub to: String,
-}
-
 /// 何时显示空格和制表符。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RenderWhitespace {
@@ -176,30 +125,6 @@ pub enum TextWidth {
 impl TextWidth {
     /// 全部选项，顺序与设置中菜单的顺序一致。
     pub const ALL: [TextWidth; 3] = [TextWidth::Standard, TextWidth::Wide, TextWidth::Full];
-}
-
-/// 背景图在窗口中的显示方式。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum BackgroundFit {
-    /// 等比缩放并裁剪，铺满窗口。
-    #[default]
-    Fill,
-    /// 等比缩放到整张可见。
-    Fit,
-    /// 拉伸到窗口的大小。
-    Stretch,
-    /// 按原始大小平铺。
-    Tile,
-}
-
-impl BackgroundFit {
-    /// 全部选项，顺序与设置中菜单的顺序一致。
-    pub const ALL: [BackgroundFit; 4] = [
-        BackgroundFit::Fill,
-        BackgroundFit::Fit,
-        BackgroundFit::Stretch,
-        BackgroundFit::Tile,
-    ];
 }
 
 /// 配色方案的选择。

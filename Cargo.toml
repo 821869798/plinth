@@ -27,7 +27,6 @@ plinth-app = { path = "crates/plinth-app" }
 plinth-cpui = { path = "crates/plinth-cpui" }
 plinth-richtext = { path = "crates/plinth-richtext" }
 plinth-typeset = { path = "crates/plinth-typeset" }
-plinth-vim = { path = "crates/plinth-vim" }
 plinth-watch = { path = "crates/plinth-watch" }
 
 # 只把 LF、CR、CRLF 当换行。默认的 `unicode_lines` 还认 VT、FF、U+0085、U+2028、U+2029，

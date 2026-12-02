@@ -14,13 +14,12 @@ impl Canvas<'_> {
         color: u32,
         clip: IRect,
         covered: Option<Covered>,
-        tint: Option<Tinted<'_>>,
     ) {
         let limit = ((area.x1 - area.x0).min(area.y1 - area.y0) as f32 / 2.0).max(0.0);
         let radii = radii.map(|r| r.clamp(0.0, limit));
 
         if radii.iter().all(|&r| r <= 0.5) {
-            self.rect(area, color, clip, covered, tint);
+            self.rect(area, color, clip, covered);
             return;
         }
 
@@ -52,9 +51,7 @@ impl Canvas<'_> {
                 let (left, rest) = row.split_at_mut((mid0 - a) as usize);
                 let (mid, right) = rest.split_at_mut((mid1 - mid0) as usize);
 
-                if let Some(tint) = tint {
-                    tint.write(y, mid0, mid);
-                } else if opaque {
+                if opaque {
                     mid.fill(color);
                 } else {
                     wide::mix_span(mid, color, color >> 24);
@@ -68,7 +65,6 @@ impl Canvas<'_> {
                         let cov = ((0.5 - d).clamp(0.0, 1.0) * 255.0) as u32;
 
                         if cov > 0 {
-                            let color = tint.map_or(color, |t| t.at(start + i as i32, y));
                             *p = blend(*p, color, cov);
                         }
                     }
@@ -87,7 +83,6 @@ impl Canvas<'_> {
         radius: f32,
         color: u32,
         clip: IRect,
-        tint: Option<Tinted<'_>>,
     ) {
         let limit = ((area.x1 - area.x0).min(area.y1 - area.y0) as f32 / 2.0).max(0.0);
         let r = radius.clamp(0.0, limit);
@@ -117,7 +112,6 @@ impl Canvas<'_> {
                     let cov = ((0.5 + d).clamp(0.0, 1.0) * 255.0) as u32;
 
                     if cov > 0 {
-                        let color = tint.map_or(color, |t| t.at(v.x0 + i as i32, y));
                         *p = blend(*p, color, cov);
                     }
                 }

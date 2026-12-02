@@ -40,13 +40,6 @@ pub struct Config {
     pub ui_zoom: Option<u16>,
     /// 全部文字的字重，默认为 400（各字体自身的字重）；范围见 [`Config::FONT_WEIGHT_RANGE`]。
     pub ui_font_weight: Option<u16>,
-    /// 窗口背景图片的路径；没写时没有背景图。
-    pub ui_background_image: Option<String>,
-    /// 背景图片在底色之上的不透明度（百分比），默认为 15；范围见
-    /// [`Config::BACKGROUND_OPACITY_RANGE`]。
-    pub ui_background_opacity: Option<f32>,
-    /// 背景图片的显示方式，默认为填充。
-    pub ui_background_fit: Option<BackgroundFit>,
     /// 是否用系统的标题栏（配置中的 `"titleBarStyle": "native"`）。
     ///
     /// 写成 `"custom"` 或没写时，窗口按钮在 plinth 的顶栏中绘制。只影响 macOS 以外的平台。
@@ -157,36 +150,6 @@ pub struct Config {
     pub preview_on_click: Option<bool>,
     /// 「在外部终端中打开」使用的终端程序；未设置时使用系统默认的终端程序。
     pub external_terminal: Option<String>,
-    /// 是否开启 Vim 模式，默认为否。
-    pub vim_enabled: Option<bool>,
-    /// Vim 模式下无名寄存器与系统剪贴板的同步方式；未设置时只有 `"+`、`"*` 使用系统剪贴板。
-    pub vim_clipboard: Option<VimClipboard>,
-    /// Vim 模式下查找是否忽略大小写，默认为否。
-    pub vim_ignore_case: Option<bool>,
-    /// Vim 模式下忽略大小写时，模式中有大写字母是否改为区分大小写，默认为否。
-    pub vim_smart_case: Option<bool>,
-    /// Vim 模式下光标与窗口上下边缘之间保留的行数，默认为 0。
-    ///
-    /// 可用范围见 [`Config::VIM_SCROLL_OFF_RANGE`]。
-    pub vim_scroll_off: Option<usize>,
-    /// Vim 模式下按键归属的改写：按键的名字（小写，如 `ctrl+f`）与是否交给 Vim 层处理。
-    ///
-    /// 按名字排序；没有列出的按键按默认的规则决定归属。
-    pub vim_handle_keys: Vec<(String, bool)>,
-    /// Vim 模式下是否显示相对行号，默认为否。
-    pub vim_relative_number: Option<bool>,
-    /// Vim 模式下复制之后高亮被复制范围的毫秒数，默认为 150，0 表示不高亮。
-    ///
-    /// 可用范围见 [`Config::VIM_YANK_HIGHLIGHT_RANGE`]。
-    pub vim_yank_highlight: Option<u32>,
-    /// Vim 模式下映射等待后续按键的毫秒数，默认为 1000。
-    ///
-    /// 可用范围见 [`Config::VIM_TIMEOUT_LEN_RANGE`]。
-    pub vim_timeout_len: Option<u32>,
-    /// Vim 模式下映射中 `<Leader>` 代表的按键（按键记法），默认为反斜杠。
-    pub vim_leader: Option<String>,
-    /// Vim 模式下的映射，按配置文件中的顺序。
-    pub vim_keys: Vec<VimMapping>,
     /// 是否启用终端模块（编辑区下方的终端面板），默认为否。
     pub terminal_enabled: Option<bool>,
     /// 终端的等宽字体，写法同 [`Config::editor_font`]；未设置时与编辑区相同。
@@ -306,28 +269,10 @@ impl Config {
     pub const FONT_WEIGHT_RANGE: std::ops::RangeInclusive<f32> = 100.0..=900.0;
     /// 默认的字重。
     pub const FONT_WEIGHT: u16 = 400;
-    /// 背景图片不透明度的合法范围（百分比）：0 时不显示图片，100 时图片完全盖住底色。
-    ///
-    /// 超出范围的值在读入时忽略并报告。
-    pub const BACKGROUND_OPACITY_RANGE: std::ops::RangeInclusive<f32> = 0.0..=100.0;
-    /// 背景图片不透明度的默认值（百分比）。
-    pub const BACKGROUND_OPACITY: f32 = 15.0;
     /// 制表符长度的合法范围（空格数）。
     ///
     /// 超出范围的值在读入时忽略并报告；上下限为经验值。
     pub const TAB_WIDTH_RANGE: std::ops::RangeInclusive<f32> = 1.0..=16.0;
-    /// Vim 模式下光标与窗口上下边缘之间保留行数的可用范围（行）。
-    ///
-    /// 超出范围的值在读入时忽略并报告；上限取自调参，超过窗口高度一半的值效果相同。
-    pub const VIM_SCROLL_OFF_RANGE: std::ops::RangeInclusive<f32> = 0.0..=999.0;
-    /// Vim 模式下复制之后高亮时间的可用范围（毫秒）。
-    ///
-    /// 超出范围的值在读入时忽略并报告；上限取自调参，更长的高亮妨碍阅读。
-    pub const VIM_YANK_HIGHLIGHT_RANGE: std::ops::RangeInclusive<f32> = 0.0..=5_000.0;
-    /// Vim 模式下映射等待后续按键的时间的可用范围（毫秒）。
-    ///
-    /// 超出范围的值在读入时忽略并报告；上限取自调参，更长的等待与不超时无异。
-    pub const VIM_TIMEOUT_LEN_RANGE: std::ops::RangeInclusive<f32> = 0.0..=60_000.0;
     /// 查找仓库的默认层数：覆盖「目录 / 分组 / 项目」这样的常见结构；扫描在后台进行，有目录项总数
     /// 的上限，较深的层数不会拖慢界面。
     pub const REPOSITORY_SCAN_DEPTH: usize = 3;
@@ -530,7 +475,6 @@ impl Config {
         ("markdown", Self::MARKDOWN),
         ("update", Self::UPDATE),
         ("terminal", Self::TERMINAL),
-        ("vim", Self::VIM),
         ("git", Self::GIT),
         ("network", Self::NETWORK),
         ("remote", Self::REMOTE),
@@ -728,40 +672,6 @@ impl Config {
                     .map(|weight| number(f32::from(weight)))
             },
         },
-        string_field!("backgroundImage", ui_background_image),
-        Field {
-            key: "backgroundOpacity",
-            read: |config, value, name, problems| {
-                let label = t!("config-label-background-opacity");
-                let range = Config::BACKGROUND_OPACITY_RANGE;
-                config.ui_background_opacity = read_number(value, name, range, label, problems);
-            },
-            write: |config| config.ui_background_opacity.map(number),
-        },
-        Field {
-            key: "backgroundFit",
-            read: |config, value, name, problems| {
-                config.ui_background_fit = match value.as_str() {
-                    Some("fill") => Some(BackgroundFit::Fill),
-                    Some("fit") => Some(BackgroundFit::Fit),
-                    Some("stretch") => Some(BackgroundFit::Stretch),
-                    Some("tile") => Some(BackgroundFit::Tile),
-                    _ => {
-                        problems.push(t!("config-background-fit-invalid", name = name));
-                        None
-                    }
-                };
-            },
-            write: |config| {
-                let value = match config.ui_background_fit? {
-                    BackgroundFit::Fill => "fill",
-                    BackgroundFit::Fit => "fit",
-                    BackgroundFit::Stretch => "stretch",
-                    BackgroundFit::Tile => "tile",
-                };
-                Some(Json::String(value.into()))
-            },
-        },
         Field {
             // `titleBarStyle` 在配置中是字符串，读入后只保留是否用系统的标题栏。
             key: "titleBarStyle",
@@ -871,195 +781,6 @@ impl Config {
 
     /// `update` 一节。
     const UPDATE: &[Field<Self>] = &[bool_field!("autoCheck", update_auto_check)];
-
-    /// `vim` 一节。
-    const VIM: &[Field<Self>] = &[
-        bool_field!("enabled", vim_enabled),
-        Field {
-            key: "clipboard",
-            read: |config, value, name, problems| {
-                config.vim_clipboard = match value.as_str() {
-                    Some("register") => Some(VimClipboard::Register),
-                    Some("yank") => Some(VimClipboard::Yank),
-                    Some("always") => Some(VimClipboard::Always),
-                    _ => {
-                        problems.push(t!("config-vim-clipboard-invalid", name = name));
-                        None
-                    }
-                }
-            },
-            write: |config| {
-                let value = match config.vim_clipboard? {
-                    VimClipboard::Register => "register",
-                    VimClipboard::Yank => "yank",
-                    VimClipboard::Always => "always",
-                };
-                Some(Json::String(value.to_owned()))
-            },
-        },
-        bool_field!("ignoreCase", vim_ignore_case),
-        bool_field!("smartCase", vim_smart_case),
-        Field {
-            key: "scrollOff",
-            read: |config, value, name, problems| {
-                let label = t!("config-label-vim-scroll-off");
-                let range = Config::VIM_SCROLL_OFF_RANGE;
-                config.vim_scroll_off = read_number(value, name, range, label, problems)
-                    .filter(|v| {
-                        let whole = v.fract() == 0.0;
-                        if !whole {
-                            let value = v.to_string();
-                            problems.push(t!("config-not-integer", name = name, value = value));
-                        }
-                        whole
-                    })
-                    .map(|v| v as usize)
-            },
-            write: |config| {
-                config
-                    .vim_scroll_off
-                    .map(|lines| Json::Number(lines as f64))
-            },
-        },
-        Field {
-            // 对象的每一项是按键的名字与 `vim` 或 `app`；写法有误的项逐个报告并忽略。
-            key: "handleKeys",
-            read: |config, value, name, problems| {
-                let Some(keys) = value.as_object() else {
-                    problems.push(t!("config-vim-handle-keys-invalid", name = name));
-                    return;
-                };
-                config.vim_handle_keys.clear();
-                for (key, owner) in keys {
-                    let key = key.trim().to_lowercase();
-                    let vim = match owner.as_str() {
-                        Some("vim") => true,
-                        Some("app") => false,
-                        _ => {
-                            let name = format!("{name}.{key}");
-                            problems.push(t!("config-vim-handle-keys-invalid", name = name));
-                            continue;
-                        }
-                    };
-                    config.vim_handle_keys.push((key, vim));
-                }
-                config.vim_handle_keys.sort();
-            },
-            write: |config| {
-                if config.vim_handle_keys.is_empty() {
-                    return None;
-                }
-                let owner = |vim: &bool| Json::String(if *vim { "vim" } else { "app" }.to_owned());
-                let keys = config.vim_handle_keys.iter();
-                Some(Json::object(
-                    keys.map(|(key, vim)| (key.clone(), owner(vim))),
-                ))
-            },
-        },
-        bool_field!("relativeNumber", vim_relative_number),
-        Field {
-            key: "yankHighlight",
-            read: |config, value, name, problems| {
-                let label = t!("config-label-vim-yank-highlight");
-                let range = Config::VIM_YANK_HIGHLIGHT_RANGE;
-                config.vim_yank_highlight = read_number(value, name, range, label, problems)
-                    .filter(|v| {
-                        let whole = v.fract() == 0.0;
-                        if !whole {
-                            let value = v.to_string();
-                            problems.push(t!("config-not-integer", name = name, value = value));
-                        }
-                        whole
-                    })
-                    .map(|v| v as u32)
-            },
-            write: |config| {
-                config
-                    .vim_yank_highlight
-                    .map(|ms| Json::Number(f64::from(ms)))
-            },
-        },
-        Field {
-            key: "timeoutLen",
-            read: |config, value, name, problems| {
-                let label = t!("config-label-vim-timeout-len");
-                let range = Config::VIM_TIMEOUT_LEN_RANGE;
-                config.vim_timeout_len = read_number(value, name, range, label, problems)
-                    .filter(|v| {
-                        let whole = v.fract() == 0.0;
-                        if !whole {
-                            let value = v.to_string();
-                            problems.push(t!("config-not-integer", name = name, value = value));
-                        }
-                        whole
-                    })
-                    .map(|v| v as u32)
-            },
-            write: |config| config.vim_timeout_len.map(|ms| Json::Number(f64::from(ms))),
-        },
-        Field {
-            key: "leader",
-            read: |config, value, name, problems| {
-                config.vim_leader = match value.as_str() {
-                    Some(key) if !key.is_empty() => Some(key.to_owned()),
-                    _ => {
-                        problems.push(t!("config-vim-leader-invalid", name = name));
-                        None
-                    }
-                }
-            },
-            write: |config| config.vim_leader.clone().map(Json::String),
-        },
-        Field {
-            // 数组的每一项是一条映射；写法有误的项逐个报告并忽略。
-            key: "keys",
-            read: |config, value, name, problems| {
-                config.vim_keys.clear();
-                let Some(items) = value.as_array() else {
-                    problems.push(t!("config-vim-keys-invalid", name = name));
-                    return;
-                };
-                for (index, item) in items.iter().enumerate() {
-                    let text = |key: &str| {
-                        let value = item.as_object()?.iter().find(|(name, _)| *name == key)?.1;
-                        value.as_str().filter(|text| !text.is_empty())
-                    };
-                    let mode = text("mode").and_then(|mode| {
-                        let mut names = VimMapMode::NAMES.iter();
-                        names.find(|(_, name)| *name == mode).map(|(mode, _)| *mode)
-                    });
-                    match (mode, text("keys"), text("to")) {
-                        (Some(mode), Some(keys), Some(to)) => config.vim_keys.push(VimMapping {
-                            mode,
-                            keys: keys.to_owned(),
-                            to: to.to_owned(),
-                        }),
-                        _ => {
-                            let name = format!("{name}[{index}]");
-                            problems.push(t!("config-vim-keys-invalid", name = name));
-                        }
-                    }
-                }
-            },
-            write: |config| {
-                if config.vim_keys.is_empty() {
-                    return None;
-                }
-                let item = |mapping: &VimMapping| {
-                    let mut names = VimMapMode::NAMES.iter();
-                    let mode = names
-                        .find(|(mode, _)| *mode == mapping.mode)
-                        .map_or("normal", |(_, name)| *name);
-                    Json::object([
-                        ("mode".to_owned(), Json::String(mode.to_owned())),
-                        ("keys".to_owned(), Json::String(mapping.keys.clone())),
-                        ("to".to_owned(), Json::String(mapping.to.clone())),
-                    ])
-                };
-                Some(Json::Array(config.vim_keys.iter().map(item).collect()))
-            },
-        },
-    ];
 
     /// `terminal` 一节。
     const TERMINAL: &[Field<Self>] = &[

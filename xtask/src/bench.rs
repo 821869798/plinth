@@ -221,14 +221,6 @@ pub fn bench(options: BenchOptions) -> Result<bool, String> {
         ),
         (
             large.as_path(),
-            "vim",
-            Some("Vim 按键到出帧 p50（large.rs）"),
-            "Vim 按键到出帧 p95（large.rs）",
-            "vim_large_rs_p95_ms",
-            BUDGET_KEY_P95_MS,
-        ),
-        (
-            large.as_path(),
             "typing",
             Some("键入到出帧 p50（large.rs）"),
             "键入到出帧 p95（large.rs）",

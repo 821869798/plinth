@@ -131,18 +131,7 @@ pub struct State {
     ///
     /// 只记路径，不读取也不保存密钥的内容；路径原样交给 `ssh`。
     remote_keys: Vec<(String, String)>,
-    /// Vim 模式的大写标记：名字、文件路径、行号与列号（都从 0 起），按名字排序。
-    pub vim_marks: Vec<(char, PathBuf, usize, usize)>,
-    /// Vim 模式命令行的历史，从旧到新，最多 `MAX_VIM_HISTORY` 条。
-    pub vim_commands: Vec<String>,
-    /// Vim 模式的查找历史，从旧到新，最多 `MAX_VIM_HISTORY` 条。
-    pub vim_searches: Vec<String>,
 }
-
-/// Vim 模式的两种历史各自记录的条数上限（条）。
-///
-/// 取自调参：与输入框的历史同一量级。
-const MAX_VIM_HISTORY: usize = 100;
 
 /// 最多记录的项目自带工具选择数量（个）。
 ///
@@ -191,8 +180,6 @@ pub struct Session {
     pub book_places: Vec<(PathBuf, (usize, f32))>,
     /// 终端面板；终端里没有标签时为 `None`。
     pub terminal: Option<TerminalSession>,
-    /// 选中的运行配置的名字。
-    pub run: Option<String>,
     /// 附加的目录，按添加的顺序。
     pub folders: Vec<PathBuf>,
     /// 用户给这组目录起的名字；没有起名时为 `None`。
@@ -451,7 +438,6 @@ impl State {
                 pdf_places,
                 book_places,
                 terminal,
-                run: s.get("run").and_then(Json::as_str).map(str::to_owned),
                 folders,
                 readonly,
                 readonly_all: s.get("readOnlyAll").and_then(Json::as_bool) == Some(true),
@@ -526,9 +512,6 @@ impl State {
         }
         let mut seen = std::collections::HashSet::new();
         notebook_workspaces.retain(|p| p.is_absolute() && seen.insert(p.clone()));
-        let vim_marks = vim_marks(root);
-        let vim_commands = vim_history(root, "vimCommands");
-        let vim_searches = vim_history(root, "vimSearches");
 
         let mut state = State {
             recent,
@@ -554,9 +537,6 @@ impl State {
             tool_choices,
             trusted_repos,
             remote_keys,
-            vim_marks,
-            vim_commands,
-            vim_searches,
             ..State::default()
         };
         // 旧文件和手工修改过的文件里，颜色可能缺失、重复或越界；读入后统一理顺。
@@ -688,26 +668,10 @@ impl State {
         self.sessions.truncate(MAX_SESSIONS);
     }
 
-    /// 把 Vim 模式的大写标记与两种历史加入状态文件的字段 `fields`，为空的不加。
-    fn vim_fields(&self, fields: &mut Vec<(&'static str, Json)>) {
-        if !self.vim_marks.is_empty() {
-            fields.push(("vimMarks", vim_marks_json(&self.vim_marks)));
-        }
-        for (key, history) in [
-            ("vimCommands", &self.vim_commands),
-            ("vimSearches", &self.vim_searches),
-        ] {
-            if !history.is_empty() {
-                let entries = history.iter().map(|entry| Json::String(entry.clone()));
-                fields.push((key, Json::Array(entries.collect())));
-            }
-        }
-    }
-
     /// 序列化为 `state.json` 的内容，末尾带一个换行符。
     ///
     /// `last` 没有值，`previewMode` 为空，`recentFiles`、`otherWindows`、`signOffRepos`、`toolChoices`、
-    /// `trustedRepos`、`vimMarks`、`vimCommands`、`vimSearches` 为空，`commitTree`、
+    /// `trustedRepos` 为空，`commitTree`、
     /// `commitAllRepositories`、`pdfThumbnailsHidden`、`stayOutsideApplications` 为假时省略
     /// 对应的键。
     pub fn to_json(&self) -> String {
@@ -896,9 +860,6 @@ impl State {
                 }
                 items.push(("terminal", Json::object(fields)));
             }
-            if let Some(run) = &session.run {
-                items.push(("run", Json::String(run.clone())));
-            }
             if !session.folders.is_empty() {
                 let folders = session.folders.iter().map(&path);
                 items.push(("folders", Json::Array(folders.collect())));
@@ -947,7 +908,6 @@ impl State {
             });
             fields.push(("trustedRepos", Json::Array(repos.collect())));
         }
-        self.vim_fields(&mut fields);
 
         let mut out = Json::object(fields).write(0);
         out.push('\n');
@@ -1165,56 +1125,6 @@ fn remember_recent_path(paths: &mut Vec<PathBuf>, file: &Path) {
 pub fn state_path() -> Option<PathBuf> {
     let dir = crate::files::portable_dir().or_else(crate::files::user_state_dir)?;
     Some(dir.join("state.json"))
-}
-
-/// 从状态文件的根对象读出 `key` 下 Vim 模式的历史：非空的字符串，只留最新的
-/// [`MAX_VIM_HISTORY`] 条。
-fn vim_history(root: &std::collections::BTreeMap<String, Json>, key: &str) -> Vec<String> {
-    let entries = root.get(key).and_then(Json::as_array).unwrap_or_default();
-    let mut history: Vec<String> = entries
-        .iter()
-        .filter_map(|entry| entry.as_str().filter(|text| !text.is_empty()))
-        .map(str::to_owned)
-        .collect();
-    history.split_off(history.len().saturating_sub(MAX_VIM_HISTORY))
-}
-
-/// 返回 Vim 模式的大写标记在状态文件中的写法。
-fn vim_marks_json(marks: &[(char, PathBuf, usize, usize)]) -> Json {
-    let items = marks.iter().map(|(name, path, line, col)| {
-        Json::object(vec![
-            ("name", Json::String(name.to_string())),
-            ("path", Json::String(path.to_string_lossy().into_owned())),
-            ("line", Json::Number(*line as f64)),
-            ("col", Json::Number(*col as f64)),
-        ])
-    });
-    Json::Array(items.collect())
-}
-
-/// 从状态文件的根对象读出 Vim 模式的大写标记：按名字排序，同名的只留一个。
-fn vim_marks(
-    root: &std::collections::BTreeMap<String, Json>,
-) -> Vec<(char, PathBuf, usize, usize)> {
-    let mut marks: Vec<(char, PathBuf, usize, usize)> = root
-        .get("vimMarks")
-        .and_then(Json::as_array)
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|item| {
-            let item = item.as_object()?;
-            let mut name = item.get("name")?.as_str()?.chars();
-            let name = name
-                .next()
-                .filter(|c| c.is_ascii_uppercase() && name.next().is_none())?;
-            let path = item.get("path")?.as_str().filter(|p| !p.is_empty())?;
-            let number = |key: &str| Some(item.get(key)?.as_number()?.max(0.0) as usize);
-            Some((name, PathBuf::from(path), number("line")?, number("col")?))
-        })
-        .collect();
-    marks.sort();
-    marks.dedup_by_key(|mark| mark.0);
-    marks
 }
 
 /// 编辑区拆分成的窗格：排列、各窗格的标签和前台的窗格。

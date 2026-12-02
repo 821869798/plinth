@@ -181,11 +181,6 @@ impl Search {
         !self.query.is_empty()
     }
 
-    /// 当前是否正处于正则模式且查找内容恰好等于 `pattern`（供 Vim 高亮同步判断）。
-    pub fn matches_regex_query(&self, pattern: &str) -> bool {
-        self.options.regex && self.query == pattern
-    }
-
     /// 设置新的查找内容；内容变化时作废已编译匹配器，清空查询时立即清除历史结果。
     pub fn set_query(&mut self, query: impl Into<String>) {
         let next = query.into();
@@ -236,22 +231,6 @@ impl Search {
         if self.options == options {
             return;
         }
-        self.options = options;
-        self.invalidate_query();
-    }
-
-    /// 原子配置一次正则查找（供 Vim 搜索与查找条同步使用）。
-    pub fn configure_regex(&mut self, pattern: impl Into<String>, case_sensitive: bool) {
-        let pattern = pattern.into();
-        let options = SearchOptions {
-            case_sensitive,
-            whole_word: false,
-            regex: true,
-        };
-        if self.query == pattern && self.options == options {
-            return;
-        }
-        self.query = pattern;
         self.options = options;
         self.invalidate_query();
     }

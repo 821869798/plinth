@@ -8,20 +8,15 @@ mod config;
 pub mod files;
 mod font;
 mod json;
-mod run;
 mod state;
 mod version;
 
 pub use config::{
-    AutoSave, BackgroundFit, Backup, Config, FolderDrop, OptionAsMeta, RenderWhitespace, Saved,
-    TextWidth, ThemeChoice, VimClipboard, VimMapMode, VimMapping, WorktreeOpen, config_path,
+    AutoSave, Backup, Config, FolderDrop, OptionAsMeta, RenderWhitespace, Saved, TextWidth,
+    ThemeChoice, WorktreeOpen, config_path,
 };
 pub use font::{FontRequest, font_list, resolve_font, resolve_font_list};
 pub use json::Json;
-pub use run::{
-    RunConfig, affects_detected_configs, create_run_configs, detected_run_configs,
-    load_run_configs, run_configs_path,
-};
 pub use state::{
     BADGE_COLORS, MAX_COMMIT_MESSAGES, MAX_RECENT, MAX_RECENT_FILES, MAX_SESSIONS, PaneNode,
     RECENT_IN_MENU, Session, SessionPane, SessionPanes, State, Tab, TerminalSession, WindowFrame,

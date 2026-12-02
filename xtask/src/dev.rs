@@ -45,7 +45,6 @@ const LAYERS: &[(&str, &[&str])] = &[
             "plinth-syntax",
             "plinth-typeset",
             "plinth-version",
-            "plinth-vim",
         ],
     ),
     ("plinth-cpui", &["plinth-render"]),
@@ -86,7 +85,6 @@ const LAYERS: &[(&str, &[&str])] = &[
     ),
     ("plinth-preview", &["plinth-backend", "plinth-i18n"]),
     ("plinth-syntax", &["plinth-core"]),
-    ("plinth-vim", &["plinth-core"]),
     ("plinth-pty", &["plinth-emoji", "plinth-version"]),
     ("plinth-core", &["plinth-emoji"]),
     ("plinth-render", &["plinth-emoji"]),
@@ -99,7 +97,6 @@ const LAYERS: &[(&str, &[&str])] = &[
             "plinth-config",
             "plinth-preview",
             "plinth-version",
-            "plinth-vim",
         ],
     ),
 ];
