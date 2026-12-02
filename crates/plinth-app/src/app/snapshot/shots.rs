@@ -537,7 +537,7 @@ fn snapshot_disk_conflict() {
             .write(true)
             .open(&path)
             .unwrap()
-            .set_modified(std::time::SystemTime::now() + Duration::from_secs(1))
+            .set_modified(web_time::SystemTime::now() + Duration::from_secs(1))
             .unwrap();
         app.sync_documents(|_| true);
         paint(&mut app);

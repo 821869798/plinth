@@ -1085,7 +1085,7 @@ fn hints_hang_on_the_name_and_go_away() {
     // 停留时间结束后自动消失；未到时间时返回下次检查的时刻。
     caret_on(&mut app, "run", 0);
     app.go_to_definition();
-    let now = std::time::Instant::now();
+    let now = web_time::Instant::now();
     assert!(app.hint_tick(now).is_some());
     assert!(app.jumps.name_hint.is_some());
     app.hint_tick(now + std::time::Duration::from_secs(10));

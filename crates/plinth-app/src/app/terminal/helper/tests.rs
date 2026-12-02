@@ -3,7 +3,7 @@
 use super::*;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU16, Ordering};
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use plinth_pty::protocol::Decoder;
 

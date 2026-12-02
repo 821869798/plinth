@@ -209,7 +209,11 @@ impl App {
             _ if mods.ctrl || mods.alt => {
                 // ⌃、Meta 要的是键上的字符：⌥ 已经把它变成了别的字（⌥b 是 ∫），用不含修饰键的
                 // 那个，再补上 ⇧。
-                let Key::Character(base) = event.key_without_modifiers() else {
+                #[cfg(not(target_arch = "wasm32"))]
+                let base_key = event.key_without_modifiers();
+                #[cfg(target_arch = "wasm32")]
+                let base_key = event.logical_key.clone();
+                let Key::Character(base) = base_key else {
                     return None;
                 };
                 let c = latin(base.chars().next()?, event.physical_key);

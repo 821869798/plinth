@@ -6,7 +6,7 @@
 //! 文件树工具栏的收起动画目标随宽度连续变化，不使用时钟，见 `tool_fold.rs`；
 //! 开关 Git、终端模块时随之出现、消失的界面元素见 `presence.rs`。
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use super::*;
 
@@ -60,6 +60,8 @@ pub(super) const VIEW_SLIDE: Duration = TAB_SLIDE;
 pub(super) const SWITCH_SLIDE: Duration = TAB_SLIDE;
 /// 位置浮窗（定义、用法、书签）出现的动画时长（取自调参）：浮窗从名字一侧滑出并淡入。
 pub(super) const POPUP_IN: Duration = Duration::from_millis(150);
+/// 提示条连续触发时先淡出再重新出现的动画时长（取自调参）。
+pub(in crate::app) const NOTICE_REENTER: Duration = Duration::from_millis(220);
 /// 位置浮窗消失的动画时长（取自调参）：短于 [`POPUP_IN`]，浮窗在原位置淡出。
 pub(super) const POPUP_OUT: Duration = Duration::from_millis(110);
 /// 可编辑的预览重排后各块滑到新位置、新显示的标记淡入的时长，取 [`TREE_ANIMATION`]。
@@ -306,13 +308,24 @@ impl App {
     /// 没有窗口，或动态效果已关闭（见 [`App::animations_on`]）时返回 `None`，调用方应直接跳到
     /// 动画终点。
     pub(super) fn clock(&mut self, duration: Duration) -> Option<Clock> {
-        let window = self.window.handle.as_ref()?;
-        if !self.animations_on() {
-            return None;
+        #[cfg(target_arch = "wasm32")]
+        {
+            if !self.animations_on() {
+                return None;
+            }
+            self.frame.frame_interval = Duration::from_millis(16);
+            return Some(Clock::new(duration));
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let window = self.window.handle.as_ref()?;
+            if !self.animations_on() {
+                return None;
+            }
 
-        self.frame.frame_interval = frame_interval(window);
-        Some(Clock::new(duration))
+            self.frame.frame_interval = frame_interval(window);
+            Some(Clock::new(duration))
+        }
     }
 
     /// 是否播放过渡动画：以设置（`ui.animations`）为准，没有设置时跟随系统的「减弱动态效果」。
@@ -358,6 +371,7 @@ impl App {
         settle(&mut self.overlays.picker.places_out, |g| g.clock);
         if self.notice.entering.is_some_and(|c| c.done()) {
             self.notice.entering = None;
+            self.notice.reentering = false;
         }
         settle(&mut self.notice.leaving, |g| g.clock);
         if self.diff.pulse.is_some_and(|c| c.done()) {

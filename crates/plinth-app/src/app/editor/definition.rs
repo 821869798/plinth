@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use plinth_core::movement;
 use plinth_editor::definition::{self, Finder, Kind};
@@ -426,6 +426,11 @@ impl App {
             let dirty: HashMap<PathBuf, Rope> = self.dirty_ropes().into_iter().collect();
             let filter = Arc::clone(&search.filter);
             let usages = search.usages_of.is_some();
+            #[cfg(target_arch = "wasm32")]
+            {
+                search.engine.results = filter_results(&filter, usages, results, &dirty);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
             match self.link.proxy.clone() {
                 None => search.engine.results = filter_results(&filter, usages, results, &dirty),
                 Some(proxy) => {
@@ -715,27 +720,38 @@ fn filter_results(
     mut results: Vec<FileResult>,
     dirty: &HashMap<PathBuf, Rope>,
 ) -> Vec<FileResult> {
-    let threads = std::thread::available_parallelism()
-        .map_or(2, |n| n.get())
-        .min(MAX_SEARCH_THREADS);
-    let files = Mutex::new(results.iter_mut());
-    std::thread::scope(|scope| {
-        for _ in 0..threads {
-            scope.spawn(|| {
-                // 先取出下一个文件、放开锁，再处理：写在 `while let` 的条件里时，锁要到循环体
-                // 结束才放开，各线程只能轮流工作。
-                loop {
-                    let next = files.lock().unwrap_or_else(PoisonError::into_inner).next();
-                    let Some(file) = next else {
-                        break;
-                    };
-                    filter_file(filter, usages, file, dirty);
-                }
-            });
+    #[cfg(target_arch = "wasm32")]
+    {
+        for file in &mut results {
+            filter_file(filter, usages, file, dirty);
         }
-    });
-    results.retain(|file| !file.matches.is_empty());
-    results
+        results.retain(|file| !file.matches.is_empty());
+        return results;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let threads = std::thread::available_parallelism()
+            .map_or(2, |n| n.get())
+            .min(MAX_SEARCH_THREADS);
+        let files = Mutex::new(results.iter_mut());
+        std::thread::scope(|scope| {
+            for _ in 0..threads {
+                scope.spawn(|| {
+                    // 先取出下一个文件、放开锁，再处理：写在 `while let` 的条件里时，锁要到循环体
+                    // 结束才放开，各线程只能轮流工作。
+                    loop {
+                        let next = files.lock().unwrap_or_else(PoisonError::into_inner).next();
+                        let Some(file) = next else {
+                            break;
+                        };
+                        filter_file(filter, usages, file, dirty);
+                    }
+                });
+            }
+        });
+        results.retain(|file| !file.matches.is_empty());
+        results
+    }
 }
 
 /// 剔除一个文件中不算数的命中。

@@ -62,6 +62,7 @@ pub fn version_line() -> String {
 pub fn about_value(setting: Setting) -> Option<String> {
     let text = match setting {
         Setting::ReleaseNotes => return Some(t!("settings-release-notes-view").to_owned()),
+        Setting::AgentInstallGuide => return Some("docs/AGENT_INSTALL.md".to_owned()),
         Setting::Website => env!("CARGO_PKG_HOMEPAGE"),
         Setting::Repository => env!("CARGO_PKG_REPOSITORY"),
         Setting::Community => COMMUNITY_URL,
@@ -80,6 +81,7 @@ pub fn about_link(setting: Setting) -> Option<String> {
         Setting::Repository => repository.to_owned(),
         Setting::Community => COMMUNITY_URL.to_owned(),
         Setting::License => format!("{repository}/blob/HEAD/LICENSE"),
+        Setting::AgentInstallGuide => format!("{repository}/blob/HEAD/docs/AGENT_INSTALL.md"),
         _ => return None,
     })
 }

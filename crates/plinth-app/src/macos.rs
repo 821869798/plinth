@@ -45,7 +45,7 @@ pub(crate) use icloud::{icloud_file_status, is_dataless, is_icloud_item};
 pub use mouse::{capture_left_click_count, take_left_click_count};
 // 测试中由 `App` 上的字段代替剪贴板，不使用这两个函数。
 #[cfg_attr(test, allow(unused_imports))]
-pub use pasteboard::{pasteboard_has_image, pasteboard_png};
+pub use pasteboard::{pasteboard_has_image, pasteboard_png, pasteboard_source};
 pub use recent_documents::sync_recent_documents;
 pub use text_input::{capture_inserted_text, with_inserted_text};
 pub use updates::{check as check_for_updates, start as start_updates};

@@ -9,7 +9,7 @@ use super::*;
 
 #[test]
 fn dragging_the_title_row_moves_the_card_and_keeps_it_in_the_window() {
-    use std::time::{Duration, Instant};
+    use web_time::{Duration, Instant};
 
     let dir = sample_folder("settings-drag");
     let mut app = app_with(&dir.join("short.rs"), false);
@@ -88,7 +88,7 @@ fn dragging_the_title_row_moves_the_card_and_keeps_it_in_the_window() {
 
 #[test]
 fn scrolling_settings_reuses_the_window_below_and_looks_the_same() {
-    use std::time::{Duration, Instant};
+    use web_time::{Duration, Instant};
 
     let dir = sample_folder("settings-scroll-base");
     let mut app = app_with(&dir.join("short.rs"), false);
@@ -277,8 +277,13 @@ fn settings_keyboard_walks_every_item_and_adjusts() {
     assert_eq!(seen, Setting::all(custom_font_size, app.settings_modules()));
     assert_eq!(app.settings.selected, Setting::License);
     assert_eq!(app.settings_layout().page, SettingsPage::About);
-    // 往回走过关于页的九行（版本、更新三行、更新日志和四个链接），回到快捷键页的搜索框。
-    for _ in 0..9 {
+    // 往回走过关于页（9 项）与连接 Agent 页，回到快捷键页的搜索框。
+    let agent_items: usize = SettingsPage::Agent
+        .sections(custom_font_size)
+        .iter()
+        .map(|s| s.items.len())
+        .sum();
+    for _ in 0..(9 + agent_items) {
         app.settings_move(false);
     }
     assert_eq!(app.settings.selected, Setting::KeySearch);
@@ -396,6 +401,7 @@ fn settings_pages_are_listed_on_the_left() {
             SettingsPage::Appearance,
             SettingsPage::Editor,
             SettingsPage::Keys,
+            SettingsPage::Agent,
             SettingsPage::About,
         ]
     );
@@ -414,6 +420,7 @@ fn settings_pages_are_listed_on_the_left() {
             SettingsPage::Editor,
             SettingsPage::Terminal,
             SettingsPage::Keys,
+            SettingsPage::Agent,
             SettingsPage::About,
         ]
     );
@@ -767,7 +774,7 @@ fn shoot_settings_motion() {
 #[ignore]
 fn measure_settings_motion() {
     use crate::app::animation::{Clock, DIALOG_IN};
-    use std::time::Instant;
+    use web_time::Instant;
 
     let dir = search_folder("settings-motion-measure");
     let mut app = app_with(&dir, true);
@@ -946,8 +953,77 @@ fn the_about_page_opens_the_release_notes() {
 }
 
 #[test]
+fn agent_connector_page_exposes_skill_prompt_cli_and_attribution_controls() {
+    let mut app = blank_app(false);
+    app.open_settings();
+    app.settings_show_page(SettingsPage::Agent);
+    paint(&mut app);
+
+    click_part(&mut app, SettingsPart::Action(Setting::AgentInstallSkill));
+    assert_eq!(
+        app.clipboard.copied.as_deref(),
+        Some("npx skills add Loosand/plinth")
+    );
+    assert_eq!(
+        app.settings.copied.map(|(s, _)| s),
+        Some(Setting::AgentInstallSkill)
+    );
+    assert_eq!(app.notice.kind, NoticeKind::Done);
+    assert!(!app.notice.reentering);
+
+    // 连续点击同一复制按钮时应重新触发 toast 动画（reentering）。
+    click_part(&mut app, SettingsPart::Action(Setting::AgentInstallSkill));
+    assert!(app.notice.reentering);
+
+    click_part(&mut app, SettingsPart::Action(Setting::AgentSetupPrompt));
+    assert!(
+        app.clipboard
+            .copied
+            .as_deref()
+            .is_some_and(|s| s.contains("docs/AGENT_INSTALL.md"))
+    );
+
+    click_part(&mut app, SettingsPart::Action(Setting::AgentCliExamples));
+    assert!(
+        app.clipboard
+            .copied
+            .as_deref()
+            .is_some_and(|s| s.contains("plinth-cli ls") && s.contains("plinth-cli guide"))
+    );
+
+    app.settings.scroll = app.settings_scroll_area().1;
+    click_part(&mut app, SettingsPart::Action(Setting::AgentHookCommand));
+    assert!(
+        app.clipboard
+            .copied
+            .as_deref()
+            .is_some_and(|s| s.contains("plinth-cli attr hook"))
+    );
+}
+
+#[test]
+fn repeated_flash_done_restarts_toast_entrance_animation() {
+    use crate::app::animation::{Clock, NOTICE_REENTER};
+
+    let mut app = blank_app(false);
+    app.open_settings();
+    app.flash_done("已复制到剪贴板");
+    assert_eq!(app.notice.kind, NoticeKind::Done);
+    assert_eq!(app.notice.text.as_deref(), Some("已复制到剪贴板"));
+    assert!(!app.notice.reentering);
+
+    // 第二次触发同一文案时，标记为重新入场（先消失再出现）并可正常绘制冻结帧。
+    app.flash_done("已复制到剪贴板");
+    assert!(app.notice.reentering);
+    app.notice.entering = Some(Clock::frozen(Duration::from_millis(90), NOTICE_REENTER));
+    paint(&mut app);
+    app.notice.entering = Some(Clock::frozen(Duration::from_millis(180), NOTICE_REENTER));
+    paint(&mut app);
+}
+
+#[test]
 fn the_window_frame_is_noted_once_resizing_settles() {
-    use std::time::Instant;
+    use web_time::Instant;
 
     use crate::app::lifecycle::placement::FRAME_SETTLE;
 

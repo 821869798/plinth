@@ -7,8 +7,55 @@ impl App {
         self.settings.project = project;
     }
 
-    /// 在 `setting` 所在行的下方弹出该设置项的菜单。
+    /// 在 `setting` 所在行的下方弹出该设置项的菜单，或执行「连接 Agent」页中的复制/安装动作。
     pub(in crate::app) fn settings_open_menu(&mut self, setting: Setting) {
+        let copy_and_mark = |app: &mut App, text: &str| {
+            app.settings.selected = setting;
+            app.set_clipboard(text.to_owned(), false);
+            app.settings.copied = Some((setting, Instant::now() + Duration::from_millis(1600)));
+            app.flash_done(t!("settings-copied"));
+        };
+        match setting {
+            Setting::AgentInstallSkill => {
+                copy_and_mark(self, "npx skills add Loosand/plinth");
+                return;
+            }
+            Setting::AgentSetupPrompt => {
+                copy_and_mark(
+                    self,
+                    "Install the Plinth skill and CLI by following https://github.com/Loosand/plinth/blob/main/docs/AGENT_INSTALL.md",
+                );
+                return;
+            }
+            Setting::AgentInstallCli => {
+                self.settings.selected = setting;
+                match crate::shell_command::install_agent_cli() {
+                    Ok(_) => self.flash_done(t!("settings-cli-installed-toast")),
+                    Err(e) => self.notify(
+                        NoticeKind::Error,
+                        t!("settings-cli-install-failed", error = e.to_string()),
+                    ),
+                }
+                self.request_redraw();
+                return;
+            }
+            Setting::AgentCliExamples => {
+                copy_and_mark(
+                    self,
+                    "plinth-cli ls\nplinth-cli outline notes/draft.md\nplinth-cli read notes/draft.md --json\nplinth-cli guide",
+                );
+                return;
+            }
+            Setting::AgentHookCommand => {
+                copy_and_mark(
+                    self,
+                    "plinth-cli attr hook --workspace . --harness claude --event post --json",
+                );
+                return;
+            }
+            _ => {}
+        }
+
         let Some(row) = self.settings_layout().row(setting).copied() else {
             return;
         };

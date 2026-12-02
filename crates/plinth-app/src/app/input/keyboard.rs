@@ -3,11 +3,12 @@
 //! 设置浮层打开时只处理浮层自己的按键；否则先匹配键位表中的快捷键，再按焦点分发给编辑区、
 //! 各输入框、文件树和搜索结果。
 
-use std::time::Instant;
+use web_time::Instant;
 
 use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event::{ElementState, Ime, KeyEvent};
 use winit::keyboard::{Key, KeyLocation, NamedKey, PhysicalKey};
+#[cfg(not(target_arch = "wasm32"))]
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 
 use plinth_core::Selection;
@@ -24,6 +25,17 @@ use crate::theme::KEYS_ROW;
 /// 停顿后的新一次查找也不会接在旧字符之后。
 const TYPE_RESET: std::time::Duration = std::time::Duration::from_millis(800);
 
+/// 与平台无关的按键描述，供桌面事件循环与 `wasm32` 宿主共用。
+#[derive(Clone)]
+pub(in crate::app) struct KeyPress {
+    pub state: ElementState,
+    pub logical_key: Key,
+    pub physical_key: PhysicalKey,
+    pub location: KeyLocation,
+    pub text: Option<String>,
+    pub repeat: bool,
+}
+
 impl App {
     /// 处理键盘按下事件 `event`。
     ///
@@ -32,7 +44,33 @@ impl App {
     /// 处理顺序：取消文件树拖动、关闭「⋯」菜单、设置浮层（模态）、键位表中的快捷键，
     /// 最后按焦点分发。
     pub(in crate::app) fn on_key(&mut self, event: &KeyEvent) {
-        self.track_tap(event);
+        #[cfg(not(target_arch = "wasm32"))]
+        let base_key = event.key_without_modifiers();
+        #[cfg(target_arch = "wasm32")]
+        let base_key = event.logical_key.clone();
+        let base = match base_key {
+            Key::Character(s) => s.to_lowercase(),
+            _ => String::new(),
+        };
+        let press = KeyPress {
+            state: event.state,
+            logical_key: event.logical_key.clone(),
+            physical_key: event.physical_key,
+            location: event.location,
+            text: event.text.as_deref().map(str::to_owned),
+            repeat: event.repeat,
+        };
+        self.on_key_press(&press, &base, Some(event));
+    }
+
+    /// 按 [`KeyPress`] 与未修饰基础字符 `base` 分发一次键盘事件。
+    pub(in crate::app) fn on_key_press(
+        &mut self,
+        event: &KeyPress,
+        base: &str,
+        raw_terminal: Option<&KeyEvent>,
+    ) {
+        self.track_tap_key(event.state, &event.logical_key, event.repeat);
         if event.state != ElementState::Pressed {
             return;
         }
@@ -44,10 +82,6 @@ impl App {
             m.super_key()
         } else {
             m.control_key()
-        };
-        let base = match event.key_without_modifiers() {
-            Key::Character(s) => s.to_lowercase(),
-            _ => String::new(),
         };
 
         self.reset_blink();
@@ -77,17 +111,17 @@ impl App {
         }
         // 设置浮层是模态的：打开期间只处理它自己的按键，其他快捷键不会传到下层。
         if self.settings.open {
-            self.on_key_settings(event, &base, cmd);
+            self.on_key_settings(event, base, cmd);
             return;
         }
         // 新建工作树对话框也是模态窗口。
         if self.overlays.form_dialog.is_some() {
-            self.on_key_dialog(event, &base, cmd);
+            self.on_key_dialog(event, base, cmd);
             return;
         }
 
         // 全屏查看图时，关闭、缩放等按键先交给查看器处理。
-        if self.diagram_view_key(&event.logical_key, &base, cmd) {
+        if self.diagram_view_key(&event.logical_key, base, cmd) {
             return;
         }
         // 链接地址的补全列表开着时，选择、写入和关掉列表的键先给它。
@@ -99,7 +133,7 @@ impl App {
         // 焦点所在的部件。
         let stroke = self.stroke_of(
             &event.logical_key,
-            &base,
+            base,
             event.physical_key,
             event.location,
         );
@@ -115,9 +149,9 @@ impl App {
 
         match self.focus {
             Focus::Editor => self.on_key_editor(event, cmd),
-            Focus::Search | Focus::Replace => self.on_key_search(event, &base, cmd),
-            Focus::Prompt => self.on_key_prompt(event, &base, cmd),
-            Focus::Picker => self.on_key_picker(event, &base, cmd),
+            Focus::Search | Focus::Replace => self.on_key_search(event, base, cmd),
+            Focus::Prompt => self.on_key_prompt(event, base, cmd),
+            Focus::Picker => self.on_key_picker(event, base, cmd),
             // 设置浮层打开时已在上方处理，不会执行到这里。
             Focus::Setting
             | Focus::Settings
@@ -128,14 +162,18 @@ impl App {
             Focus::GlobalQuery
             | Focus::GlobalReplace
             | Focus::GlobalInclude
-            | Focus::GlobalExclude => self.on_key_panel_field(event, &base, cmd),
+            | Focus::GlobalExclude => self.on_key_panel_field(event, base, cmd),
             Focus::Results => self.on_key_results(event),
             Focus::Outline => self.outline_key(&event.logical_key),
-            Focus::Terminal => self.on_key_terminal(event),
+            Focus::Terminal => {
+                if let Some(raw) = raw_terminal {
+                    self.on_key_terminal(raw);
+                }
+            }
             // 这两个输入框使用终端的键位表，Windows、Linux 的 Ctrl+V 不在表中，在此处理。
             Focus::TerminalFind | Focus::TerminalRename if cmd && base == "v" => self.paste(),
-            Focus::TerminalFind => self.on_key_terminal_find(event, &base, cmd),
-            Focus::TerminalRename => self.on_key_terminal_rename(event, &base, cmd),
+            Focus::TerminalFind => self.on_key_terminal_find(event, base, cmd),
+            Focus::TerminalRename => self.on_key_terminal_rename(event, base, cmd),
         }
     }
 
@@ -244,7 +282,7 @@ impl App {
     ///
     /// Markdown 先经 `markdown_key` 处理结构键和屏幕行移动；没被接管的按键才走通用
     /// `Command`。排查同一个键在正文、列表和表格中的差异，从这个分流点往下看。
-    pub(in crate::app) fn on_key_editor(&mut self, event: &KeyEvent, cmd: bool) {
+    pub(in crate::app) fn on_key_editor(&mut self, event: &KeyPress, cmd: bool) {
         if self.card_grid_key(&event.logical_key, cmd) {
             return;
         }
@@ -341,7 +379,7 @@ impl App {
     ///   （全部替换在键位表中定义）。
     /// - `↑` / `↓`（或 `⌥↑` / `⌥↓`）翻阅历史，翻过最新一条时清空；`⇧↑` / `⇧↓` 选到开头或末尾。
     /// - `Tab` 在两个输入框之间切换。其余按键交给输入框。
-    fn on_key_search(&mut self, event: &KeyEvent, base: &str, cmd: bool) {
+    fn on_key_search(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         let shift = self.pointer.modifiers.shift_key();
         let replacing = self.focus == Focus::Replace;
 
@@ -364,7 +402,7 @@ impl App {
     }
 
     /// 处理侧栏搜索面板四个输入框中的按键。
-    fn on_key_panel_field(&mut self, event: &KeyEvent, base: &str, cmd: bool) {
+    fn on_key_panel_field(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         let shift = self.pointer.modifiers.shift_key();
 
         match &event.logical_key {
@@ -392,7 +430,7 @@ impl App {
     /// `↑` `↓` 移动选中项，`Home` `End` 选中第一行、最后一行，`PageUp` `PageDown` 翻一页，
     /// `←` `→` 折叠或展开文件，回车打开并将焦点移到编辑区，
     /// 空格打开但焦点留在列表，`⌫` 从结果中移除。
-    fn on_key_results(&mut self, event: &KeyEvent) {
+    fn on_key_results(&mut self, event: &KeyPress) {
         self.results_key(&event.logical_key);
     }
 
@@ -466,7 +504,7 @@ impl App {
     }
 
     /// 处理跳转条和文件树「输入名字」行中的按键。
-    fn on_key_prompt(&mut self, event: &KeyEvent, base: &str, cmd: bool) {
+    fn on_key_prompt(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         let name_input = self.panels.name_input.is_some();
 
         match &event.logical_key {
@@ -491,7 +529,7 @@ impl App {
     ///   `Tab` 离开输入框并跳到下一项（名字不对时退回原值），其余交给输入框。
     /// - 不在输入框里：`↑` `↓`（`Tab` / `⇧Tab`）在设置项之间移动，`←` `→` 改值，`↩` 或空格激活，
     ///   `Esc`、`⌘,` 或 `⌘W` 关闭浮层。
-    fn on_key_settings(&mut self, event: &KeyEvent, base: &str, cmd: bool) {
+    fn on_key_settings(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         let shift = self.pointer.modifiers.shift_key();
 
         // 修改快捷键时，按键都记作新键。
@@ -555,7 +593,7 @@ impl App {
 
     /// 处理设置分类栏顶部搜索框中的按键：`↓`、`↩`、`Tab` 进入搜索结果，`Esc` 先清空搜索框，
     /// 搜索框为空时关闭设置，其余交给输入框。
-    fn on_key_settings_search(&mut self, event: &KeyEvent, base: &str, cmd: bool) {
+    fn on_key_settings_search(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         match &event.logical_key {
             Key::Named(NamedKey::ArrowDown | NamedKey::Enter | NamedKey::Tab) => {
                 self.settings_enter_results();
@@ -577,7 +615,7 @@ impl App {
     ///
     /// `Tab`、`⇧Tab` 在各部件之间移动键盘焦点，`Esc`、`⌘W` 关闭对话框。焦点在名称上时
     /// `↩` 创建，其余按键交给输入框；焦点在其他部件上时，空格和 `↩` 激活该部件。
-    fn on_key_dialog(&mut self, event: &KeyEvent, base: &str, cmd: bool) {
+    fn on_key_dialog(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         if !self.dialog_key(&event.logical_key, base, cmd) {
             self.on_key_field(event, base, cmd);
         }
@@ -613,7 +651,7 @@ impl App {
     }
 
     /// 处理快捷键页搜索框中的按键：先交给 `keys_page_stroke`，未处理的再交给输入框。
-    fn on_key_search_keys(&mut self, event: &KeyEvent, base: &str, cmd: bool) {
+    fn on_key_search_keys(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         let stroke = self.stroke_of(&event.logical_key, base, event.physical_key, event.location);
         if let Some(stroke) = stroke
             && self.keys_page_stroke(stroke)
@@ -674,7 +712,7 @@ impl App {
     ///
     /// `↑` `↓`（macOS 上还有 `⌃P` / `⌃N`）在结果之间移动选中项，`↩` 打开，`Esc` 关闭面板。
     /// 其余按键交给输入框，因为面板的输入部分就是一个普通的单行输入框。
-    fn on_key_picker(&mut self, event: &KeyEvent, base: &str, cmd: bool) {
+    fn on_key_picker(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         let ctrl = cfg!(target_os = "macos") && self.pointer.modifiers.control_key();
 
         if self.overlays.picker.input.is_multiline() && self.overlays.picker.property.is_some() {
@@ -726,7 +764,7 @@ impl App {
     /// `Shift` 扩展选区。
     ///
     /// `⌘V` 粘贴是全局快捷键，按焦点分派，见 `App::paste`。
-    pub(in crate::app) fn on_key_field(&mut self, event: &KeyEvent, base: &str, cmd: bool) {
+    pub(in crate::app) fn on_key_field(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         let shift = self.pointer.modifiers.shift_key();
         let mac = cfg!(target_os = "macos");
         let unit = if mac && cmd {

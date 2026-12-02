@@ -4,7 +4,11 @@ use super::*;
 
 impl App {
     /// 光标在差异右侧时把按键交给右侧的文档，返回是否已处理。
-    pub(in crate::app) fn diff_edit_key(&mut self, event: &KeyEvent, cmd: bool) -> bool {
+    pub(in crate::app) fn diff_edit_key(
+        &mut self,
+        event: &crate::app::input::keyboard::KeyPress,
+        cmd: bool,
+    ) -> bool {
         if event.logical_key == Key::Named(NamedKey::Escape) {
             let Some(view) = self.editor.active_mut().and_then(|d| d.diff.as_deref_mut()) else {
                 return false;

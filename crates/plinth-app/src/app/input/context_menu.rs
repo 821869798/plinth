@@ -300,6 +300,16 @@ pub enum MenuCommand {
     PropertyOption(usize),
     /// 在新标签中打开右键点击的本地图片。
     OpenImage,
+    /// 粘贴为 AI 生成内容。
+    PasteAsAi,
+    /// 粘贴自 AI 的修改（按词比对）。
+    PasteEditsFromAi,
+    /// 将选中或刚粘贴的内容标为 AI。
+    MarkSelectionAsAi,
+    /// 清除选中或刚粘贴内容的 AI 归属。
+    ClearSelectionAttribution,
+    /// 切换当前文档的 AI 归属标记显示。
+    ToggleAttribution,
 }
 
 /// 行尾菜单中可列出的行尾；CR 只在文件本来就是 CR 时才列出。
@@ -435,6 +445,11 @@ impl MenuCommand {
             MenuCommand::NewWindow => t!("cmd-new-window"),
             MenuCommand::PastePlain => t!("menu-paste-plain"),
             MenuCommand::CopyMarkdown => t!("cmd-markdown-copy"),
+            MenuCommand::PasteAsAi => t!("menu-paste-as-ai"),
+            MenuCommand::PasteEditsFromAi => t!("menu-paste-edits-from-ai"),
+            MenuCommand::MarkSelectionAsAi => t!("menu-mark-as-ai"),
+            MenuCommand::ClearSelectionAttribution => t!("menu-mark-as-human"),
+            MenuCommand::ToggleAttribution => t!("menu-toggle-attribution"),
             MenuCommand::EditProperty => t!("properties-edit"),
             MenuCommand::PropertyType(kind) => kind.label(),
             MenuCommand::PropertyCheck(true) => t!("properties-check"),
@@ -507,6 +522,11 @@ impl MenuCommand {
             MenuCommand::Cut => Action::Cut,
             MenuCommand::Copy => Action::Copy,
             MenuCommand::Paste => Action::Paste,
+            MenuCommand::PasteAsAi => Action::PasteAsAi,
+            MenuCommand::PasteEditsFromAi => Action::PasteEditsFromAi,
+            MenuCommand::MarkSelectionAsAi => Action::MarkSelectionAsAi,
+            MenuCommand::ClearSelectionAttribution => Action::ClearSelectionAttribution,
+            MenuCommand::ToggleAttribution => Action::ToggleAttribution,
             MenuCommand::SelectAll => Action::SelectAll,
             MenuCommand::TerminalFind => Action::FindInTerminal,
             MenuCommand::TerminalClear => Action::ClearTerminal,

@@ -128,10 +128,34 @@ impl App {
             .or_else(|| {
                 self.markdown_html_paste(text.as_deref().is_some_and(|text| !text.is_empty()))
             });
+        let doc_before = self.editor.active().map(|d| (d.id, d.selection.from()));
+        let hint_meta = self
+            .attribution_enabled()
+            .then(|| (self.clipboard.source_bundle(), self.clipboard.html()));
         if let Some(markdown) = markdown {
-            self.run(Command::Insert(markdown));
+            self.run(Command::Insert(markdown.clone()));
+            if let Some((doc_id, before_start)) = doc_before {
+                let (source_bundle, html) = hint_meta.unwrap_or((None, None));
+                self.note_normal_paste(
+                    doc_id,
+                    before_start,
+                    source_bundle.as_deref(),
+                    html.as_deref(),
+                    &markdown,
+                );
+            }
         } else if let Some(text) = text.filter(|text| !text.is_empty()) {
-            self.paste_text(text);
+            self.paste_text(text.clone());
+            if let Some((doc_id, before_start)) = doc_before {
+                let (source_bundle, html) = hint_meta.unwrap_or((None, None));
+                self.note_normal_paste(
+                    doc_id,
+                    before_start,
+                    source_bundle.as_deref(),
+                    html.as_deref(),
+                    &text,
+                );
+            }
         } else if let Some(png) = self.clipboard_png() {
             self.paste_image(&png);
         }

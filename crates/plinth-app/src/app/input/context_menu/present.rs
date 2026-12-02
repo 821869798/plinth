@@ -292,15 +292,28 @@ impl App {
                 let Some(doc) = self.editor.document(*id) else {
                     return;
                 };
+                let editable = doc.readonly_reason().is_none();
+                let selected = !doc.selection.is_empty();
+                let is_markdown = doc.preview_kind() == Some(PreviewKind::Markdown);
                 let bookmarked = doc
                     .bookmarks()
                     .lines()
                     .contains(&doc.text().line_of(doc.selection.head));
-                editor_menu(
-                    doc.readonly_reason().is_none(),
-                    !doc.selection.is_empty(),
-                    bookmarked,
-                )
+                let can_mark = selected
+                    || self
+                        .attribution
+                        .last_paste
+                        .as_ref()
+                        .is_some_and(|(pid, prev, _)| *pid == doc.id && *prev == doc.revision);
+                let mut menu = editor_menu(editable, selected, bookmarked);
+                if is_markdown {
+                    menu.push(MenuEntry::Separator);
+                    menu.push(MenuEntry::Submenu(
+                        t!("menu-attribution").into(),
+                        attribution_submenu(editable, can_mark),
+                    ));
+                }
+                menu
             }
             MenuTarget::NoteProperty(menu) => {
                 let mut entries = self.property_menu(menu.index);
@@ -315,10 +328,22 @@ impl App {
             }
             // 可编辑的预览：选区即文档的选区，剪切、复制、粘贴按编辑区的方式处理。
             MenuTarget::Markdown if self.markdown_live() => {
-                let selected = self
-                    .editor
-                    .active()
-                    .is_some_and(|d| !d.selection.is_empty());
+                let (selected, editable, can_mark) = match self.editor.active() {
+                    Some(doc) => {
+                        let selected = !doc.selection.is_empty();
+                        let editable = doc.readonly_reason().is_none();
+                        let can_mark = selected
+                            || self
+                                .attribution
+                                .last_paste
+                                .as_ref()
+                                .is_some_and(|(pid, prev, _)| {
+                                    *pid == doc.id && *prev == doc.revision
+                                });
+                        (selected, editable, can_mark)
+                    }
+                    None => (false, false, false),
+                };
                 let mut menu = vec![
                     MenuEntry::Item(MenuCommand::Cut, selected),
                     MenuEntry::Item(MenuCommand::Copy, selected),
@@ -327,6 +352,11 @@ impl App {
                     MenuEntry::Item(MenuCommand::PastePlain, true),
                     MenuEntry::Separator,
                     MenuEntry::Item(MenuCommand::SelectAll, true),
+                    MenuEntry::Separator,
+                    MenuEntry::Submenu(
+                        t!("menu-attribution").into(),
+                        attribution_submenu(editable, can_mark),
+                    ),
                 ];
                 if self.note_properties_available() {
                     menu.push(MenuEntry::Separator);
@@ -792,4 +822,16 @@ impl App {
             self.frame.renderer = Some(renderer);
         }
     }
+}
+
+fn attribution_submenu(editable: bool, can_mark: bool) -> Vec<MenuEntry> {
+    vec![
+        MenuEntry::Item(MenuCommand::PasteAsAi, editable),
+        MenuEntry::Item(MenuCommand::PasteEditsFromAi, editable),
+        MenuEntry::Separator,
+        MenuEntry::Item(MenuCommand::MarkSelectionAsAi, editable && can_mark),
+        MenuEntry::Item(MenuCommand::ClearSelectionAttribution, editable && can_mark),
+        MenuEntry::Separator,
+        MenuEntry::Item(MenuCommand::ToggleAttribution, true),
+    ]
 }

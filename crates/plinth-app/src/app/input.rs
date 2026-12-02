@@ -373,6 +373,13 @@ impl App {
             MarkdownCopy => {
                 self.copy_note_selection(true);
             }
+            ToggleAttribution => self.toggle_attribution_display(),
+            PasteAsAi => self.paste_as_ai(),
+            PasteEditsFromAi => self.paste_edits_from_ai(),
+            MarkSelectionAsAi => {
+                self.mark_selection_attribution(Some(plinth_core::attribution::ContributorKind::Ai));
+            }
+            ClearSelectionAttribution => self.mark_selection_attribution(None),
             MarkdownTypewriterMode => {
                 self.settings_toggle(crate::layout::Setting::MarkdownTypewriter);
             }
@@ -611,7 +618,7 @@ impl App {
         match action {
             Action::AddFolder if self.writing_workspace() => return false,
             Action::TogglePreview if !self.preview_switch_available() => return false,
-            Action::MarkdownSourceMode
+            Action::MarkdownSourceMode | Action::ToggleAttribution
                 if !self
                     .editor
                     .active()
@@ -619,10 +626,16 @@ impl App {
             {
                 return false;
             }
+            Action::ToggleAttribution => {}
             Action::ChangeLanguageMode if !self.can_change_language() => return false,
             // 写作命令只在编辑 Markdown 时可用；其余位置同一个键执行其他命令。专注、打字机模式
-            // 不受 `markdown.shortcuts` 影响。
-            Action::MarkdownFocusMode | Action::MarkdownTypewriterMode => {
+            // 与 AI 归属标注不受 `markdown.shortcuts` 影响。
+            Action::MarkdownFocusMode
+            | Action::MarkdownTypewriterMode
+            | Action::PasteAsAi
+            | Action::PasteEditsFromAi
+            | Action::MarkSelectionAsAi
+            | Action::ClearSelectionAttribution => {
                 if !self.markdown_writing() {
                     return false;
                 }

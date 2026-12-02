@@ -1,6 +1,6 @@
 //! 连按两下同一个修饰键（如 Shift）：单按修饰键后松开记作一下，两下构成键位表中的组合键。
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use winit::event::{ElementState, KeyEvent};
 use winit::keyboard::{Key, NamedKey};
@@ -23,20 +23,30 @@ pub(crate) struct Taps {
 impl App {
     /// 记录按键事件 `event` 中单按的修饰键；连按两下时执行键位表中对应的命令。
     pub(in crate::app) fn track_tap(&mut self, event: &KeyEvent) {
-        let bit = match event.logical_key {
+        self.track_tap_key(event.state, &event.logical_key, event.repeat);
+    }
+
+    /// 按状态与逻辑键记录单按的修饰键；连按两下时执行键位表中对应的命令。
+    pub(in crate::app) fn track_tap_key(
+        &mut self,
+        state: ElementState,
+        logical_key: &Key,
+        repeat: bool,
+    ) {
+        let bit = match logical_key {
             Key::Named(NamedKey::Shift) => Mods::SHIFT,
             Key::Named(NamedKey::Control) => Mods::CTRL,
             Key::Named(NamedKey::Alt) => Mods::ALT,
             Key::Named(NamedKey::Super) => Mods::META,
             _ => {
-                if event.state == ElementState::Pressed {
+                if state == ElementState::Pressed {
                     self.taps = Taps::default();
                 }
                 return;
             }
         };
-        match event.state {
-            ElementState::Pressed if !event.repeat => {
+        match state {
+            ElementState::Pressed if !repeat => {
                 // 修饰键状态的更新可能在按键事件之前或之后到达，两种都算单按。
                 let held = Mods::from_winit(self.pointer.modifiers);
                 let alone = held == bit || held == Mods::NONE;

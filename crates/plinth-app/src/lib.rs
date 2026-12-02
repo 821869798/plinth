@@ -34,8 +34,10 @@ mod theme;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod trash;
 mod ui;
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
 mod updates;
+#[cfg(target_arch = "wasm32")]
+pub use app::wasm_host::WebApp;
 mod view;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod wayland;
@@ -256,7 +258,7 @@ pub fn run() {
         eprintln!("plinth: {e}");
         std::process::exit(1);
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
     updates::after_exit();
 }
 

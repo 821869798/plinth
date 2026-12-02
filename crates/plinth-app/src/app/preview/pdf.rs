@@ -12,7 +12,7 @@ use crate::app::ScrollTarget;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::Instant;
+use web_time::Instant;
 
 use plinth_editor::{DocumentId, Unsupported};
 use plinth_preview::image::Pixels;
@@ -381,7 +381,17 @@ impl App {
         if scroll.is_none() {
             self.reveal_pdf_tools();
         }
-        let pdf = &mut self.preview.pdf;
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = self.preview.pdf.sender.send(Done::Opened(
+                self.preview.pdf.generation,
+                Err("PDF preview unavailable in web build".to_owned()),
+            ));
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let pdf = &mut self.preview.pdf;
         let (requests, queue) = mpsc::channel::<Request>();
         pdf.requests = Some(requests);
         let (generation, sender, wanted, proxy) = (
@@ -455,10 +465,11 @@ impl App {
                     notify();
                 }
             });
-        if spawned.is_err() {
-            pdf.requests = None;
-            pdf.first_open_since = None;
-            pdf.pages = Some(Err(plinth_i18n::t!("preview-pdf-render-failed").to_owned()));
+            if spawned.is_err() {
+                pdf.requests = None;
+                pdf.first_open_since = None;
+                pdf.pages = Some(Err(plinth_i18n::t!("preview-pdf-render-failed").to_owned()));
+            }
         }
     }
 
@@ -811,10 +822,10 @@ impl App {
     #[cfg(all(test, any(target_os = "macos", windows)))]
     pub(crate) fn wait_for_pdf(&mut self) {
         self.advance_pdf();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(10);
         let busy =
             |pdf: &PdfPreview| pdf.is_busy() || (pdf.requests.is_some() && pdf.outline.is_none());
-        while busy(&self.preview.pdf) && std::time::Instant::now() < deadline {
+        while busy(&self.preview.pdf) && web_time::Instant::now() < deadline {
             std::thread::sleep(std::time::Duration::from_millis(5));
             self.poll_pdf();
         }

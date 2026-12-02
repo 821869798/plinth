@@ -20,6 +20,8 @@ pub enum SettingsPage {
     Appearance,
     /// 编辑器：编辑区字体和字号、Tab 宽度、保存与滚动相关的选项。
     Editor,
+    /// 连接 Agent：Skill 安装、CLI 工具与 AI 内容归属配置。
+    Agent,
     /// 终端：默认 shell、面板位置、字体、字号和终端行为。
     Terminal,
     /// 快捷键：只列出键位，不含设置项，整页由 [`KeysLayout`] 单独布局。
@@ -36,11 +38,12 @@ pub struct Modules {
 
 impl SettingsPage {
     /// 全部分类，顺序与分类栏从上到下的顺序一致。
-    pub const ALL: [SettingsPage; 5] = [
+    pub const ALL: [SettingsPage; 6] = [
         SettingsPage::Appearance,
         SettingsPage::Editor,
         SettingsPage::Terminal,
         SettingsPage::Keys,
+        SettingsPage::Agent,
         SettingsPage::About,
     ];
 
@@ -57,6 +60,7 @@ impl SettingsPage {
         match self {
             SettingsPage::Appearance => t!("settings-page-appearance"),
             SettingsPage::Editor => t!("settings-page-editor"),
+            SettingsPage::Agent => t!("settings-page-agent"),
             SettingsPage::Terminal => t!("settings-page-terminal"),
             SettingsPage::Keys => t!("settings-page-keys"),
             SettingsPage::About => t!("settings-page-about"),
@@ -122,6 +126,28 @@ impl SettingsPage {
                     Setting::CompactFolders,
                     Setting::DiffInline,
                 ]),
+            ],
+            SettingsPage::Agent => vec![
+                Section {
+                    title: Some(t!("settings-section-agent-skill")),
+                    items: vec![Setting::AgentInstallSkill],
+                },
+                Section {
+                    title: Some(t!("settings-section-agent-prompt")),
+                    items: vec![Setting::AgentSetupPrompt, Setting::AgentInstallGuide],
+                },
+                Section {
+                    title: Some(t!("settings-section-agent-cli")),
+                    items: vec![Setting::AgentInstallCli, Setting::AgentCliExamples],
+                },
+                Section {
+                    title: Some(t!("settings-section-attribution")),
+                    items: vec![
+                        Setting::AttributionEnabled,
+                        Setting::AttributionShowHighlights,
+                        Setting::AgentHookCommand,
+                    ],
+                },
             ],
             SettingsPage::Terminal => {
                 let mut behavior =
@@ -328,6 +354,22 @@ pub enum Setting {
     DropFolder,
     /// 终端模块的开关。
     TerminalModule,
+    /// AI 内容归属与侧车记录的开关（`attribution.enabled`）。
+    AttributionEnabled,
+    /// 在编辑器和预览中展示 AI 归属视觉标记（`attribution.showHighlights`）。
+    AttributionShowHighlights,
+    /// 「连接 Agent」页：复制 `npx skills add` 安装命令。
+    AgentInstallSkill,
+    /// 「连接 Agent」页：复制完整的 Agent 安装提示词。
+    AgentSetupPrompt,
+    /// 「连接 Agent」页：打开 `docs/AGENT_INSTALL.md` 说明链接。
+    AgentInstallGuide,
+    /// 「连接 Agent」页：一键安装 `plinth-cli` 到 `~/.local/bin`。
+    AgentInstallCli,
+    /// 「连接 Agent」页：复制常用 `plinth-cli` 示例命令。
+    AgentCliExamples,
+    /// 「连接 Agent」页：复制 Agent Hook 接入命令。
+    AgentHookCommand,
     /// 「快捷键」页顶部的搜索框。
     ///
     /// 该页没有设置项，选中这一项即表示停留在该页。
@@ -398,6 +440,14 @@ impl Setting {
             | Setting::LineNumbers
             | Setting::DiffInline
             | Setting::RenderWhitespace => SettingsPage::Editor,
+            Setting::AgentInstallSkill
+            | Setting::AgentSetupPrompt
+            | Setting::AgentInstallGuide
+            | Setting::AgentInstallCli
+            | Setting::AgentCliExamples
+            | Setting::AttributionEnabled
+            | Setting::AttributionShowHighlights
+            | Setting::AgentHookCommand => SettingsPage::Agent,
             Setting::Version
             | Setting::Updates
             | Setting::CheckUpdates
@@ -453,6 +503,14 @@ impl Setting {
             Setting::Minimap => t!("settings-minimap"),
             Setting::LineNumbers => t!("settings-line-numbers"),
             Setting::DiffInline => t!("settings-diff-inline"),
+            Setting::AttributionEnabled => t!("settings-attribution-enabled"),
+            Setting::AttributionShowHighlights => t!("settings-attribution-highlights"),
+            Setting::AgentInstallSkill => t!("settings-agent-install-skill"),
+            Setting::AgentSetupPrompt => t!("settings-agent-setup-prompt"),
+            Setting::AgentInstallGuide => t!("settings-agent-install-guide"),
+            Setting::AgentInstallCli => t!("settings-agent-install-cli"),
+            Setting::AgentCliExamples => t!("settings-agent-cli-examples"),
+            Setting::AgentHookCommand => t!("settings-agent-hook-cmd"),
             Setting::RenderWhitespace => t!("settings-render-whitespace"),
             Setting::Outline => t!("settings-outline"),
             Setting::CompactFolders => t!("settings-compact-folders"),
@@ -503,6 +561,13 @@ impl Setting {
             Setting::Minimap => Some(t!("settings-minimap-desc")),
             Setting::LineNumbers => Some(t!("settings-line-numbers-desc")),
             Setting::DiffInline => Some(t!("settings-diff-inline-desc")),
+            Setting::AttributionEnabled => Some(t!("settings-attribution-enabled-desc")),
+            Setting::AttributionShowHighlights => Some(t!("settings-attribution-highlights-desc")),
+            Setting::AgentInstallSkill => Some(t!("settings-agent-install-skill-desc")),
+            Setting::AgentSetupPrompt => Some(t!("settings-agent-setup-prompt-desc")),
+            Setting::AgentInstallCli => Some(t!("settings-agent-install-cli-desc")),
+            Setting::AgentCliExamples => Some(t!("settings-agent-cli-examples-desc")),
+            Setting::AgentHookCommand => Some(t!("settings-agent-hook-cmd-desc")),
             Setting::RenderWhitespace => Some(t!("settings-render-whitespace-desc")),
             Setting::CheckUpdates => Some(t!("settings-check-updates-desc")),
             // 绘制时换成当前的更新状态（`UpdateState`）。
@@ -545,6 +610,8 @@ impl Setting {
             | Setting::Outline
             | Setting::LineNumbers
             | Setting::DiffInline
+            | Setting::AttributionEnabled
+            | Setting::AttributionShowHighlights
             | Setting::MarkdownLineNumbers
             | Setting::MarkdownFocus
             | Setting::MarkdownTypewriter
@@ -576,8 +643,14 @@ impl Setting {
             | Setting::Website
             | Setting::Repository
             | Setting::Community
-            | Setting::License => SettingControl::Link,
-            Setting::Updates => SettingControl::Button,
+            | Setting::License
+            | Setting::AgentInstallGuide => SettingControl::Link,
+            Setting::Updates
+            | Setting::AgentInstallSkill
+            | Setting::AgentSetupPrompt
+            | Setting::AgentInstallCli
+            | Setting::AgentCliExamples
+            | Setting::AgentHookCommand => SettingControl::Button,
         }
     }
 }

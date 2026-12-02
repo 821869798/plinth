@@ -199,7 +199,7 @@ pub(crate) struct Library {
     generation: Arc<AtomicU64>,
     queued: bool,
     running: bool,
-    loading_since: Option<std::time::Instant>,
+    loading_since: Option<web_time::Instant>,
     scans: (mpsc::Sender<Scan>, mpsc::Receiver<Scan>),
 }
 
@@ -319,7 +319,7 @@ impl App {
         let animate = self.library_shown() && self.window.handle.is_some() && self.animations_on();
         self.library
             .folders
-            .update(hot, animate, std::time::Instant::now());
+            .update(hot, animate, web_time::Instant::now());
     }
 
     pub(crate) fn library_root(&self) -> Option<&Path> {
@@ -603,7 +603,7 @@ impl App {
         self.library.folder = Some(folder);
         self.library.scroll = 0.0;
         self.library.pressed = None;
-        self.library.loading_since = Some(std::time::Instant::now());
+        self.library.loading_since = Some(web_time::Instant::now());
         self.hits.library.clear();
         self.refresh_library();
     }
@@ -694,7 +694,7 @@ impl App {
         if progressive {
             self.library
                 .loading_since
-                .get_or_insert_with(std::time::Instant::now);
+                .get_or_insert_with(web_time::Instant::now);
         }
         self.library.queued = false;
         self.library.running = true;

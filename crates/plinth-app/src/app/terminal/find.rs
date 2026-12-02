@@ -8,7 +8,7 @@
 //!
 //! 查找条浮在内容区右上角。焦点离开时查找条保持打开，× 或查找条内的 Esc 关闭。
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
@@ -518,7 +518,12 @@ impl App {
     }
 
     /// 焦点在终端的查找条里时的按键。
-    pub(in crate::app) fn on_key_terminal_find(&mut self, event: &KeyEvent, base: &str, cmd: bool) {
+    pub(in crate::app) fn on_key_terminal_find(
+        &mut self,
+        event: &crate::app::input::keyboard::KeyPress,
+        base: &str,
+        cmd: bool,
+    ) {
         match &event.logical_key {
             Key::Named(NamedKey::Escape) => self.close_terminal_find(),
             Key::Named(NamedKey::Enter) => {

@@ -328,6 +328,27 @@ impl Screen<'_> {
         let (app, origin_x, tab_width, text_rect) =
             (self.app, self.origin_x, self.tab_width, self.text_rect);
         let (chars, breaks) = (row.chars, &row.breaks);
+        let dimmed: Vec<(usize, usize, f32)> = if app.attribution_highlights_visible(self.doc.id)
+            && !self.doc.attribution.is_empty()
+        {
+            self.doc
+                .attribution
+                .spans_in_range(row.line_start..row.line_end)
+                .into_iter()
+                .filter_map(|span| {
+                    let s = span.start.max(row.line_start) - row.line_start;
+                    let e = span.end.min(row.line_end) - row.line_start;
+                    let factor = match span.contributor.kind {
+                        plinth_core::attribution::ContributorKind::Quote => 0.50,
+                        plinth_core::attribution::ContributorKind::Mixed => 0.55,
+                        plinth_core::attribution::ContributorKind::Ai => 0.42,
+                    };
+                    (s < e).then_some((s, e, factor))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         if breaks.rows() > 1 {
             let len = chars.len();
             let mut last = 0;
@@ -347,9 +368,8 @@ impl Screen<'_> {
                     app,
                     frame,
                     (chars, range, tokens),
-                    (origin_x, breaks.indent_of(part)),
-                    base,
-                    tab_width,
+                    (origin_x, breaks.indent_of(part), base, tab_width),
+                    &dimmed,
                     text_rect,
                 );
             }
@@ -369,19 +389,16 @@ impl Screen<'_> {
                     app,
                     frame,
                     (chars, 0..chars.len(), tokens),
-                    (row.x0, row.base),
-                    row.baseline,
-                    tab_width,
+                    (row.x0, row.base, row.baseline, tab_width),
+                    &dimmed,
                     text_rect,
                 ),
-                None => draw_glyphs(
+                None => super::super::glyphs::draw_glyphs_dimmed(
                     app,
                     frame,
-                    chars,
-                    tokens,
-                    row.x0,
-                    row.baseline,
-                    tab_width,
+                    (chars, tokens),
+                    (row.x0, row.baseline, tab_width),
+                    &dimmed,
                     text_rect,
                 ),
             }

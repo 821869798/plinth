@@ -36,7 +36,7 @@ mod overlays;
 pub(crate) use overlays::NOTICE_TEXT_X;
 mod popup_menu;
 pub(crate) mod preview;
-mod settings;
+pub(crate) mod settings;
 mod status;
 mod suggest;
 mod terminal;
@@ -122,10 +122,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
         app.hits.clear();
         app.begin_scrollbars();
         settings::draw_window(app, frame);
-        app.hits.notice_button = app.notice.text.as_ref().and_then(|message| {
-            let (_, button) = draw_live_notice(app, frame, message);
-            button
-        });
+        draw_notices(app, frame);
         draw_modal(app, frame);
         return;
     }
@@ -272,15 +269,8 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     editor::hint::draw_name_hint(app, frame);
 
     app.hits.conflict_card = draw_conflict(app, frame);
-    (app.hits.notice_card, app.hits.notice_button) = match app.notice.text.as_deref() {
-        Some(message) => {
-            let (card, button) = draw_live_notice(app, frame, message);
-            (Some(card), button)
-        }
-        None => (None, None),
-    };
-    if let Some(ghost) = &app.notice.leaving {
-        draw_notice_ghost(app, frame, ghost);
+    if !app.settings.open {
+        draw_notices(app, frame);
     }
 
     suggest::draw_suggest(app, frame);
@@ -308,6 +298,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     if app.settings.open {
         app.overlays.tooltip.link.take();
         settings::draw(app, frame);
+        draw_notices(app, frame);
         draw_modal(app, frame);
         return;
     }
@@ -325,6 +316,20 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     }
     // 鼠标在其他窗格上时，提示按那个窗格的标签和按钮写。
     app.in_hovered_pane(|app| draw_tooltip(app, frame));
+}
+
+/// 绘制正在显示或淡出的右上角提示条，并记录卡片与按钮的命中区域。
+fn draw_notices(app: &mut App, frame: &mut Frame<'_>) {
+    (app.hits.notice_card, app.hits.notice_button) = match app.notice.text.as_deref() {
+        Some(message) => {
+            let (card, button) = draw_live_notice(app, frame, message);
+            (Some(card), button)
+        }
+        None => (None, None),
+    };
+    if let Some(ghost) = &app.notice.leaving {
+        draw_notice_ghost(app, frame, ghost);
+    }
 }
 
 /// 绘制已打开的窗口内菜单和提示框；提示框覆盖在菜单之上。

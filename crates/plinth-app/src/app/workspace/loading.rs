@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use plinth_editor::{LoadedFile, ReadProgress};
 
@@ -140,9 +140,11 @@ impl App {
                 continue;
             };
             // 未读取的标签不参与磁盘同步，读取期间文件可能再次被修改：读完后按路径同步一次元数据。
+            let doc_id = self.editor.documents[index].id;
             if let Some(path) = self.editor.documents[index].path.clone() {
                 self.sync_documents(|p| p == path);
             }
+            self.load_document_attribution(doc_id);
             // 不是当前标签时记录的动作保留，再次切到该标签时由 `run_when_loaded` 执行。
             if self.editor.active == Some(index) {
                 self.loaded_active(load_since);

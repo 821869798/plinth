@@ -700,10 +700,10 @@ fn terminal_runs_a_command_in_the_login_shell() {
         })
     };
     let wait = |app: &mut App, done: &dyn Fn(&App) -> bool| {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(15);
         while !done(app) {
             assert!(
-                std::time::Instant::now() < deadline,
+                web_time::Instant::now() < deadline,
                 "等太久了，屏幕上是：\n{}",
                 screen(app)
             );
@@ -802,7 +802,7 @@ fn dragging_the_divider_resizes_live_without_jumping() {
         assert!(app.terminal.tab().unwrap().resizing.is_none());
         assert_eq!(cursor_row(app), before, "帧回来时不跳");
         // 面板这期间又变了：马上发下一个。
-        app.terminal_resize_tick(std::time::Instant::now());
+        app.terminal_resize_tick(web_time::Instant::now());
         Some(size)
     };
 

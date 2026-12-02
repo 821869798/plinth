@@ -45,7 +45,7 @@ impl App {
         // 主题以配置为准；配置中没有时参考环境变量 `PLINTH_THEME`（见 `forced_theme`）。
         let theme_choice = config.theme.unwrap_or(ThemeChoice::Auto);
 
-        Self {
+        let mut app = Self {
             editor,
             terminal: terminal::TerminalPanel::default(),
             store: crate::app::settings::Store {
@@ -175,6 +175,7 @@ impl App {
                 prompt_kind: PromptKind::GoTo,
             },
             word_highlights: Vec::new(),
+            attribution: Default::default(),
             hits: Default::default(),
             disk: crate::app::workspace::DiskState {
                 watcher: None,
@@ -227,7 +228,13 @@ impl App {
                 #[cfg(all(unix, not(target_os = "macos")))]
                 activation: None,
             },
+        };
+        app.refresh_project_attribution();
+        let ids: Vec<DocumentId> = app.editor.documents.iter().map(|d| d.id).collect();
+        for id in ids {
+            app.load_document_attribution(id);
         }
+        app
     }
 
     /// 注册 macOS 的系统回调：菜单栏的「设置…」「更新日志」、右键菜单和目录菜单的选中项、`⌘Q`
@@ -239,7 +246,7 @@ impl App {
     pub(super) fn install_system_hooks(&mut self) {
         // 其他平台：以 AppImage 运行或由安装包安装时由应用自行更新（`updates.rs`），
         // 结果同样交给应用层。
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
         if let Some(proxy) = self
             .link
             .proxy

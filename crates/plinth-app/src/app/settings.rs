@@ -62,6 +62,10 @@ pub struct SettingsState {
     pub(crate) key_edit: Option<shortcuts::KeyEdit>,
     /// 「快捷键」页中一行展开、收起的过渡：同时收起的另一行和时钟；展开的是 `key_edit` 的一行。
     pub key_slide: Option<(Option<keymap::Action>, super::animation::Clock)>,
+    /// 最近一次在「连接 Agent」页点复制的设置项及反馈对勾的截止时刻。
+    pub copied: Option<(Setting, Instant)>,
+    /// 「连接 Agent」页最近一次绘制时的内容总高度（逻辑像素），用于滚动条和最大滚动范围。
+    pub agent_content_h: f32,
     /// 浮层正在出现（`true`）或消失（`false`）的动画：出现时遮罩淡入，卡片整张淡入、从 95%
     /// 放大到原大；消失时整张淡出、略微缩小。
     ///
@@ -164,7 +168,10 @@ impl App {
         self.settings.hover = None;
         // 列出字体要读取字体文件，先在后台读好，打开字体菜单时不必等待；「默认 Shell」菜单中的
         // shell 同样在后台检测。
+        #[cfg(not(target_arch = "wasm32"))]
         std::thread::spawn(plinth_render::installed_fonts);
+        #[cfg(target_arch = "wasm32")]
+        let _ = plinth_render::installed_fonts();
         self.detect_terminal_shells();
         self.focus = Focus::Settings;
         self.set_hover(Hover::None);
@@ -196,6 +203,7 @@ impl App {
         self.settings.switch_slide = None;
         self.settings.error = None;
         self.settings.hover = None;
+        self.settings.copied = None;
         self.settings.logo = None;
         self.ime.field_preedit.clear();
 
@@ -226,6 +234,12 @@ impl App {
         {
             return Some(part);
         }
+        if layout.page == SettingsPage::Agent
+            && !layout.searching
+            && layout.body.contains(x, y)
+        {
+            return self.agent_layout(layout.body).part_at(x, y);
+        }
         match layout.part_at(x, y)? {
             // 版本号和链接只有文字那一块可点，与悬停底色一致。
             part @ (SettingsPart::Copy(setting) | SettingsPart::Link(setting)) => {
@@ -234,6 +248,12 @@ impl App {
             }
             // 不支持应用内更新时不显示「检查更新」按钮。
             SettingsPart::Action(Setting::Updates) if !self.updates_supported() => None,
+            SettingsPart::Action(Setting::AgentInstallCli)
+                if crate::shell_command::agent_cli_installed()
+                    || crate::shell_command::bundled_agent_cli().is_none() =>
+            {
+                None
+            }
             part => Some(part),
         }
     }
@@ -413,6 +433,7 @@ impl App {
         if self.settings.selected.page() != Some(page) {
             self.settings.selected = page.first();
             self.settings.scroll = 0.0;
+            self.settings.copied = None;
             self.settings.error = self.broken_font(page);
         }
         self.set_recording(false);
@@ -560,6 +581,14 @@ impl App {
         self.request_redraw();
     }
 
+    /// 返回「连接 Agent」卡片页的几何布局，供命中检测与滚动计算共用。
+    pub(crate) fn agent_layout(&self, body: Rect) -> crate::view::settings::agent::AgentLayout {
+        let renderer = self.frame.renderer.as_ref();
+        crate::view::settings::agent::compute(self, body, &mut |font, size, text| {
+            renderer.map_or(0.0, |r| r.measure(font, size, text))
+        })
+    }
+
     /// 当前设置页的滚动区域和最大滚动量：快捷键页为命令列表，其他页为正文。
     pub(in crate::app) fn settings_scroll_area(&self) -> (Rect, f32) {
         if self.settings.selected.page() == Some(SettingsPage::Keys) {
@@ -567,6 +596,9 @@ impl App {
             (keys.list, keys.max_scroll())
         } else {
             let layout = self.settings_layout();
+            if layout.page == SettingsPage::Agent && !layout.searching {
+                return (layout.body, self.agent_layout(layout.body).max_scroll());
+            }
             (layout.body, layout.max_scroll())
         }
     }
@@ -615,7 +647,7 @@ impl App {
         if self.can_check_updates() {
             #[cfg(target_os = "macos")]
             crate::macos::check_for_updates(true);
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
             crate::updates::check();
         }
     }
@@ -675,6 +707,10 @@ impl App {
             Setting::Outline => self.config.outline != Some(false),
             Setting::LineNumbers => self.config.line_numbers != Some(false),
             Setting::DiffInline => self.config.diff_inline == Some(true),
+            Setting::AttributionEnabled => self.config.attribution_enabled == Some(true),
+            Setting::AttributionShowHighlights => {
+                self.config.attribution_show_highlights != Some(false)
+            }
             Setting::CompactFolders => self.config.compact_folders != Some(false),
             Setting::PreviewOnClick => self.config.preview_on_click == Some(true),
             Setting::MarkdownLineNumbers => self.markdown_line_numbers_on(),
@@ -728,6 +764,18 @@ impl App {
             Setting::Outline => self.config.outline = Some(on),
             Setting::LineNumbers => self.config.line_numbers = Some(on),
             Setting::DiffInline => self.config.diff_inline = Some(on),
+            Setting::AttributionEnabled => {
+                self.config.attribution_enabled = Some(on);
+                if on {
+                    let ids: Vec<DocumentId> = self.editor.documents.iter().map(|d| d.id).collect();
+                    for id in ids {
+                        self.load_document_attribution(id);
+                    }
+                }
+            }
+            Setting::AttributionShowHighlights => {
+                self.config.attribution_show_highlights = Some(on);
+            }
             Setting::CompactFolders => self.config.compact_folders = Some(on),
             Setting::PreviewOnClick => self.config.preview_on_click = Some(on),
             Setting::MarkdownLineNumbers => self.config.markdown_line_numbers = Some(on),

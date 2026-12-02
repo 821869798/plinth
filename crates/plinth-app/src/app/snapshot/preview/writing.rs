@@ -306,7 +306,7 @@ fn markdown_link_tooltip_stays_open_and_follows_its_link_without_a_modifier() {
     app.on_mouse_move(x, link.y + link.h / 2.0);
     let hover = app.pointer.hover;
     assert!(matches!(hover, Hover::MarkdownLinkText(_)));
-    let since = std::time::Instant::now()
+    let since = web_time::Instant::now()
         - crate::theme::TOOLTIP_DELAY
         - crate::app::animation::TOOLTIP_FADE;
     app.overlays.tooltip.since = Some(since);
@@ -370,7 +370,7 @@ fn hovering_links_and_footnotes_shows_where_they_go() {
         app.on_mouse_move(rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
         assert!(app.pointer.hover.has_tooltip());
         app.overlays.tooltip.since = Some(
-            std::time::Instant::now()
+            web_time::Instant::now()
                 - crate::theme::TOOLTIP_DELAY
                 - crate::app::animation::TOOLTIP_FADE,
         );

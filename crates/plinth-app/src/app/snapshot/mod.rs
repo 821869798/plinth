@@ -268,10 +268,28 @@ fn settings_point(app: &App, part: SettingsPart) -> (f32, f32) {
         SettingsPart::SearchField => layout.search,
         SettingsPart::Page(page) => layout.pages.iter().find(|(p, _)| *p == page).unwrap().1,
         SettingsPart::Field(s) | SettingsPart::Switch(s) | SettingsPart::Action(s) => {
-            layout.row(s).unwrap().control
+            if layout.page == SettingsPage::Agent && !layout.searching {
+                app.agent_layout(layout.body)
+                    .parts
+                    .iter()
+                    .find(|(_, p)| *p == part)
+                    .unwrap()
+                    .0
+            } else {
+                layout.row(s).unwrap().control
+            }
         }
         SettingsPart::Copy(s) | SettingsPart::Link(s) => {
-            app.settings_value_area(&layout, s).unwrap()
+            if layout.page == SettingsPage::Agent && !layout.searching {
+                app.agent_layout(layout.body)
+                    .parts
+                    .iter()
+                    .find(|(_, p)| *p == part)
+                    .unwrap()
+                    .0
+            } else {
+                app.settings_value_area(&layout, s).unwrap()
+            }
         }
         SettingsPart::FontMenu(s) => {
             crate::layout::font_menu_button(layout.row(s).unwrap().control)

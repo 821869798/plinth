@@ -102,7 +102,7 @@ fn draw_mark_overlay(
 ) {
     use plinth_richtext::MarkStyle;
     match style {
-        MarkStyle::Background(_) => {}
+        MarkStyle::Background(_) | MarkStyle::Dimmed(_) => {}
         MarkStyle::SolidUnderline(color) => {
             frame.rect_clipped(
                 Rect::new(r.x, (r.bottom() - 1.5).round(), r.w, 1.5),
@@ -127,6 +127,70 @@ fn draw_mark_overlay(
     }
 }
 
+/// 按字符级弱化系数分段绘制含 AI 归属的文字，保持与整段绘制完全相同的字距与字形对齐。
+fn draw_dimmed_text_slices(
+    frame: &mut Frame<'_>,
+    (font, faux, size): (FontKind, plinth_render::Faux, f32),
+    (origin_x, baseline): (f32, f32),
+    text: &str,
+    (advances, lead_shift): (&[f32], f32),
+    (base_color, dimmed): (Color, &[(usize, usize, f32)]),
+    clip: Rect,
+) {
+    let char_count = advances.len();
+    if char_count == 0 {
+        return;
+    }
+    let mut byte_offsets: Vec<usize> = text.char_indices().map(|(b, _)| b).collect();
+    byte_offsets.push(text.len());
+    let usable = char_count.min(byte_offsets.len().saturating_sub(1));
+    if usable == 0 {
+        return;
+    }
+
+    let factor_at = |idx: usize| -> f32 {
+        let mut factor = 1.0_f32;
+        for &(s, e, f) in dimmed {
+            if idx >= s && idx < e {
+                factor = factor.min(f);
+            }
+        }
+        factor
+    };
+
+    let mut dx = 0.0_f32;
+    let mut i = 0;
+    while i < usable {
+        let f = factor_at(i);
+        let mut j = i + 1;
+        while j < usable && (factor_at(j) - f).abs() < f32::EPSILON {
+            j += 1;
+        }
+        let slice_w: f32 = advances[i..j].iter().sum();
+        let (b0, b1) = (byte_offsets[i], byte_offsets[j]);
+        let color = if f < 1.0 {
+            base_color.alpha(base_color.a * f)
+        } else {
+            base_color
+        };
+        let shift = if i == 0 { lead_shift } else { 0.0 };
+        frame.text_faux_advances(
+            font,
+            faux,
+            size,
+            origin_x + dx,
+            baseline,
+            &text[b0..b1],
+            &advances[i..j],
+            shift,
+            color,
+            clip,
+        );
+        dx += slice_w;
+        i = j;
+    }
+}
+
 /// 绘制落在块间/文末空行槽位中的区间装饰。
 fn draw_decoration_gaps(
     frame: &mut Frame<'_>,
@@ -145,6 +209,7 @@ fn draw_decoration_gaps(
             }
             match style {
                 MarkStyle::Background(color) => frame.rect_clipped(r, color, 2.0, clip),
+                MarkStyle::Dimmed(_) => {}
                 other => draw_mark_overlay(frame, r, other, clip),
             }
         }
@@ -957,6 +1022,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
                             continue;
                         }
                         let mut span_overlays: Vec<(Rect, plinth_richtext::MarkStyle)> = Vec::new();
+                        let mut dimmed_ranges: Vec<(usize, usize, f32)> = Vec::new();
                         if let Some(span) = span {
                             let from = laid.block_start(i) + span.start;
                             let to = from + span.advances.len();
@@ -1000,13 +1066,17 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
                                     if let plinth_richtext::DecorationKind::Mark { style } =
                                         dec.kind
                                     {
-                                        let (a, b) = (
-                                            from + local(dec.range.start),
-                                            from + local(dec.range.end),
-                                        );
+                                        let l0 = local(dec.range.start).min(span.advances.len());
+                                        let l1 = local(dec.range.end).min(span.advances.len());
+                                        let (a, b) = (from + l0, from + l1);
                                         match style {
                                             plinth_richtext::MarkStyle::Background(bg) => {
                                                 mark(a, b, bg);
+                                            }
+                                            plinth_richtext::MarkStyle::Dimmed(factor) => {
+                                                if l0 < l1 {
+                                                    dimmed_ranges.push((l0, l1, factor));
+                                                }
                                             }
                                             other => {
                                                 if let Some(r) = span_rect(a, b) {
@@ -1030,18 +1100,30 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
                             *color
                         };
                         if let Some(span) = span {
-                            frame.text_faux_advances(
-                                *font,
-                                *faux,
-                                *size,
-                                left + x,
-                                top + baseline,
-                                text,
-                                &span.advances,
-                                span.lead_shift,
-                                draw_color,
-                                area,
-                            );
+                            if dimmed_ranges.is_empty() {
+                                frame.text_faux_advances(
+                                    *font,
+                                    *faux,
+                                    *size,
+                                    left + x,
+                                    top + baseline,
+                                    text,
+                                    &span.advances,
+                                    span.lead_shift,
+                                    draw_color,
+                                    area,
+                                );
+                            } else {
+                                draw_dimmed_text_slices(
+                                    frame,
+                                    (*font, *faux, *size),
+                                    (left + x, top + baseline),
+                                    text,
+                                    (&span.advances, span.lead_shift),
+                                    (draw_color, &dimmed_ranges),
+                                    area,
+                                );
+                            }
                         } else {
                             frame.text_faux(
                                 *font,

@@ -3,7 +3,7 @@
 //! 系统文件面板由 [`Pick`] 描述用途，[`App::pick`] 弹出，选择结果经事件循环回到
 //! [`App::on_picked`]。保存有界面线程与后台两条路径，后台保存见 `background_save.rs`。
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use plinth_config::AutoSave;
 use plinth_i18n::t;
@@ -275,6 +275,7 @@ impl App {
             self.preview_tab = Some(id);
         }
         self.load_active_in_background();
+        self.load_document_attribution(id);
 
         self.make_room_for_editor();
         self.focus = Focus::Editor;
@@ -924,6 +925,7 @@ impl App {
                     self.flash(t!("workspace-saved", name = name));
                 }
                 self.note_edit_saved(id, edited);
+                self.save_document_attribution(id);
                 if saved_as {
                     if let Some((other, _)) = other {
                         self.close_documents(&[other]);

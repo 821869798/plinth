@@ -609,7 +609,7 @@ impl App {
     /// `↑` `↓` 移动，`→` 展开子菜单，`←` 收起，`↩` 或空格选中，`Esc` 先收起子菜单、
     /// 再关掉菜单。只有命令的菜单中键入文字筛选（见 [`PopupMenu::query`]）：筛选时空格是文字，
     /// `⌫` 删去最后一个字，`Esc` 先清空筛选。
-    pub(in crate::app) fn popup_key(&mut self, event: &KeyEvent) -> bool {
+    pub(in crate::app) fn popup_key(&mut self, event: &crate::app::input::keyboard::KeyPress) -> bool {
         self.popup_logical_key(&event.logical_key)
     }
 
@@ -705,6 +705,12 @@ impl App {
         }
         if command == MenuCommand::MarkdownLineNumbers {
             return self.markdown_line_numbers_on();
+        }
+        if command == MenuCommand::ToggleAttribution {
+            return self
+                .editor
+                .active()
+                .map_or_else(|| self.attribution_enabled(), |d| self.attribution_highlights_visible(d.id));
         }
 
         // 状态栏的缩进、行尾、编码、语言菜单：当前使用的那一种。

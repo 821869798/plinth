@@ -1,7 +1,7 @@
 //! iCloud status for the visible file tree. File metadata is read on a worker.
 
 use std::collections::HashMap;
-use std::time::Instant;
+use web_time::Instant;
 
 use plinth_i18n::t;
 

@@ -1,7 +1,7 @@
 //! 标签栏的测试：宽度与横向滚动、拖动调整顺序、多选与关闭，图片和 SVG 的预览标签，以及
 //! 网页的「在浏览器中打开」按钮。
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::*;
 
@@ -260,7 +260,7 @@ fn images_open_as_previews_decoded_in_the_background() {
 
     // 其他程序替换了图片文件：重新解码。
     std::fs::write(&path, image_bytes_16()).unwrap();
-    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    let later = web_time::SystemTime::now() + std::time::Duration::from_secs(5);
     std::fs::File::options()
         .write(true)
         .open(&path)

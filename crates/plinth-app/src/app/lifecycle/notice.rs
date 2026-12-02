@@ -2,6 +2,7 @@
 
 use plinth_i18n::t;
 
+use crate::app::animation::NOTICE_REENTER;
 use super::*;
 
 /// 点击提示条按钮后执行的操作。
@@ -68,20 +69,34 @@ pub(in crate::app) const FLASH_DURATION: Duration = Duration::from_secs(4);
 /// 编辑区右上角提示条显示的时间（5 秒）。
 const NOTICE_DURATION: Duration = Duration::from_secs(5);
 
+/// 操作完成提示条显示的时间（2.2 秒）：简短明确，不长期遮挡右上角。
+const NOTICE_DONE_DURATION: Duration = Duration::from_millis(2200);
+
 /// 带按钮的提示条显示的时间（10 秒）；比普通提示更长，便于用户来得及点击。
 const NOTICE_ACTION_DURATION: Duration = Duration::from_secs(10);
 
 impl App {
     /// 在状态栏显示一条临时消息，显示时间为 [`FLASH_DURATION`]，用于操作结果和一般提示。
     ///
-    /// 隐藏状态栏时改用右上角的提示（[`App::notify`]），否则这条消息看不到。
+    /// 隐藏状态栏或正在设置界面中时改用右上角的提示（[`App::notify`]），否则这条消息看不到。
     pub(crate) fn flash(&mut self, message: impl Into<String>) {
-        if !self.status_bar_shown() {
+        if !self.status_bar_shown() || self.settings.standalone || self.settings.open {
             self.notify(NoticeKind::Info, message);
             return;
         }
         self.status.message = Some(message.into());
         self.status.until = Some(Instant::now() + FLASH_DURATION);
+        self.request_redraw();
+    }
+
+    /// 显示一条「操作完成」反馈：在状态栏或设置浮层右上角以完成图标短暂提示。
+    pub(crate) fn flash_done(&mut self, message: impl Into<String>) {
+        if !self.status_bar_shown() || self.settings.standalone || self.settings.open {
+            self.notify(NoticeKind::Done, message);
+            return;
+        }
+        self.status.message = Some(message.into());
+        self.status.until = Some(Instant::now() + NOTICE_DONE_DURATION);
         self.request_redraw();
     }
 
@@ -91,25 +106,34 @@ impl App {
     pub(crate) fn clear_flash(&mut self) {
         self.status.message = None;
         self.status.until = None;
-        if !self.status_bar_shown() {
+        if !self.status_bar_shown() || self.settings.standalone || self.settings.open {
             self.clear_notice();
         }
         self.request_redraw();
     }
 
-    /// 在编辑区右上角显示一条 `kind` 种类的提示，显示时间为 [`NOTICE_DURATION`]，用于出错、
-    /// 冲突、未保存等需要用户注意的情况。
+    /// 在编辑区右上角显示一条 `kind` 种类的提示，显示时间为 [`NOTICE_DURATION`]（完成类提示为
+    /// [`NOTICE_DONE_DURATION`]），用于出错、冲突、未保存等需要用户注意的情况。
     ///
-    /// 出错消息统一写成「无法……：原因」。
+    /// 已有提示正在显示时（哪怕文案相同），先快速收起再重新滑出入场，让连续操作（如连按两次复制）
+    /// 有清晰的重新触发反馈。
     pub(in crate::app) fn notify(&mut self, kind: NoticeKind, message: impl Into<String>) {
-        // 换一条消息时重新播放入场动画；同一条消息再来一次只延长显示时间，不重新播放。
         let message = message.into();
-        if self.notice.text.as_deref() != Some(message.as_str()) || self.notice.kind != kind {
-            self.notice.entering = self.clock(POPUP_IN);
-        }
+        let replacing = self.notice.text.is_some() || self.notice.leaving.is_some();
+        self.notice.entering = self.clock(if replacing {
+            NOTICE_REENTER
+        } else {
+            POPUP_IN
+        });
+        self.notice.reentering = replacing;
         self.notice.kind = kind;
         self.notice.text = Some(message);
-        self.notice.until = Some(Instant::now() + NOTICE_DURATION);
+        let duration = if kind == NoticeKind::Done {
+            NOTICE_DONE_DURATION
+        } else {
+            NOTICE_DURATION
+        };
+        self.notice.until = Some(Instant::now() + duration);
         self.notice.action = None;
         self.notice.leaving = None;
         self.request_redraw();
@@ -161,6 +185,7 @@ impl App {
         self.hits.notice_button = None;
         self.hits.notice_card = None;
         self.notice.entering = None;
+        self.notice.reentering = false;
         (self.notice.text.take(), self.notice.action.take())
     }
 
@@ -200,6 +225,8 @@ pub struct Notice {
     pub(crate) action: Option<NoticeAction>,
     /// 提示条出现的动画；结束后为 `None`。
     pub(crate) entering: Option<crate::app::animation::Clock>,
+    /// 本次出现是否正在替换上一条提示：先快速淡出、短暂停顿后再重新滑入。
+    pub(crate) reentering: bool,
     /// 到期后正在淡出的提示条：消息、按钮文字和消失的动画。
     pub(crate) leaving: Option<NoticeGhost>,
 }

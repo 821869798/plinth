@@ -355,7 +355,7 @@ fn the_pdf_preview_lists_page_thumbnails() {
 fn the_pdf_toolbar_hides_when_idle_and_the_page_shows_in_the_status_bar() {
     use crate::app::StatusKey;
     use crate::app::preview::pdf::PdfTool;
-    use std::time::{Duration, Instant};
+    use web_time::{Duration, Instant};
 
     let dir = sample_folder("pdf-tools");
     let path = dir.join("文档.pdf");

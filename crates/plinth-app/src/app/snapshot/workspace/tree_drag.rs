@@ -1,7 +1,7 @@
 //! 文件树拖放的测试：拖动阈值、拖入目录移动文件、放回原处、悬停展开与边缘滚动，
 //! 拖出窗口，以及从窗口外拖入文件。
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use super::*;
 use crate::app::workspace::file_drop::PaneDrop;

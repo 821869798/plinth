@@ -64,6 +64,19 @@ pub fn code(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect)
     code_scaled(frame, center, 1.0, color, clip);
 }
 
+/// 绘制「连接 Agent」图标，14×10：一对左右尖括号「<>」。
+///
+/// 用于设置的分类栏。
+pub fn brackets(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
+    let lines = [
+        Stroke::Line(cx - 2.0, cy - 4.0, cx - 6.0, cy),
+        Stroke::Line(cx - 6.0, cy, cx - 2.0, cy + 4.0),
+        Stroke::Line(cx + 2.0, cy - 4.0, cx + 6.0, cy),
+        Stroke::Line(cx + 6.0, cy, cx + 2.0, cy + 4.0),
+    ];
+    frame.stroke(&lines, RING_STROKE, color, clip);
+}
+
 /// 按比例 `k` 缩放绘制 [`code`] 图标，线宽不变；用于出现、消失的动画。
 pub fn code_scaled(frame: &mut Frame<'_>, (cx, cy): (f32, f32), k: f32, color: Color, clip: Rect) {
     let lines = [

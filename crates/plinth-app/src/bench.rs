@@ -7,7 +7,7 @@
 //! 运行；`find:<内容>`、`highlight` 输出耗时、帧数和 CPU 时间后退出；其他值只输出时间戳并保持
 //! 运行。保持运行的模式由外部进程采样内存；未设置时不测量。
 
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use web_time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::frame_log::FramePhases;
 

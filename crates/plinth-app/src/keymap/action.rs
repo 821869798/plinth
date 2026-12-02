@@ -114,6 +114,16 @@ pub enum Action {
     MarkdownPastePlain,
     /// 把选区复制为 Markdown。
     MarkdownCopy,
+    /// 切换或开启 AI 内容归属高亮显示。
+    ToggleAttribution,
+    /// 将剪贴板内容粘贴并标为 AI 生成。
+    PasteAsAi,
+    /// 粘贴自 AI 的修改（按词 diff 仅标出修改部分）。
+    PasteEditsFromAi,
+    /// 将当前选区（或刚粘贴的片段）标为 AI 生成。
+    MarkSelectionAsAi,
+    /// 清除当前选区（或刚粘贴片段）的 AI 归属，恢复为人类撰写。
+    ClearSelectionAttribution,
     DeleteLine,
     DeleteAllLeft,
     IndentLines,
@@ -396,6 +406,11 @@ impl Action {
             MarkdownTypewriterMode => t!("cmd-markdown-typewriter-mode"),
             MarkdownPastePlain => t!("cmd-markdown-paste-plain"),
             MarkdownCopy => t!("cmd-markdown-copy"),
+            ToggleAttribution => t!("cmd-toggle-attribution"),
+            PasteAsAi => t!("cmd-paste-as-ai"),
+            PasteEditsFromAi => t!("cmd-paste-edits-from-ai"),
+            MarkSelectionAsAi => t!("cmd-mark-selection-as-ai"),
+            ClearSelectionAttribution => t!("cmd-clear-selection-attribution"),
             DeleteLine => t!("cmd-delete-line"),
             DeleteAllLeft => t!("cmd-delete-all-left"),
             IndentLines => t!("cmd-indent-lines"),
@@ -615,6 +630,11 @@ impl Action {
             | MarkdownTypewriterMode
             | MarkdownPastePlain
             | MarkdownCopy
+            | ToggleAttribution
+            | PasteAsAi
+            | PasteEditsFromAi
+            | MarkSelectionAsAi
+            | ClearSelectionAttribution
             | DeleteLine
             | DeleteAllLeft
             | IndentLines
@@ -786,6 +806,11 @@ impl Action {
                 | MarkdownTypewriterMode
                 | MarkdownPastePlain
                 | MarkdownCopy
+                | ToggleAttribution
+                | PasteAsAi
+                | PasteEditsFromAi
+                | MarkSelectionAsAi
+                | ClearSelectionAttribution
         )
     }
 
@@ -848,7 +873,12 @@ impl Action {
             | MarkdownFocusMode
             | MarkdownTypewriterMode
             | MarkdownPastePlain
-            | MarkdownCopy => false,
+            | MarkdownCopy
+            | ToggleAttribution
+            | PasteAsAi
+            | PasteEditsFromAi
+            | MarkSelectionAsAi
+            | ClearSelectionAttribution => false,
             _ => self.group() == Group::Edit,
         }
     }
@@ -1047,6 +1077,11 @@ pub const ACTIONS: &[Action] = {
         MarkdownTypewriterMode,
         MarkdownPastePlain,
         MarkdownCopy,
+        ToggleAttribution,
+        PasteAsAi,
+        PasteEditsFromAi,
+        MarkSelectionAsAi,
+        ClearSelectionAttribution,
         DeleteLine,
         DeleteAllLeft,
         IndentLines,

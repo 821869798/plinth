@@ -5,6 +5,7 @@
 
 use super::*;
 
+pub(crate) mod attribution;
 pub(super) mod bookmarks;
 pub(crate) mod clipboard;
 pub(super) mod conflict;

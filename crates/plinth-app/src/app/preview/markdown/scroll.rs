@@ -1,6 +1,6 @@
 //! Markdown 预览的滚动：滚轮、目录与锚点的跳转、表格的横向滚动，以及与源代码一侧的同步。
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use plinth_render::Rect;
 

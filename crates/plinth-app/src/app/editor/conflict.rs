@@ -168,6 +168,7 @@ impl App {
                     None if undoable => t!("editor-disk-conflict-took-disk", name = name.as_str()),
                     _ => t!("editor-disk-conflict-reloaded", name = name.as_str()),
                 });
+                self.load_document_attribution(id);
                 self.relayout();
                 self.ensure_caret_visible();
             }

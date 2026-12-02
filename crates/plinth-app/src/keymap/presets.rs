@@ -239,6 +239,11 @@ pub(super) const COMMON: &[PresetRow] = &[
         &["alt+shift+cmd+v"],
         &["ctrl+alt+shift+v"],
     ),
+    row(ToggleAttribution, Markdown, &[], &[]),
+    row(PasteAsAi, Markdown, &[], &[]),
+    row(PasteEditsFromAi, Markdown, &[], &[]),
+    row(MarkSelectionAsAi, Markdown, &[], &[]),
+    row(ClearSelectionAttribution, Markdown, &[], &[]),
 ];
 
 /// 共用的键在 Linux 上与 Windows 不同的部分。

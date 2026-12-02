@@ -985,7 +985,7 @@ fn bells_and_notifications_reach_the_user() {
 #[test]
 fn notices_and_cards_stay_in_the_maximized_terminal() {
     use crate::app::animation::{Clock, SIDEBAR_ANIMATION};
-    use std::time::{Duration, SystemTime};
+    use web_time::{Duration, SystemTime};
 
     let dir = sample_folder("terminal-max-notice");
     let dir = plinth_config::files::canonicalize(&dir).unwrap();

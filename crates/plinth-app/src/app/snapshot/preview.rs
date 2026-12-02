@@ -100,7 +100,7 @@ fn rest_on_toc(app: &mut App, x: f32, y: f32) {
     app.preview
         .markdown
         .toc
-        .set_rest_for_test(std::time::Instant::now() - delay);
+        .set_rest_for_test(web_time::Instant::now() - delay);
 }
 
 fn settle(app: &mut App) {
@@ -796,10 +796,10 @@ fn time_mermaid() {
         paint(&mut app);
         app.set_preview_mode(PreviewMode::Preview);
         app.wait_for_markdown();
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         paint(&mut app);
         eprintln!("mermaid 第一次排版 {:?}", started.elapsed());
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         for i in 0..50 {
             app.preview.markdown.scroll_to((i * 173) as f32);
             paint(&mut app);

@@ -9,7 +9,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::fmt::Write as _;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 /// 两次输出之间的时长。
 ///

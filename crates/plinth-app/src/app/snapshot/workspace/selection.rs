@@ -393,7 +393,7 @@ fn option_dragging_copies_the_selection_instead_of_moving_it() {
 
 #[test]
 fn typing_jumps_to_names_and_home_end_page_keys_move() {
-    use std::time::{Duration, Instant};
+    use web_time::{Duration, Instant};
 
     let dir = sample_folder("tree-typing");
     let mut app = app_with(&dir, false);

@@ -844,7 +844,20 @@ pub(super) fn draw_live_notice(
     let mark = if busy { None } else { Some(app.notice.kind) };
     let (opacity, away) = app.notice.entering.map_or((1.0, 0.0), |clock| {
         let t = clock.linear();
-        (1.0 - (1.0 - t).powi(2), (1.0 - t).powi(3))
+        if app.notice.reentering {
+            // 先迅速淡出、轻微上收并短暂留白，再全新滑入，避免连续操作时画面生硬跳变。
+            if t < 0.30 {
+                let p = t / 0.30;
+                (1.0 - p * p, 0.4 * p)
+            } else if t < 0.45 {
+                (0.0, 1.0)
+            } else {
+                let u = (t - 0.45) / 0.55;
+                (1.0 - (1.0 - u).powi(2), (1.0 - u).powi(3))
+            }
+        } else {
+            (1.0 - (1.0 - t).powi(2), (1.0 - t).powi(3))
+        }
     });
     frame.with_opacity(opacity, |frame| {
         draw_notice(app, frame, message, label, mark, -NOTICE_SLIDE * away)

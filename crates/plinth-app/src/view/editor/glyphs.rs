@@ -12,15 +12,24 @@ fn token_font(kind: TokenKind) -> FontKind {
     }
 }
 
+fn dim_factor_at(dimmed: &[(usize, usize, f32)], col: usize) -> f32 {
+    let mut factor = 1.0_f32;
+    for &(s, e, f) in dimmed {
+        if col >= s && col < e {
+            factor = factor.min(f);
+        }
+    }
+    factor
+}
+
 /// 绘制自动换行时一行中的一段（`range` 范围内的字符），从第 `start` 格开始（后续各段先留出缩进），
 /// 返回绘制结束时的格数。
 pub(super) fn draw_glyph_run(
     app: &App,
     frame: &mut Frame<'_>,
     (chars, range, tokens): (&[char], Range<usize>, &[plinth_syntax::Token]),
-    (origin_x, start): (f32, usize),
-    baseline: f32,
-    tab_width: usize,
+    (origin_x, start, baseline, tab_width): (f32, usize, f32, usize),
+    dimmed: &[(usize, usize, f32)],
     clip: Rect,
 ) -> usize {
     let p = app.palette;
@@ -46,8 +55,14 @@ pub(super) fn draw_glyph_run(
             .filter(|t| t.start <= col)
             .map_or(TokenKind::Text, |t| t.kind);
         let font = (token_font(kind), app.fonts.code, cell);
-        let (at, color) = ((x, baseline), p.token(kind));
-        joined = col + draw_grid_char(frame, font, at, (chars, col), color, clip);
+        let factor = dim_factor_at(dimmed, col);
+        let base_color = p.token(kind);
+        let color = if factor < 1.0 {
+            base_color.alpha(base_color.a * factor)
+        } else {
+            base_color
+        };
+        joined = col + draw_grid_char(frame, font, (x, baseline), (chars, col), color, clip);
     }
     cells
 }
@@ -162,6 +177,25 @@ pub(in crate::view) fn draw_glyphs(
     tab_width: usize,
     clip: Rect,
 ) -> usize {
+    draw_glyphs_dimmed(
+        app,
+        frame,
+        (chars, tokens),
+        (origin_x, baseline, tab_width),
+        &[],
+        clip,
+    )
+}
+
+/// 同 [`draw_glyphs`]，支持按行内字符区间弱化前景对比度（用于 AI 归属淡化显示）。
+pub(super) fn draw_glyphs_dimmed(
+    app: &App,
+    frame: &mut Frame<'_>,
+    (chars, tokens): (&[char], &[plinth_syntax::Token]),
+    (origin_x, baseline, tab_width): (f32, f32, usize),
+    dimmed: &[(usize, usize, f32)],
+    clip: Rect,
+) -> usize {
     let p = app.palette;
     let cell = app.metrics.cell;
     let mut cells = 0;
@@ -196,8 +230,14 @@ pub(in crate::view) fn draw_glyphs(
             .filter(|t| t.start <= col)
             .map_or(TokenKind::Text, |t| t.kind);
         let font = (token_font(kind), app.fonts.code, cell);
-        let (at, color) = ((x, baseline), p.token(kind));
-        joined = col + draw_grid_char(frame, font, at, (chars, col), color, clip);
+        let factor = dim_factor_at(dimmed, col);
+        let base_color = p.token(kind);
+        let color = if factor < 1.0 {
+            base_color.alpha(base_color.a * factor)
+        } else {
+            base_color
+        };
+        joined = col + draw_grid_char(frame, font, (x, baseline), (chars, col), color, clip);
     }
     cells
 }

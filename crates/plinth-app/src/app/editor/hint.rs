@@ -4,7 +4,7 @@
 //! 气泡挂在文档中的位置上，随文档滚动；停留 [`HINT_DURATION`] 后淡出，按键、点击、滚动或
 //! 打开浮窗时立即淡出。
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use plinth_core::movement;
 use plinth_editor::DocumentId;

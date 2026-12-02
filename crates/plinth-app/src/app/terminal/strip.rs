@@ -316,7 +316,7 @@ impl App {
     /// 标签上改名字的输入框里的按键。
     pub(in crate::app) fn on_key_terminal_rename(
         &mut self,
-        event: &KeyEvent,
+        event: &crate::app::input::keyboard::KeyPress,
         base: &str,
         cmd: bool,
     ) {

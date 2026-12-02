@@ -10,7 +10,7 @@ mod target;
 
 use target::*;
 
-use std::time::Instant;
+use web_time::Instant;
 
 use winit::event::{MouseButton, MouseScrollDelta, TouchPhase};
 use winit::window::CursorIcon;

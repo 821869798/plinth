@@ -4,7 +4,7 @@
 //! 从系统文件管理器等来源拖入窗口的文件和目录见 `file_drop.rs`。
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use plinth_editor::{EntryKind, Workspace};
 use plinth_i18n::t;

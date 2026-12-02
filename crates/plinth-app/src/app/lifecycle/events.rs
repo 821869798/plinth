@@ -14,6 +14,12 @@ impl ApplicationHandler<UserEvent> for App {
     }
 
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = event_loop;
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if self.window.handle.is_some() {
             return;
         }
@@ -165,6 +171,7 @@ impl ApplicationHandler<UserEvent> for App {
         .collect();
 
         // 同一进程中新开的窗口复用来源窗口的字体和字形缓存，两者配置相同，无需重新加载。
+        #[cfg(not(target_arch = "wasm32"))]
         let renderer = match self.opening.glyphs_from.take() {
             Some(glyphs) => Renderer::with_glyphs(window.clone(), self.palette.frame_bg, glyphs),
             None => Renderer::new(
@@ -177,6 +184,9 @@ impl ApplicationHandler<UserEvent> for App {
                 self.font_weight(),
             ),
         };
+        #[cfg(target_arch = "wasm32")]
+        let renderer: Result<Renderer, std::io::Error> =
+            Err(std::io::Error::from(std::io::ErrorKind::Unsupported));
         let renderer = match renderer {
             Ok(renderer) => renderer,
             Err(e) => {
@@ -597,9 +607,15 @@ impl App {
             self.request_redraw();
         }
 
+        if self.settings.copied.is_some_and(|(_, until)| now >= until) {
+            self.settings.copied = None;
+            self.request_redraw();
+        }
+
         let mut wake = [
             self.status.until,
             self.notice.until,
+            self.settings.copied.map(|(_, until)| until),
             self.hint_tick(now),
             self.touch_tick(now),
         ]

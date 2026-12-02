@@ -6,7 +6,7 @@
 //! 只占一行（[`ViewRow`]），`scroll` 是往上翻的显示行数。
 
 use std::collections::BTreeMap;
-use std::time::Instant;
+use web_time::Instant;
 
 use plinth_pty::protocol::{Attrs, Block, Cursor, Frame, Line, Modes, Size};
 use plinth_pty::width::cells;

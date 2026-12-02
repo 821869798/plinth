@@ -150,7 +150,7 @@ fn drag_select_keeps_scrolling_while_the_mouse_rests_outside() {
     assert!(first > 0.0);
 
     // 鼠标不动但时间推移（距上次滚动 50 毫秒）：编辑区继续滚动，选区随之向下扩展。
-    app.pointer.drag_scrolled_at = Some(std::time::Instant::now() - Duration::from_millis(50));
+    app.pointer.drag_scrolled_at = Some(web_time::Instant::now() - Duration::from_millis(50));
     app.continue_drag_scroll();
     let second = scroll(&app);
     assert!(second > first, "{first} → {second}");
@@ -523,7 +523,7 @@ fn trackpad_scrolling_keeps_frames_coming_between_events() {
     ));
     assert!(app.scroll_input_live());
     assert!(app.animating());
-    app.scroll.wheel.input_at = Some(std::time::Instant::now() - Duration::from_millis(100));
+    app.scroll.wheel.input_at = Some(web_time::Instant::now() - Duration::from_millis(100));
     assert!(!app.scroll_input_live());
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -575,7 +575,7 @@ fn a_fling_decelerates_and_stops_at_the_edge() {
     let (mut app, dir) = long_file("fling");
     let text = app.layout.text;
     let origin = (text.x + 40.0, text.y + 40.0);
-    let now = std::time::Instant::now();
+    let now = web_time::Instant::now();
 
     // 向下抛：内容向上移动，滚动位置增大。
     app.start_fling(origin, (0.0, -2000.0));
@@ -594,7 +594,7 @@ fn a_fling_decelerates_and_stops_at_the_edge() {
     // 已在顶部时向上抛：滚动位置不变，惯性立即结束。
     app.set_active_scroll(0.0);
     app.start_fling(origin, (0.0, 2000.0));
-    app.advance_fling(std::time::Instant::now() + Duration::from_millis(16));
+    app.advance_fling(web_time::Instant::now() + Duration::from_millis(16));
     assert_eq!(scroll(&app), 0.0);
     assert!(app.scroll.fling.is_none());
 

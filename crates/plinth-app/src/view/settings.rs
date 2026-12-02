@@ -3,6 +3,7 @@
 //! 分类、滚动位置和控件状态来自 `app::settings`；本模块按 [`SettingsLayout`] 给出的
 //! 几何绘制，并记录当前页中各控件的可点击区域。
 
+pub(crate) mod agent;
 mod keys;
 
 use std::borrow::Cow;
@@ -139,6 +140,8 @@ fn draw_dialog(app: &mut App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
     // 卡片之外。「快捷键」页的搜索框在标题行中，由该页自行裁剪。
     let caret = if layout.page == SettingsPage::Keys && !layout.searching {
         keys::draw(app, frame, layout.body)
+    } else if layout.page == SettingsPage::Agent && !layout.searching {
+        frame.within(layout.body, |frame| agent::draw(app, frame, layout.body))
     } else {
         frame.within(layout.body, |frame| draw_body(app, frame, layout))
     };
@@ -225,6 +228,7 @@ fn draw_nav_row(
     match page {
         SettingsPage::Appearance => icons::appearance(frame, icon, p.text_muted, layout.nav),
         SettingsPage::Editor => icons::code(frame, icon, p.text_muted, layout.nav),
+        SettingsPage::Agent => icons::brackets(frame, icon, p.text_muted, layout.nav),
         SettingsPage::Terminal => icons::console(frame, icon, p.text_muted, layout.nav),
         SettingsPage::Keys => icons::keyboard(frame, icon, p.text_muted, layout.nav),
         SettingsPage::About => icons::about(frame, icon, p.text_muted, layout.nav),
@@ -396,7 +400,17 @@ fn draw_row(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) 
                 }
                 // 说明按布局时的宽度折行，最后一行仍放不下时在末尾截短。
                 setting => {
-                    let text = setting.description().unwrap_or_default();
+                    let text = if setting == Setting::AgentInstallCli {
+                        if crate::shell_command::agent_cli_installed() {
+                            t!("settings-agent-install-cli-done")
+                        } else if crate::shell_command::bundled_agent_cli().is_some() {
+                            t!("settings-agent-install-cli-desc")
+                        } else {
+                            t!("settings-agent-install-cli-missing")
+                        }
+                    } else {
+                        setting.description().unwrap_or_default()
+                    };
                     let size = app.fonts.ui_small;
                     let mut measure = |s: &str| frame.measure(FontKind::Ui, size, s);
                     let lines = crate::layout::description_lines(setting, text, room, &mut measure);
@@ -531,12 +545,50 @@ fn draw_row(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) 
             None
         }
         SettingControl::Button => {
-            // 不支持应用内更新时说明行已写明原因，不显示按钮；正在检查、下载时按钮变淡。
-            if app.updates_supported() {
-                let enabled = app.can_check_updates();
-                let label = t!("settings-check-now");
-                let role = ButtonRole::Normal;
-                draw_action_button(app, frame, row.control, label, role, enabled, hovered);
+            match row.setting {
+                // 不支持应用内更新时说明行已写明原因，不显示按钮；正在检查、下载时按钮变淡。
+                Setting::Updates => {
+                    if app.updates_supported() {
+                        let enabled = app.can_check_updates();
+                        let label = t!("settings-check-now");
+                        let role = ButtonRole::Normal;
+                        draw_action_button(app, frame, row.control, label, role, enabled, hovered);
+                    }
+                }
+                Setting::AgentInstallCli => {
+                    let installed = crate::shell_command::agent_cli_installed();
+                    let bundled = crate::shell_command::bundled_agent_cli().is_some();
+                    let label = if installed {
+                        t!("settings-cli-installed")
+                    } else {
+                        t!("settings-install-cli")
+                    };
+                    let enabled = !installed && bundled;
+                    draw_action_button(
+                        app,
+                        frame,
+                        row.control,
+                        label,
+                        ButtonRole::Normal,
+                        enabled,
+                        hovered,
+                    );
+                }
+                Setting::AgentInstallSkill
+                | Setting::AgentSetupPrompt
+                | Setting::AgentCliExamples
+                | Setting::AgentHookCommand => {
+                    draw_action_button(
+                        app,
+                        frame,
+                        row.control,
+                        t!("settings-copy"),
+                        ButtonRole::Normal,
+                        true,
+                        hovered,
+                    );
+                }
+                _ => {}
             }
             None
         }

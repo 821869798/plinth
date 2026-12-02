@@ -8,7 +8,7 @@
 //! 查询鼠标位置，落点随之更新。
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use super::*;
 

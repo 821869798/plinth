@@ -629,6 +629,12 @@ impl App {
     /// 右上角的提示、冲突卡片和输入条所在的区域：平常是编辑区；面板铺满编辑区一栏时是面板
     /// 标签栏以下的内容区域。最大化、还原途中按同一进度在两者之间过渡，不随面板的边移动。
     pub(crate) fn overlay_area(&self) -> Rect {
+        if self.settings.standalone {
+            return self.layout.window;
+        }
+        if self.settings.open {
+            return self.settings_layout().card;
+        }
         let editor = self.layout.editor;
         let fill = match self.terminal.grow {
             Some(_) => self.terminal_fill(),
@@ -656,6 +662,12 @@ impl App {
     /// 右上角浮层的上边界（不含留白）：编辑区或面板的查找条打开时是查找条的下边；最大化、
     /// 还原途中是区域的上边。
     pub(crate) fn overlay_top(&self) -> f32 {
+        if self.settings.standalone {
+            return self.layout.window.y;
+        }
+        if self.settings.open {
+            return self.settings_layout().header.bottom();
+        }
         let area = self.overlay_area();
         if area != self.layout.editor {
             if self.terminal.grow.is_some() {
@@ -689,7 +701,7 @@ impl App {
     ///
     /// 窗口看不见时跳过绘制；当前标签还在后台读取时保留上一帧；绘制后重新判断悬停目标，
     /// 并安排下一帧。
-    pub(super) fn redraw(&mut self) {
+    pub(in crate::app) fn redraw(&mut self) {
         // 看不见时不画（`dirty` 留着），又看得见时再画。
         if self.unseen() {
             return;

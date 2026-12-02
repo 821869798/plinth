@@ -6,7 +6,7 @@ use super::*;
 #[ignore = "offscreen writing performance, run explicitly"]
 fn time_single_view_writing() {
     use plinth_editor::Command;
-    use std::time::Instant;
+    use web_time::Instant;
     let list: String = (0..4000)
         .map(|i| format!("- 第 {i} 项，说明 **重点**\n"))
         .collect();
@@ -97,7 +97,7 @@ fn time_huge_blocks() {
         let mut app = app_with(&path, false);
         paint(&mut app);
         // 对照：不分栏时滚动到同样的位置。
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         for i in 0..50 {
             app.editor.active_mut().unwrap().scroll_line = (i * 97) as f64;
             paint(&mut app);
@@ -105,14 +105,14 @@ fn time_huge_blocks() {
         eprintln!("{name} 不分栏滚 50 次 {:?}", started.elapsed());
         app.set_preview_mode(PreviewMode::Split);
         app.wait_for_markdown();
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         paint(&mut app);
         eprintln!(
             "{name} {} KB 第一次排版 {:?}",
             text.len() / 1024,
             started.elapsed()
         );
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         for i in 0..50 {
             app.editor.active_mut().unwrap().scroll_line = (i * 97) as f64;
             paint(&mut app);
@@ -123,7 +123,7 @@ fn time_huge_blocks() {
         paint(&mut app);
         app.run(plinth_editor::Command::Insert("字".into()));
         app.wait_for_markdown();
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         paint(&mut app);
         eprintln!("{name} 改一个字 {:?}", started.elapsed());
         // 只看预览时在同一处输入：光标所在的块显示原文，每输入一个字符重排该块（不等待解析）。
@@ -131,7 +131,7 @@ fn time_huge_blocks() {
         settle(&mut app);
         app.run(plinth_editor::Command::Insert("字".into()));
         paint(&mut app);
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         for _ in 0..10 {
             app.run(plinth_editor::Command::Insert("字".into()));
             paint(&mut app);
@@ -232,19 +232,19 @@ fn time_large_markdown() {
     let mut app = app_with(&path, false);
     paint(&mut app);
     app.set_preview_mode(PreviewMode::Split);
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     app.wait_for_markdown();
     eprintln!("解析 {:?}", started.elapsed());
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     paint(&mut app);
     eprintln!("第一次排版加两帧 {:?}", started.elapsed());
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     paint(&mut app);
     eprintln!("再画两帧 {:?}", started.elapsed());
     settle(&mut app);
     app.run(plinth_editor::Command::Insert("字".into()));
     app.wait_for_markdown();
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     paint(&mut app);
     eprintln!("改一个字后重排加两帧 {:?}", started.elapsed());
     // 一张图片读取完成：只重排用到该图片的块。
@@ -252,17 +252,17 @@ fn time_large_markdown() {
         .markdown
         .images
         .mark_loaded_for_test(dir.join("other.png"));
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     paint(&mut app);
     eprintln!("读好一张图片后重排加两帧 {:?}", started.elapsed());
     // 分栏时滚动左侧文字（右侧随之滚动）、滚动右侧预览（左侧随之滚动），每次一帧。
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     for i in 0..100 {
         app.editor.active_mut().unwrap().scroll_line = (i * 37) as f64;
         paint(&mut app);
     }
     eprintln!("滚左边 100 帧 {:?}", started.elapsed());
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     for _ in 0..100 {
         app.scroll_markdown(-300.0);
         paint(&mut app);
@@ -374,7 +374,7 @@ fn invariant_16_typography_preserves_caret_hit_and_selection_geometry() {
 #[test]
 fn invariant_17_long_document_and_huge_block_scaling_stays_bounded() {
     use super::invariants::{caret_xyh, set_caret_byte};
-    use std::time::Instant;
+    use web_time::Instant;
 
     let short_text = format!("# 短文\n\n标记位置\n\n{}", long_notes(20));
     let long_text = format!("# 长文\n\n标记位置\n\n{}", long_notes(400));

@@ -530,7 +530,7 @@ fn notices_keep_their_kind() {
         assert_eq!(app.notice.kind, kind);
         assert!(app.hits.notice_card.is_some());
     }
-    app.notice.until = Some(std::time::Instant::now());
+    app.notice.until = Some(web_time::Instant::now());
     app.tick();
     let ghost = app.notice.leaving.as_ref().map(|g| g.kind);
     assert!(ghost.is_none() || ghost == Some(NoticeKind::Error));

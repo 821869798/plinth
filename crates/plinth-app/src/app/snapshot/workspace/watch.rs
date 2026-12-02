@@ -1,6 +1,6 @@
 //! 文件监视的测试：外部修改如何反映到文件树、文件表、已打开的文档和搜索结果。
 
-use std::time::{Duration, SystemTime};
+use web_time::{Duration, SystemTime};
 
 use plinth_editor::Changes;
 
@@ -70,9 +70,9 @@ fn outside_changes_reach_the_tree_the_index_and_open_files() {
     assert!(app.notice.text.is_none(), "{:?}", app.notice.text);
 
     // ⌘P 的文件表在后台更新：测试中没有事件循环，需要等待更新完成后手动取回。
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let deadline = web_time::Instant::now() + Duration::from_secs(10);
     while !app.overlays.picker.index.is_ready() || app.overlays.picker.index.len() == indexed {
-        assert!(std::time::Instant::now() < deadline, "⌘P 的文件表没改好");
+        assert!(web_time::Instant::now() < deadline, "⌘P 的文件表没改好");
         std::thread::sleep(Duration::from_millis(5));
         app.picker_indexed();
     }
@@ -90,7 +90,7 @@ fn outside_changes_reach_the_tree_the_index_and_open_files() {
     app.apply_changes(changes(&dir, &["new.rs"]));
     assert!(!tree_names(&app).contains(&"new.rs".to_owned()));
     while !app.overlays.picker.index.is_ready() || app.overlays.picker.index.len() != indexed {
-        assert!(std::time::Instant::now() < deadline, "⌘P 的文件表没改好");
+        assert!(web_time::Instant::now() < deadline, "⌘P 的文件表没改好");
         std::thread::sleep(Duration::from_millis(5));
         app.picker_indexed();
     }
@@ -104,7 +104,7 @@ fn changes_are_handled_together_a_moment_after_the_first() {
     let mut app = app_with(&dir, false);
     // 测试中没有事件循环，不监视目录；但仍可验证收到通知与到期处理的时序。
     assert!(app.disk.watcher.is_none());
-    let now = std::time::Instant::now();
+    let now = web_time::Instant::now();
     app.files_changed();
     let due = app.disk.changes_due.unwrap();
     assert!(due > now);
@@ -176,7 +176,7 @@ fn files_made_here_reach_quick_open_without_walking_again() {
     assert!(dir.join("docs/guide/intro.md").is_file());
 
     // 后台只更新新增的目录与文件（测试中没有事件循环，需要手动取回结果）。
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let deadline = web_time::Instant::now() + Duration::from_secs(10);
     while app
         .overlays
         .picker
@@ -184,7 +184,7 @@ fn files_made_here_reach_quick_open_without_walking_again() {
         .position_of(&dir.join("docs/guide/intro.md"))
         .is_none()
     {
-        assert!(std::time::Instant::now() < deadline, "⌘P 的文件表没改好");
+        assert!(web_time::Instant::now() < deadline, "⌘P 的文件表没改好");
         std::thread::sleep(Duration::from_millis(5));
         app.picker_indexed();
     }
@@ -208,7 +208,7 @@ fn logs_written_by_others_are_followed_at_the_end() {
     let append = |from: usize, to: usize, n: u64| {
         let mut file = std::fs::File::options().append(true).open(&log).unwrap();
         file.write_all(lines(from, to).as_bytes()).unwrap();
-        file.set_modified(std::time::SystemTime::now() + Duration::from_secs(5 * n))
+        file.set_modified(web_time::SystemTime::now() + Duration::from_secs(5 * n))
             .unwrap();
     };
     let caret_line = |app: &App| {

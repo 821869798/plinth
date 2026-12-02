@@ -134,7 +134,7 @@ pub(crate) struct MarkdownPreview {
     pending: Option<u64>,
     /// 首次为当前文档发起后台解析的时刻：在该文档拿到第一份解析结果前，用于配合
     /// [`App::holding_frame`] 保留上一帧，避免大文档切换时闪出一帧空白。
-    pub(crate) first_parse_since: Option<(DocumentId, std::time::Instant)>,
+    pub(crate) first_parse_since: Option<(DocumentId, web_time::Instant)>,
     /// 最近一次解析当前文档所用的时间（含拼接整段文字）；尚未解析过时为 `None`。
     ///
     /// 决定可编辑的预览是否在界面线程上解析，见 [`INLINE_PARSE`]。
@@ -241,6 +241,8 @@ pub(crate) struct MarkdownPreview {
     search_deco_key: Option<(DocumentId, u64, u64)>,
     /// `DecorationLayer::Diagnostic` 最近一次同步时的缓存键（文档、解析指针、校验代数、主题）。
     diag_deco_key: Option<(DocumentId, usize, u64, u32)>,
+    /// `DecorationLayer::AiPreview` 最近一次同步时的缓存键（文档、归属摘要、主题）。
+    attribution_deco_key: Option<(DocumentId, u64, u32)>,
 }
 
 /// 可编辑的预览重排后的过渡动画。
@@ -356,6 +358,7 @@ impl Default for MarkdownPreview {
             decorations_revision: None,
             search_deco_key: None,
             diag_deco_key: None,
+            attribution_deco_key: None,
         }
     }
 }
@@ -484,12 +487,14 @@ impl MarkdownPreview {
         self.decorations_revision = None;
         self.search_deco_key = None;
         self.diag_deco_key = None;
+        self.attribution_deco_key = None;
     }
 }
 
-/// 搜索高亮与断链诊断层使用的保留 ID 段，避免与用户批注 / AI 挂件标识冲突。
+/// 搜索高亮、断链诊断与 AI 归属层使用的保留 ID 段，避免与用户批注标识冲突。
 const SEARCH_DECO_BASE: u64 = 0x4000_0000_0000_0000;
 const DIAG_DECO_BASE: u64 = 0x8000_0000_0000_0000;
+const ATTR_DECO_BASE: u64 = 0xC000_0000_0000_0000;
 
 impl App {
     /// 按当前活动文档的最新编辑记录同步装饰层锚点，并刷新查找高亮与断链诊断层。
@@ -598,6 +603,63 @@ impl App {
                 self.preview.markdown.diag_deco_key = diag_key;
             }
         }
+
+        // 4. 同步 AI 内容归属层（`DecorationLayer::AiPreview`）。
+        let attr_visible = self.attribution_highlights_visible(doc_id)
+            && self
+                .editor
+                .active()
+                .is_some_and(|d| !d.attribution.is_empty());
+        if attr_visible && let Some(doc) = self.editor.active() {
+            use std::collections::hash_map::DefaultHasher;
+            use std::hash::{Hash, Hasher};
+            let mut h = DefaultHasher::new();
+            for span in doc.attribution.spans() {
+                span.start.hash(&mut h);
+                span.end.hash(&mut h);
+                span.contributor.kind.hash(&mut h);
+            }
+            let attr_key = Some((doc_id, h.finish(), self.palette.accent.r.to_bits()));
+            if self.preview.markdown.attribution_deco_key != attr_key {
+                let mut built = Vec::with_capacity(doc.attribution.spans().len());
+                if let Some(rope) = doc.text().rope() {
+                    let len = rope.len_chars();
+                    for (idx, span) in doc.attribution.spans().iter().enumerate() {
+                        let mut start = rope.char_to_byte(span.start.min(len));
+                        let mut end = rope.char_to_byte(span.end.min(len));
+                        while start < end && matches!(rope.byte(start), b'\n' | b'\r') {
+                            start += 1;
+                        }
+                        while end > start && matches!(rope.byte(end - 1), b'\n' | b'\r') {
+                            end -= 1;
+                        }
+                        if start < end {
+                            let factor = match span.contributor.kind {
+                                plinth_core::attribution::ContributorKind::Quote => 0.50,
+                                plinth_core::attribution::ContributorKind::Mixed => 0.55,
+                                plinth_core::attribution::ContributorKind::Ai => 0.42,
+                            };
+                            built.push(plinth_richtext::Decoration::mark(
+                                plinth_richtext::DecorationId(ATTR_DECO_BASE + idx as u64),
+                                plinth_richtext::DecorationLayer::AiPreview,
+                                start..end,
+                                plinth_richtext::MarkStyle::Dimmed(factor),
+                            ));
+                        }
+                    }
+                }
+                self.preview
+                    .markdown
+                    .decorations
+                    .replace_layer(plinth_richtext::DecorationLayer::AiPreview, built);
+                self.preview.markdown.attribution_deco_key = attr_key;
+            }
+        } else if self.preview.markdown.attribution_deco_key.take().is_some() {
+            self.preview
+                .markdown
+                .decorations
+                .clear_layer(plinth_richtext::DecorationLayer::AiPreview);
+        }
     }
 
     /// 返回当前标签显示 Markdown 预览的区域（分栏的右半边或整个编辑区）；不显示时返回 `None`。
@@ -633,7 +695,7 @@ impl App {
     /// 或启动后台解析并记录起始时刻（供 [`App::holding_frame`] 在首次解析完成前保留上一帧）。
     pub(in crate::app) fn prepare_markdown_after_switch(
         &mut self,
-        hold_since: Option<std::time::Instant>,
+        hold_since: Option<web_time::Instant>,
     ) {
         if self.settings.standalone || self.settings.open || self.library_shown() {
             return;
@@ -659,7 +721,7 @@ impl App {
     pub(in crate::app) fn markdown_holding_first_parse(
         &self,
         id: DocumentId,
-    ) -> Option<std::time::Instant> {
+    ) -> Option<web_time::Instant> {
         if self.settings.standalone || self.settings.open || self.library_shown() {
             return None;
         }
@@ -684,7 +746,7 @@ impl App {
         self.advance_markdown_with_since(None);
     }
 
-    fn advance_markdown_with_since(&mut self, hold_since: Option<std::time::Instant>) {
+    fn advance_markdown_with_since(&mut self, hold_since: Option<web_time::Instant>) {
         let shown = self.markdown_shown_area().is_some();
         let Some(doc) = self.editor.active().filter(|_| shown) else {
             if self.preview.markdown.doc.is_some() {
@@ -716,7 +778,7 @@ impl App {
             md.pending = Some(revision);
             if md.parsed.is_none() && md.first_parse_since.is_none_or(|(s, _)| s != id) {
                 md.first_parse_since =
-                    Some((id, hold_since.unwrap_or_else(std::time::Instant::now)));
+                    Some((id, hold_since.unwrap_or_else(web_time::Instant::now)));
             }
             let (sender, proxy) = (md.sender.clone(), self.link.proxy.clone());
             plinth_editor::background::spawn(move || {
@@ -753,7 +815,7 @@ impl App {
             .as_ref()
             .map_or_else(|| rope.len_bytes(), |text| text.len());
         if md.parsed.is_none() && md.cost.is_none() && bytes <= INLINE_FIRST_PARSE_BYTES {
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             let text = reading.map_or_else(|| rope.to_string(), |text| text.to_string());
             let parsed = crate::frame_log::time_parse(|| markdown::parse(&text));
             md.cost = Some(started.elapsed());
@@ -766,11 +828,11 @@ impl App {
         }
         md.pending = Some(revision);
         if md.parsed.is_none() && md.first_parse_since.is_none_or(|(s, _)| s != id) {
-            md.first_parse_since = Some((id, hold_since.unwrap_or_else(std::time::Instant::now)));
+            md.first_parse_since = Some((id, hold_since.unwrap_or_else(web_time::Instant::now)));
         }
         let (sender, proxy) = (md.sender.clone(), self.link.proxy.clone());
         plinth_editor::background::spawn(move || {
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             let text = reading.map_or_else(|| rope.to_string(), |text| text.to_string());
             let parsed = markdown::parse(&text);
             let done = Done::Parsed(id, revision, parsed, started.elapsed());
@@ -836,7 +898,7 @@ impl App {
         if !first_small && md.cost.is_none_or(|c| c > INLINE_PARSE) {
             return false;
         }
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let parsed = crate::frame_log::time_parse(|| markdown::parse(&rope.to_string()));
         md.cost = Some(started.elapsed());
         md.pending = None;

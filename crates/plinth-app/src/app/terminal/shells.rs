@@ -208,12 +208,19 @@ impl App {
         if std::mem::replace(&mut self.terminal.shells_detected, true) {
             return;
         }
-        let Some(proxy) = self.link.proxy.clone() else {
+        #[cfg(target_arch = "wasm32")]
+        {
             return;
-        };
-        std::thread::spawn(move || {
-            let _ = proxy.send_event(UserEvent::TerminalShells(detect()));
-        });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let Some(proxy) = self.link.proxy.clone() else {
+                return;
+            };
+            std::thread::spawn(move || {
+                let _ = proxy.send_event(UserEvent::TerminalShells(detect()));
+            });
+        }
     }
 
     /// 返回配置的 `terminal.shell`，未设置时返回 `None`。
@@ -299,14 +306,21 @@ pub(crate) fn shell_quote(path: &std::path::Path) -> String {
     reason = "只访问本机：辅助进程与主程序在同一目录"
 )]
 pub(super) fn helper_path() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("PLINTH_PTY") {
-        return Some(path.into());
+    #[cfg(target_arch = "wasm32")]
+    {
+        return None;
     }
-    let exe = std::env::current_exe().ok()?;
-    let path = exe
-        .parent()?
-        .join(format!("plinth-pty{}", std::env::consts::EXE_SUFFIX));
-    path.exists().then_some(path)
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if let Some(path) = std::env::var_os("PLINTH_PTY") {
+            return Some(path.into());
+        }
+        let exe = std::env::current_exe().ok()?;
+        let path = exe
+            .parent()?
+            .join(format!("plinth-pty{}", std::env::consts::EXE_SUFFIX));
+        path.exists().then_some(path)
+    }
 }
 
 /// shell 集成脚本放在哪里（配置目录下的 `shell`）；`terminal.shellIntegration` 关了时不注入。

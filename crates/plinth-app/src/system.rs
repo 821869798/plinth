@@ -30,19 +30,27 @@ pub fn reveal_label() -> &'static str {
 ///
 /// 无法启动系统的打开命令（`open`、`rundll32`、`xdg-open`）时返回 `io::Error`。
 pub fn open_with_default_app(path: &Path) -> io::Result<()> {
-    if cfg!(target_os = "macos") {
-        spawn(Command::new("open").arg(path))
-    } else if cfg!(windows) {
-        // 不经过 `cmd /C start`：`cmd` 会解释参数中的 `&`、`|`、`%`，网址或文件名中的这些
-        // 字符可以拼出另一条命令。`url.dll` 的 `FileProtocolHandler` 按默认应用打开网址和文件，
-        // 参数原样交给它，不再经过任何解释。
-        spawn(
-            Command::new("rundll32.exe")
-                .arg("url.dll,FileProtocolHandler")
-                .arg(path),
-        )
-    } else {
-        spawn(Command::new("xdg-open").arg(path))
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = path;
+        return Err(io::Error::from(io::ErrorKind::Unsupported));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if cfg!(target_os = "macos") {
+            spawn(Command::new("open").arg(path))
+        } else if cfg!(windows) {
+            // 不经过 `cmd /C start`：`cmd` 会解释参数中的 `&`、`|`、`%`，网址或文件名中的这些
+            // 字符可以拼出另一条命令。`url.dll` 的 `FileProtocolHandler` 按默认应用打开网址和文件，
+            // 参数原样交给它，不再经过任何解释。
+            spawn(
+                Command::new("rundll32.exe")
+                    .arg("url.dll,FileProtocolHandler")
+                    .arg(path),
+            )
+        } else {
+            spawn(Command::new("xdg-open").arg(path))
+        }
     }
 }
 
@@ -126,6 +134,16 @@ pub fn openable_url(url: &str) -> bool {
         .is_some_and(|(scheme, _)| URL_SCHEMES.iter().any(|s| s.eq_ignore_ascii_case(scheme)))
 }
 
+#[cfg(target_arch = "wasm32")]
+static PENDING_OPEN_URLS: std::sync::Mutex<std::collections::VecDeque<String>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
+
+/// 取出一条待由浏览器宿主打开的外部链接。
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn take_open_url() -> Option<String> {
+    PENDING_OPEN_URLS.lock().ok().and_then(|mut q| q.pop_front())
+}
+
 /// 用系统的默认应用打开链接 `url`，只打开 [`URL_SCHEMES`] 中的协议。
 ///
 /// # Errors
@@ -139,6 +157,14 @@ pub fn open_url(url: &str) -> io::Result<()> {
             plinth_i18n::t!("common-link-scheme-not-allowed"),
         ));
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Ok(mut queue) = PENDING_OPEN_URLS.lock() {
+            queue.push_back(url.to_owned());
+        }
+        return Ok(());
+    }
+    #[cfg(not(target_arch = "wasm32"))]
     open_with_default_app(Path::new(url))
 }
 
@@ -186,37 +212,45 @@ pub fn move_to_trash(path: &Path) -> io::Result<()> {
 ///
 /// 无法启动系统的文件管理器命令时返回 `io::Error`；D-Bus 的调用在后台进行，不报告错误。
 pub fn reveal_in_file_manager(path: &Path) -> io::Result<()> {
-    if !path.exists() {
-        let folder = path.parent().unwrap_or(path);
-        return open_with_default_app(folder);
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = path;
+        return Err(io::Error::from(io::ErrorKind::Unsupported));
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if !path.exists() {
+            let folder = path.parent().unwrap_or(path);
+            return open_with_default_app(folder);
+        }
 
-    if cfg!(target_os = "macos") {
-        spawn(Command::new("open").arg("-R").arg(path))
-    } else if cfg!(windows) {
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            spawn(Command::new("explorer").raw_arg(explorer_select(path)))
-        }
-        #[cfg(not(windows))]
-        Ok(())
-    } else {
-        #[cfg(all(unix, not(target_os = "macos")))]
-        if !cfg!(test) {
-            let path = std::path::absolute(path)?;
-            std::thread::spawn(move || {
-                if show_items(&path).is_err() {
-                    let folder = path.parent().unwrap_or(&path);
-                    if let Err(e) = spawn(Command::new("xdg-open").arg(folder)) {
-                        eprintln!("plinth: 无法打开文件管理器：{e}");
+        if cfg!(target_os = "macos") {
+            spawn(Command::new("open").arg("-R").arg(path))
+        } else if cfg!(windows) {
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                spawn(Command::new("explorer").raw_arg(explorer_select(path)))
+            }
+            #[cfg(not(windows))]
+            Ok(())
+        } else {
+            #[cfg(all(unix, not(target_os = "macos")))]
+            if !cfg!(test) {
+                let path = std::path::absolute(path)?;
+                std::thread::spawn(move || {
+                    if show_items(&path).is_err() {
+                        let folder = path.parent().unwrap_or(&path);
+                        if let Err(e) = spawn(Command::new("xdg-open").arg(folder)) {
+                            eprintln!("plinth: 无法打开文件管理器：{e}");
+                        }
                     }
-                }
-            });
-            return Ok(());
+                });
+                return Ok(());
+            }
+            let folder = path.parent().unwrap_or(path);
+            spawn(Command::new("xdg-open").arg(folder))
         }
-        let folder = path.parent().unwrap_or(path);
-        spawn(Command::new("xdg-open").arg(folder))
     }
 }
 
@@ -251,6 +285,7 @@ fn show_items(path: &Path) -> zbus::Result<()> {
 /// 顺序即优先级：先是发行版设置的默认终端（Debian 系的替代项），再是各桌面环境自带的，
 /// 最后是 X 自带的。取第一个在环境变量 `PATH` 的目录中存在可执行文件的项；数量由这些候选项
 /// 决定。
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 const TERMINALS: [&str; 6] = [
     "x-terminal-emulator",
     "gnome-terminal",
@@ -269,40 +304,49 @@ const TERMINALS: [&str; 6] = [
 ///
 /// 无法启动终端程序时返回 `io::Error`。
 pub fn open_terminal(dir: &Path, app: Option<&str>) -> io::Result<()> {
-    if cfg!(target_os = "macos") {
-        // `open -a` 按应用名或应用路径（例如 `/Applications/…`）查找应用，并把 `dir` 作为待打开的
-        // 文档交给它；终端类应用据此在该目录下新建窗口。
-        let app = app.unwrap_or("Terminal");
-        spawn(Command::new("open").args(["-a", app]).arg(dir))
-    } else if cfg!(windows) {
-        let mut command = Command::new("cmd");
-        command
-            .args(["/C", "start", "", app.unwrap_or("cmd.exe")])
-            .current_dir(dir);
-        // 只借用 `cmd` 的 `start` 启动终端：`cmd` 自身不需要窗口，打开的终端有自己的窗口。
-        // `0x0800_0000` 是 `CREATE_NO_WINDOW`，即不为 `cmd` 创建控制台窗口。
-        #[cfg(windows)]
-        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
-        spawn(&mut command)
-    } else {
-        let app = app
-            .map(str::to_owned)
-            .or_else(|| std::env::var("TERMINAL").ok())
-            .or_else(|| {
-                let path = std::env::var_os("PATH")?;
-                TERMINALS
-                    .into_iter()
-                    .find(|name| std::env::split_paths(&path).any(|d| d.join(name).is_file()))
-                    .map(str::to_owned)
-            })
-            .unwrap_or_else(|| TERMINALS[0].to_owned());
-        spawn(Command::new(app).current_dir(dir))
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (dir, app);
+        return Err(io::Error::from(io::ErrorKind::Unsupported));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if cfg!(target_os = "macos") {
+            // `open -a` 按应用名或应用路径（例如 `/Applications/…`）查找应用，并把 `dir` 作为待打开的
+            // 文档交给它；终端类应用据此在该目录下新建窗口。
+            let app = app.unwrap_or("Terminal");
+            spawn(Command::new("open").args(["-a", app]).arg(dir))
+        } else if cfg!(windows) {
+            let mut command = Command::new("cmd");
+            command
+                .args(["/C", "start", "", app.unwrap_or("cmd.exe")])
+                .current_dir(dir);
+            // 只借用 `cmd` 的 `start` 启动终端：`cmd` 自身不需要窗口，打开的终端有自己的窗口。
+            // `0x0800_0000` 是 `CREATE_NO_WINDOW`，即不为 `cmd` 创建控制台窗口。
+            #[cfg(windows)]
+            std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+            spawn(&mut command)
+        } else {
+            let app = app
+                .map(str::to_owned)
+                .or_else(|| std::env::var("TERMINAL").ok())
+                .or_else(|| {
+                    let path = std::env::var_os("PATH")?;
+                    TERMINALS
+                        .into_iter()
+                        .find(|name| std::env::split_paths(&path).any(|d| d.join(name).is_file()))
+                        .map(str::to_owned)
+                })
+                .unwrap_or_else(|| TERMINALS[0].to_owned());
+            spawn(Command::new(app).current_dir(dir))
+        }
     }
 }
 
 /// 启动子进程，并在后台线程中等待其结束，避免留下僵尸进程。
 ///
 /// 测试中不实际启动：测试会模拟按键和菜单操作，真实启动会弹出文件管理器、浏览器或终端的窗口。
+#[cfg(not(target_arch = "wasm32"))]
 fn spawn(command: &mut Command) -> io::Result<()> {
     if cfg!(test) {
         return Ok(());
@@ -312,12 +356,17 @@ fn spawn(command: &mut Command) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(target_arch = "wasm32")]
+fn spawn(_command: &mut Command) -> io::Result<()> {
+    Err(io::Error::from(io::ErrorKind::Unsupported))
+}
+
 /// 返回当前本地时间：年、月、日、时、分、秒。
 #[cfg(unix)]
 #[allow(unsafe_code)] // localtime_r
 pub fn local_time() -> (i32, i32, i32, i32, i32, i32) {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let now = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs()) as libc::time_t;
     let mut tm = std::mem::MaybeUninit::<libc::tm>::zeroed();
     // SAFETY: `localtime_r` 只读 `now`、只写传入的结构体，失败时返回空指针。
@@ -342,6 +391,32 @@ pub fn local_time() -> (i32, i32, i32, i32, i32, i32) {
     let field = i32::from;
     let (y, mo, d) = (field(t.wYear), field(t.wMonth), field(t.wDay));
     (y, mo, d, field(t.wHour), field(t.wMinute), field(t.wSecond))
+}
+
+/// 返回当前日期时间：年、月、日、时、分、秒（`wasm32` 使用 UTC）。
+#[cfg(target_arch = "wasm32")]
+pub fn local_time() -> (i32, i32, i32, i32, i32, i32) {
+    let secs = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs()) as i64;
+    let days = secs.div_euclid(86_400);
+    let rem = secs.rem_euclid(86_400);
+    let hour = (rem / 3600) as i32;
+    let min = ((rem % 3600) / 60) as i32;
+    let sec = (rem % 60) as i32;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u32;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let mut year = i64::from(yoe) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as i32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as i32;
+    if month <= 2 {
+        year += 1;
+    }
+    (year as i32, month, day, hour, min, sec)
 }
 
 #[cfg(test)]

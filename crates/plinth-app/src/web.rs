@@ -2,6 +2,8 @@
 //!
 //! 应用内更新和 Markdown 网络图片都经过这里，跟随系统的代理设置。
 
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
+
 use std::process::Command;
 
 use plinth_i18n::t;
@@ -25,6 +27,7 @@ pub(crate) fn command(program: &str) -> Command {
 
 /// 运行 `curl` 的命令：跟随系统的代理，按代理的要求选认证方式；Windows 上查不到证书的吊销状态
 /// 时不算失败，证书链、主机名和有效期照常验证。
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn curl() -> Command {
     let mut curl = command("curl");
     curl.args(["-q", "--proxy-anyauth"]);
@@ -37,7 +40,7 @@ pub(crate) fn curl() -> Command {
 }
 
 /// 运行 `wget` 的命令：跟随系统的代理。
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
 pub(crate) fn wget() -> Command {
     let mut wget = command("wget");
     plinth_editor::proxy::apply(&mut wget);
@@ -165,8 +168,10 @@ pub(crate) fn redact(text: &str) -> String {
 /// # Errors
 ///
 /// 请求失败或超过上限时返回失败的原因。
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
 pub(crate) fn fetch(url: &str, timeout: u64, limit: Option<u64>) -> Result<Vec<u8>, Failure> {
+    use std::io;
+    use std::process::Stdio;
     let timeout = timeout.to_string();
     let within = limit.map(|limit| limit.to_string());
     let bound = within
@@ -202,8 +207,8 @@ pub(crate) fn fetch(url: &str, timeout: u64, limit: Option<u64>) -> Result<Vec<u
 
 /// 下载命令（`wget` 为真时是 `wget`，否则是 `curl`）失败的原因；`proxied` 见
 /// [`Failure::from_curl`]。
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn failure(output: &Output, wget: bool, proxied: bool) -> Failure {
+#[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
+pub(crate) fn failure(output: &std::process::Output, wget: bool, proxied: bool) -> Failure {
     let stderr = String::from_utf8_lossy(&output.stderr);
     let code = output.status.code();
     if wget {

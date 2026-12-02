@@ -89,13 +89,13 @@ fn the_editor_scrolls_sideways_by_its_scrollbar_and_by_dragging_past_the_edge() 
     let first = app.editor.active().unwrap().scroll_x;
     assert!(first > 0.0);
     app.pointer.drag_scrolled_at =
-        Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
+        Some(web_time::Instant::now() - std::time::Duration::from_millis(50));
     app.continue_drag_scroll();
     let doc = app.editor.active().unwrap();
     assert!(doc.scroll_x > first, "{first} → {}", doc.scroll_x);
     let head = doc.selection.head;
     app.pointer.drag_scrolled_at =
-        Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
+        Some(web_time::Instant::now() - std::time::Duration::from_millis(50));
     app.continue_drag_scroll();
     assert!(app.editor.active().unwrap().selection.head > head);
 
@@ -361,7 +361,7 @@ fn measure_minimap_jump() {
                 app.editor.active_mut().unwrap().scroll_line = app.max_scroll_line() * target;
                 let mut frames = Vec::new();
                 for _ in 0..12 {
-                    let started = std::time::Instant::now();
+                    let started = web_time::Instant::now();
                     paint(&mut app);
                     frames.push(started.elapsed().as_millis());
                 }
@@ -388,7 +388,7 @@ fn measure_minimap() {
     let mut app = app_with(&path, false);
     let frames = 60;
     let run = |app: &mut App| {
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         for i in 0..frames {
             app.editor.active_mut().unwrap().scroll_line = (i * 500) as f64;
             paint(app);

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use web_time::Instant;
 
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, WindowEvent};
@@ -536,7 +536,7 @@ impl Plinth {
     fn cancel_quit(&mut self) {
         self.quitting = None;
         // 为完成更新而发起的退出（`updates::restart`）被取消后，之后的退出不再启动新版本。
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
         crate::updates::cancel_restart();
         for slot in &mut self.windows {
             slot.app.closing.quit_requested = false;
@@ -951,7 +951,7 @@ impl ApplicationHandler<Envelope> for Plinth {
                 if on {
                     crate::macos::check_for_updates(false);
                 }
-                #[cfg(not(target_os = "macos"))]
+                #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
                 if on {
                     crate::updates::check();
                 }

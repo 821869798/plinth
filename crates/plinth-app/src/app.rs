@@ -21,6 +21,8 @@ mod snapshot;
 mod status;
 pub(crate) mod terminal;
 pub(crate) mod tickets;
+#[cfg(target_arch = "wasm32")]
+pub(crate) mod wasm_host;
 pub(crate) mod workspace;
 
 pub use animation::Clock;
@@ -86,7 +88,7 @@ use std::sync::{Arc, Mutex};
 // 只在 macOS 的系统回调（⌘Q 前是否询问）中读写。
 #[cfg(target_os = "macos")]
 use std::sync::atomic::Ordering;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
@@ -755,6 +757,8 @@ pub struct App {
     pub(crate) bars: editor::InputBars,
     /// 阅读时固定的词或短选区及其颜色编号，按标记时间从早到晚排列。
     pub(crate) word_highlights: Vec<(usize, WordHighlight)>,
+    /// AI 内容归属的窗口级开关缓存与近期粘贴上下文。
+    pub(crate) attribution: editor::attribution::AttributionState,
 
     // 快速打开
     /// 与磁盘的同步：目录的监视，以及文件在后台的读取、保存和改动。
