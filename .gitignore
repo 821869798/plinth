@@ -6,6 +6,8 @@ release/out/
 /docs/*
 !/docs/public/
 !/docs/ai-attribution.md
+!/docs/workspace-spec.md
+!/docs/AGENT_INSTALL.md
 .idea/
 .plinth/
 /references/

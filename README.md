@@ -91,6 +91,14 @@ Keep source materials next to your drafts without context-switching to external 
 - **Interactive JSON Graph**: Inspect nested configs and API payloads as a zoomable, collapsible node graph—or switch to split source + graph mode on click.
 - **Documents & Media**: Local previews for PNG/JPEG/GIF/WebP images, vector SVG, PDF (macOS / Windows), Word (`docx`), and spreadsheets (`xlsx` / `csv`).
 
+### Agent Connector, `plinth-cli` & AI Attribution
+
+Work alongside external coding agents (Claude Code, Codex, Cursor) without polluting your `.md` files:
+
+- **Headless CLI (`plinth-cli`)**: List, outline, read, and write workspace notes safely (`--expect-rev` optimistic locking, local write lock, `--dry-run`, `--json`), installable in one click via **Settings › Agent Connector** or [docs/AGENT_INSTALL.md](./docs/AGENT_INSTALL.md).
+- **Agent Skill (`skills/plinth/`)**: Install with `npx skills add Loosand/plinth` so any compatible agent learns the workspace contract immediately.
+- **AI Content Attribution (`.plinth/attribution/`)**: Optional Agent Trace-aligned sidecars and Claude Code / Codex / Cursor Hooks track AI spans without touching Markdown text, automatically splitting AI highlights back to human authorship as soon as you edit them in the editor.
+
 ---
 
 ## Performance

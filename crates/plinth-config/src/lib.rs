@@ -4,13 +4,16 @@
 //! [`Config::load_project`]；[`State`] 是程序维护的运行状态，存在 [`state_path`] 指向的
 //! `state.json` 中。写入都先写临时文件并落盘，再改名覆盖。
 
+pub mod attribution;
 mod config;
 pub mod files;
 mod font;
 mod json;
 mod state;
 mod version;
+pub mod workspace;
 
+pub use attribution::AttributionDocument;
 pub use config::{
     AutoSave, Backup, Config, FolderDrop, OptionAsMeta, RenderWhitespace, Saved, TextWidth,
     ThemeChoice, config_path,
@@ -23,3 +26,7 @@ pub use state::{
     state_path,
 };
 pub use version::compare_versions;
+pub use workspace::{
+    DEFAULT_GITIGNORE, MAX_SIDECAR_BYTES, WORKSPACE_DIR, WORKSPACE_SPEC_VERSION, WorkspaceLayout,
+    WorkspaceLock,
+};

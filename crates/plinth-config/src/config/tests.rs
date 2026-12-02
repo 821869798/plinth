@@ -184,10 +184,11 @@ fn bad_format_settings_are_reported_one_by_one() {
 }
 
 #[test]
-fn project_configs_only_read_the_format_section() {
+fn project_configs_read_format_and_attribution_sections() {
     let (config, problems) = Config::parse_project(
         r#"{
                 "format": { "onSave": true, "commands": { "TypeScript": "biome format --stdin-file-path={file}" } },
+                "attribution": { "enabled": true, "showHighlights": false },
                 "editor": { "size": 30 }
             }"#,
     );
@@ -196,8 +197,10 @@ fn project_configs_only_read_the_format_section() {
         config.format_commands.get("typescript").map(String::as_str),
         Some("biome format --stdin-file-path={file}")
     );
+    assert_eq!(config.attribution_enabled, Some(true));
+    assert_eq!(config.attribution_show_highlights, Some(false));
     assert_eq!(config.editor_size, None, "项目改不了编辑器的字号");
-    assert_eq!(problems, ["项目设置仅支持 format，已忽略 editor"]);
+    assert_eq!(problems, ["项目设置仅支持 format 和 attribution，已忽略 editor"]);
     assert!(!Config::parse_project("[]").1.is_empty());
 
     let dir = std::env::temp_dir().join(format!("plinth-project-config-{}", std::process::id()));
@@ -206,11 +209,18 @@ fn project_configs_only_read_the_format_section() {
     std::fs::create_dir_all(dir.join(".plinth")).unwrap();
     std::fs::write(
         project_config_path(&dir),
-        r#"{"format": {"onSave": false}}"#,
+        r#"{"format": {"onSave": false}, "attribution": {"enabled": false}}"#,
     )
     .unwrap();
     let (config, problems) = Config::load_project(&dir).unwrap();
-    assert_eq!((config.format_on_save, problems.len()), (Some(false), 0));
+    assert_eq!(
+        (
+            config.format_on_save,
+            config.attribution_enabled,
+            problems.len()
+        ),
+        (Some(false), Some(false), 0)
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -317,6 +327,8 @@ fn round_trips_through_json() {
         )]),
         fix_on_save: Some(true),
         fix_commands: BTreeMap::from([("python".to_string(), "ruff check --fix -".to_string())]),
+        attribution_enabled: Some(true),
+        attribution_show_highlights: Some(false),
     };
 
     let (parsed, problems) = Config::parse(&config.to_json());

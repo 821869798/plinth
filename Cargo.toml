@@ -80,6 +80,9 @@ unic-langid = "0.9"
 sys-locale = "0.3"
 # 声明式面板的 Flexbox 布局计算（仅启用 flexbox，不引入 CSS Grid 和解析器）。
 taffy = { version = "0.16", default-features = false, features = ["std", "taffy_tree", "flexbox"] }
+# 跨原生与 wasm32 的 Instant / SystemTime 实现（原生上直接重导出 std::time）。
+web-time = "1.1"
+wasm-bindgen = "=0.2.130"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

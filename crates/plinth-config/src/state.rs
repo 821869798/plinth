@@ -228,7 +228,7 @@ pub enum Tab {
 impl State {
     /// 读取指定文件中的状态；文件不存在、无法读取或格式不对时返回空状态。
     pub fn load_from(path: &Path) -> State {
-        std::fs::read_to_string(path)
+        plinth_backend::fs::read_to_string(path)
             .ok()
             .map(|text| State::parse(&text))
             .unwrap_or_default()
@@ -915,6 +915,7 @@ impl State {
     ///
     /// 写回失败时返回对应的 `std::io::Error`。
     pub fn update(path: &Path, change: impl FnOnce(&mut State)) -> (State, std::io::Result<()>) {
+        #[cfg(not(target_arch = "wasm32"))]
         let lock = path.parent().and_then(|dir| {
             std::fs::create_dir_all(dir).ok()?;
             let file = std::fs::OpenOptions::new()
@@ -929,6 +930,7 @@ impl State {
         let mut state = State::load_from(path);
         change(&mut state);
         let result = state.save_to(path);
+        #[cfg(not(target_arch = "wasm32"))]
         drop(lock);
         (state, result)
     }

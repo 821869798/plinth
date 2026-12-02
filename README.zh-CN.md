@@ -91,6 +91,14 @@
 - **交互式 JSON 结构图**：以可缩放、可拖拽、可折叠节点的关系图查看配置文件或结构化数据，并支持源码 / 分栏 / 结构图自由切换。
 - **多格式文档与媒体预览**：内置 PNG/JPEG/GIF/WebP 图片、矢量 SVG、PDF（macOS / Windows）、Word（`docx`）与表格（`xlsx` / `csv`）本地预览。
 
+### 连接 Agent、`plinth-cli` 与 AI 内容归属
+
+让 Claude Code、Codex、Cursor 等外部 Agent 无侵入地读写你的本地笔记库，同时保持 `.md` 正文 100% 纯净：
+
+- **无 GUI 命令行工具（`plinth-cli`）**：支持 `ls`、`outline`、`read`、`write`（`--expect-rev` 乐观锁、本机写锁、`--dry-run` 差分与 `--json` 输出），可在 **设置 › 连接 Agent** 一键安装，或参考 [docs/AGENT_INSTALL.md](./docs/AGENT_INSTALL.md)。
+- **通用 Skill（`skills/plinth/`）**：运行 `npx skills add Loosand/plinth` 即可让 Agent 掌握工作区规范与 CLI 用法。
+- **AI 内容归属与 Hooks（`.plinth/attribution/`）**：通过可选的工作区 sidecar 与 Claude Code / Codex / Cursor 原生 Hook 自动记录外部 AI 改动区间；在编辑器中手动改写 AI 段落时，新输入文字会即时拆回人类归属，不向 `.md` 正文写入任何标注块。
+
 ---
 
 ## 性能实测

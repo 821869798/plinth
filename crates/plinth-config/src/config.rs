@@ -210,6 +210,10 @@ pub struct Config {
     ///
     /// 没写的语言自动选择工具。
     pub fix_commands: BTreeMap<String, String>,
+    /// 是否启用 AI 内容归属记录与展示，默认为否。
+    pub attribution_enabled: Option<bool>,
+    /// 启用 AI 内容归属时，是否在编辑区展示归属视觉标记；未设置时跟随 `attribution_enabled`。
+    pub attribution_show_highlights: Option<bool>,
 }
 
 impl Config {
@@ -268,7 +272,7 @@ impl Config {
     ///
     /// 文件不存在时返回默认值，不报告问题。
     pub fn load_from(path: &Path) -> (Config, Vec<String>) {
-        match std::fs::read_to_string(path) {
+        match plinth_backend::fs::read_to_string(path) {
             Ok(text) => Config::parse(&text),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Config::default(), Vec::new()),
             Err(e) => (
@@ -278,11 +282,12 @@ impl Config {
         }
     }
 
-    /// 读取项目配置（`root` 下的 `.plinth/config.json`），只认 `format` 一节，其他内容报告后忽略。
+    /// 读取项目配置（`root` 下的 `.plinth/config.json`），支持 `format` 与 `attribution` 两节，
+    /// 其他内容报告后忽略。
     ///
     /// 文件不存在时返回 `None`；无法读取或无法理解的部分与用户配置相同，退回默认值并报告。
     pub fn load_project(root: &Path) -> Option<(Config, Vec<String>)> {
-        let text = match std::fs::read_to_string(project_config_path(root)) {
+        let text = match plinth_backend::fs::read_to_string(project_config_path(root)) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
             Err(e) => {
@@ -303,10 +308,22 @@ impl Config {
             return (config, problems);
         };
         for (key, value) in object {
-            if key == "format" {
-                Self::read_section(&mut config, "format", Self::FORMAT, value, &mut problems);
-            } else {
-                problems.push(t!("config-project-unsupported-key", key = key.as_str()));
+            match key.as_str() {
+                "format" => {
+                    Self::read_section(&mut config, "format", Self::FORMAT, value, &mut problems);
+                }
+                "attribution" => {
+                    Self::read_section(
+                        &mut config,
+                        "attribution",
+                        Self::ATTRIBUTION,
+                        value,
+                        &mut problems,
+                    );
+                }
+                _ => {
+                    problems.push(t!("config-project-unsupported-key", key = key.as_str()));
+                }
             }
         }
         (config, problems)
@@ -321,7 +338,7 @@ impl Config {
     ///
     /// 原文件无法读取、备份失败、目录创建失败、没有写权限或磁盘错误时返回 `std::io::Error`。
     pub fn save_to(&self, path: &Path, base: &Config) -> std::io::Result<Saved> {
-        let old = match std::fs::read(path) {
+        let old = match plinth_backend::fs::read(path) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(e) => return Err(e),
@@ -337,7 +354,10 @@ impl Config {
         let mut backup = None;
         if original.is_none() || comments {
             let path = path.with_extension("json.bak");
-            std::fs::write(&path, &old)?;
+            if let Some(parent) = path.parent() {
+                plinth_backend::fs::create_dir_all(parent)?;
+            }
+            plinth_backend::fs::write(&path, &old)?;
             backup = Some(Backup { path, comments });
         }
         let text = self.render(original.map(|root| (root, base)));
@@ -375,7 +395,7 @@ pub fn config_path() -> Option<PathBuf> {
 
 /// 返回项目配置文件的路径：`root`（打开的目录）下的 `.plinth/config.json`。
 pub(crate) fn project_config_path(root: &Path) -> PathBuf {
-    root.join(".plinth").join("config.json")
+    crate::workspace::WorkspaceLayout::new(root).config_path()
 }
 
 /// 一项设置在配置文件里的写法：键名、读入和写回。
@@ -428,6 +448,7 @@ impl Config {
         ("network", Self::NETWORK),
         ("keyboard", Self::KEYBOARD),
         ("format", Self::FORMAT),
+        ("attribution", Self::ATTRIBUTION),
     ];
 
     /// 顶层的单值设置，写在各节之后。
@@ -912,6 +933,12 @@ impl Config {
             },
             write: |config| commands_json(&config.fix_commands),
         },
+    ];
+
+    /// `attribution` 一节，用户配置和项目配置共用。
+    const ATTRIBUTION: &[Field<Self>] = &[
+        bool_field!("enabled", attribution_enabled),
+        bool_field!("showHighlights", attribution_show_highlights),
     ];
 
     /// 在 `fields` 中找键名为 `key` 的一项。
