@@ -23,15 +23,12 @@ Requires:       libxkbcommon-x11.so.0()(64bit)
 Requires:       libwayland-client.so.0()(64bit)
 Recommends:     (dejavu-sans-fonts or dejavu-fonts)
 
-# Ship the release binaries as built: no stripping and no debug package. The remote servers are
-# static programs for two architectures, uploaded to other hosts and never run here.
+# Ship the release binaries as built: no stripping and no debug package.
 %global debug_package %{nil}
 # There is no %changelog to take a build date from; the release notes live on github.com/Loosand/plinth.
 %global source_date_epoch_from_changelog 0
 %global __os_install_post %{nil}
 %global _build_id_links none
-%global __requires_exclude_from ^%{_prefix}/lib/plinth/.*$
-%global __provides_exclude_from ^%{_prefix}/lib/plinth/.*$
 
 %description
 A native Rust editor with its own rendering engine, Git integration and terminal.
@@ -39,7 +36,6 @@ A native Rust editor with its own rendering engine, Git integration and terminal
 %install
 src=%{plinth_files}
 install -Dm755 "$src/plinth" "$src/plinth-pty" -t %{buildroot}%{_bindir}
-install -Dm755 "$src"/plinth-server-Linux-* -t %{buildroot}%{_prefix}/lib/plinth
 install -Dm644 "$src/plinth.desktop" "$src/plinth-url-handler.desktop" \
   -t %{buildroot}%{_datadir}/applications
 install -Dm644 "$src/plinth.png" %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/plinth.png
@@ -51,7 +47,6 @@ install -Dm644 "$src/LICENSE" "$src/NOTICE" -t %{buildroot}%{_datadir}/licenses/
 %files
 %{_bindir}/plinth
 %{_bindir}/plinth-pty
-%{_prefix}/lib/plinth
 %{_datadir}/applications/plinth.desktop
 %{_datadir}/applications/plinth-url-handler.desktop
 %{_datadir}/icons/hicolor/256x256/apps/plinth.png

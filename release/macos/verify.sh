@@ -104,11 +104,6 @@ verify_app() {
     echo "  $(basename "$binary"): $archs, macOS $minos+"
   done
 
-  # The remote server for each Linux architecture, uploaded to hosts on connection.
-  for binary in plinth-server-Linux-x86_64 plinth-server-Linux-aarch64; do
-    [[ -f "$app/Contents/Resources/$binary" ]] || fail "$binary is missing from Resources"
-  done
-
   for name in LICENSE NOTICE; do
     [[ -s "$app/Contents/Resources/$name" ]] || fail "$name is missing from Resources"
   done

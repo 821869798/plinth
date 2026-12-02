@@ -165,35 +165,6 @@ fn configured_roots_starting_with_a_tilde_use_the_given_home() {
     );
 }
 
-/// 配置的目录与仓库不在同一系统中时用默认位置；对发行版中的仓库，`~/` 指发行版内的主目录。
-#[cfg(windows)]
-#[test]
-fn configured_roots_on_another_system_are_not_used() {
-    let main = Path::new(r"\\wsl.localhost\Ubuntu\home\me\plinth");
-    let beside = Path::new(r"\\wsl.localhost\Ubuntu\home\me\plinth.worktrees");
-    assert_eq!(worktree_parent(main, Some(r"D:\trees"), None), beside);
-    let windows_home = Path::new(r"C:\Users\me");
-    assert_eq!(
-        worktree_parent(main, Some("~/trees"), Some(windows_home)),
-        beside
-    );
-    let linux_home = Path::new(r"\\wsl.localhost\Ubuntu\home\me");
-    assert_eq!(
-        worktree_parent(main, Some("~/trees"), Some(linux_home)),
-        linux_home.join("trees").join("plinth")
-    );
-    // 发行版内的绝对路径接在仓库的访问路径上，仍在同一发行版中。
-    assert_eq!(
-        worktree_parent(main, Some("/srv/trees"), None),
-        Path::new(r"\\wsl.localhost\Ubuntu\srv\trees\plinth")
-    );
-    let local = Path::new(r"C:\work\plinth");
-    assert_eq!(
-        worktree_parent(local, Some(r"\\wsl.localhost\Ubuntu\trees"), None),
-        Path::new(r"C:\work\plinth.worktrees")
-    );
-}
-
 /// `git` 不认识 `worktree list -z`（2.36 以前）时改用以换行分隔的输出，结果相同。
 #[cfg(unix)]
 #[test]

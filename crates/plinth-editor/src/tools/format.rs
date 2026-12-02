@@ -431,17 +431,10 @@ impl Plan {
         self.args.iter().any(|a| a == "--fix-dry-run")
     }
 
-    /// 返回工具所在环境下的文件路径、所在目录和 WSL 位置。
-    fn target_paths(&self) -> (PathBuf, &Path, Option<crate::wsl::Location>, bool) {
-        let remote = plinth_backend::is_remote(&self.file);
-        let place = crate::wsl::locate_here(&self.file);
-        let file = match &place {
-            Some(place) => PathBuf::from(&place.path),
-            None if remote => PathBuf::from(plinth_backend::native_lossy(&self.file).into_owned()),
-            None => self.file.clone(),
-        };
+    /// 返回文件路径和所在目录。
+    fn target_paths(&self) -> (&Path, &Path) {
         let dir = self.file.parent().unwrap_or(Path::new("/"));
-        (file, dir, place, remote)
+        (&self.file, dir)
     }
 
     /// 是否 `command` 把 `{file}` 当成要处理的文件交给了工具（`gofmt {file}`），而不是某个
@@ -553,10 +546,6 @@ struct Shared {
     shell: Shell,
     /// 已通过 xcrun 查询过的程序及其结果，每个程序只查询一次。
     xcrun: Mutex<Vec<(String, Option<PathBuf>)>>,
-    /// 在 WSL 发行版中查找程序的最近一次结果：（发行版，程序名，路径）。
-    ///
-    /// 设置页不等待查询（[`Formatter::peek`]），由这里回答；格式化时每次重新查找并更新。
-    wsl: Mutex<Vec<(String, String, Option<PathBuf>)>>,
 }
 
 impl Default for Formatter {
@@ -575,7 +564,6 @@ impl Formatter {
         Formatter(Arc::new(Shared {
             shell,
             xcrun: Mutex::new(Vec::new()),
-            wsl: Mutex::new(Vec::new()),
         }))
     }
 
@@ -647,44 +635,14 @@ impl Formatter {
     pub fn resolve(&self, plan: &Plan) -> Result<Plan, FormatError> {
         let found = |name: &str| {
             let program = Program::Search(name.to_owned());
-            Some(self.locate_for(&plan.file, &program).is_some())
+            Some(self.locate(&program).is_some())
         };
         plan.settle(found).expect("每个程序都问到了")
     }
 
     /// 与 [`Formatter::resolve`] 相同，但不等待：还不知道装了哪个时返回 `None`（设置页使用）。
     pub fn peek(&self, plan: &Plan) -> Option<Result<Plan, FormatError>> {
-        // 查询发行版要启动进程，这里不等待：回答此前查到的结果，没有查过时为 `None`，由调用方
-        // 在后台线程上调用 [`Formatter::resolve`] 之后再问。
-        if let Some(place) = crate::wsl::locate_here(&plan.file) {
-            return plan.settle(|name| self.wsl_asked(&place.distro, name).map(|p| p.is_some()));
-        }
         plan.settle(|name| self.has(name))
-    }
-
-    /// 返回此前在发行版 `distro` 中查找程序 `name` 的结果；没有查过时返回 `None`。
-    fn wsl_asked(&self, distro: &str, name: &str) -> Option<Option<PathBuf>> {
-        let asked = self.0.wsl.lock().unwrap_or_else(PoisonError::into_inner);
-        let found = asked.iter().find(|(d, n, _)| d == distro && n == name);
-        found.map(|(_, _, path)| path.clone())
-    }
-
-    /// 记下在发行版 `distro` 中查找程序 `name` 的结果。
-    fn wsl_found(&self, distro: &str, name: &str, path: Option<&Path>) {
-        let mut asked = self.0.wsl.lock().unwrap_or_else(PoisonError::into_inner);
-        asked.retain(|(d, n, _)| !(d == distro && n == name));
-        asked.push((
-            distro.to_owned(),
-            name.to_owned(),
-            path.map(Path::to_path_buf),
-        ));
-    }
-
-    /// 丢弃在发行版中查到的结果：之后的 [`Formatter::peek`] 重新等待查询，新安装的工具得以
-    /// 发现。
-    pub fn forget_wsl(&self) {
-        let mut asked = self.0.wsl.lock().unwrap_or_else(PoisonError::into_inner);
-        asked.clear();
     }
 
     /// 返回要运行的程序所在的路径；找不到时返回 `None`。
@@ -696,37 +654,6 @@ impl Formatter {
                 is_executable(path).then(|| path.clone())
             }
             Program::Search(name) => self.in_path(name).or_else(|| self.xcrun(name)),
-        }
-    }
-
-    /// 返回格式化 `file` 时要运行的程序：`file` 位于 WSL 发行版中时在发行版内查找，返回发行版内的
-    /// 路径；位于远端主机上时在那台主机上查找，返回那里的路径；其余情况同 [`Formatter::locate`]。
-    fn locate_for(&self, file: &Path, program: &Program) -> Option<PathBuf> {
-        if let Some(at) = plinth_backend::locate(file) {
-            return match program {
-                // 命令里写的绝对路径是那台主机上的路径。
-                Program::Project { path, .. } | Program::Path(path) => {
-                    let native = plinth_backend::native_lossy(path).into_owned();
-                    let on_host = plinth_backend::virtual_path(&at.target, native.as_bytes());
-                    is_executable(&on_host).then(|| PathBuf::from(native))
-                }
-                Program::Search(name) => crate::remote_env::find_program(file, name),
-            };
-        }
-        let Some(place) = crate::wsl::locate_here(file) else {
-            return self.locate(program);
-        };
-        match program {
-            Program::Project { path, .. } | Program::Path(path) => is_executable(path)
-                .then(|| crate::wsl::locate_here(path))
-                .flatten()
-                .map(|program| PathBuf::from(program.path)),
-            Program::Search(name) => {
-                let path = crate::wsl::login_path(&place.distro);
-                let found = crate::wsl::find_program(&place.distro, path.as_deref(), name);
-                self.wsl_found(&place.distro, name, found.as_deref());
-                found
-            }
         }
     }
 
@@ -764,9 +691,9 @@ impl Formatter {
     pub fn run(&self, job: Job, cancel: &Cancel) -> Result<Formatted, FormatError> {
         let plan = &self.resolve(&job.plan)?;
         let tool = plan.tool().into_owned();
-        let (file, dir, place, remote) = plan.target_paths();
-        let args = plan.expanded_args(&file)?;
-        let program = self.locate_for(&plan.file, &plan.program).ok_or_else(|| {
+        let (file, dir) = plan.target_paths();
+        let args = plan.expanded_args(file)?;
+        let program = self.locate(&plan.program).ok_or_else(|| {
             let message = match &plan.auto {
                 Some((preset, Some(reason))) => {
                     let (preset, reason, tool) = (*preset, reason.as_str(), tool.as_str());
@@ -791,33 +718,11 @@ impl Formatter {
             .find(|d| plinth_backend::fs::is_dir(d))
             .unwrap_or(Path::new("/"));
 
-        let mut command = match place.zip(crate::wsl::locate_here(cwd)) {
-            Some((place, cwd)) => {
-                let mut command = self.0.shell.command(Path::new("wsl.exe"));
-                let path = crate::wsl::login_path(&place.distro);
-                crate::wsl::enter_login(&mut command, &place.distro, &cwd.path, path.as_deref());
-                command.env("WSLENV", crate::wsl::FORMAT_ENV).arg(&program);
-                command
-            }
-            // 远端的工具在那台主机上运行（工作目录在远端时由 `process::run` 交给远端）：不带
-            // 本机的环境，`PATH` 用那台主机上登录 shell 的，工具由此找到它依赖的程序。
-            None if remote => {
-                let mut command = std::process::Command::new(&program);
-                command.current_dir(cwd);
-                if let Some(path) = crate::remote_env::login_path(cwd) {
-                    command.env("PATH", path);
-                }
-                command
-            }
-            None => {
-                let mut command = self.0.shell.command(&program);
-                command.current_dir(cwd);
-                command
-            }
-        };
+        let mut command = self.0.shell.command(&program);
         command
+            .current_dir(cwd)
             .args(&args)
-            .env("PLINTH_FILE", &file)
+            .env("PLINTH_FILE", file)
             .stderr(Stdio::piped());
 
         // 工具收到的内容统一为 LF，使只用 CR 换行的旧文件不会被当作一整行；输出再转换回文件

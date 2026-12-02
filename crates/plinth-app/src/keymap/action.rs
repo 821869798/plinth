@@ -30,8 +30,6 @@ pub enum Action {
     OpenFolder,
     /// 把一个目录加为窗口的附加目录。
     AddFolder,
-    RemoteConnect,
-    RemoteDisconnect,
     OpenRecent,
     Save,
     SaveAs,
@@ -342,8 +340,6 @@ pub enum Module {
     Git,
     /// 终端模块。
     Terminal,
-    /// 远程模块。
-    Remote,
 }
 
 impl Action {
@@ -388,8 +384,6 @@ impl Action {
             OpenFile => t!("cmd-open-file"),
             OpenFolder => t!("cmd-open-folder"),
             AddFolder => t!("cmd-add-folder"),
-            RemoteConnect => t!("cmd-remote-connect"),
-            RemoteDisconnect => t!("cmd-remote-disconnect"),
             OpenRecent => t!("cmd-open-recent"),
             Save => t!("cmd-save"),
             SaveAs => t!("cmd-save-as"),
@@ -667,7 +661,7 @@ impl Action {
             | RecordKeys
             | InstallShellCommand
             | UninstallShellCommand => Group::General,
-            NewFile | OpenFile | OpenFolder | AddFolder | RemoteConnect | RemoteDisconnect
+            NewFile | OpenFile | OpenFolder | AddFolder
             | Save | SaveAs | CloseTab | CloseOtherTabs | CloseAllTabs | ReopenClosed | NextTab
             | PreviousTab | CloseFolder | CloseWindow | CopyPath | CopyRelativePath
             | RevealInFinder | CopyActivePath | CopyKeyPath | RevealActiveFile | OpenInTerminal
@@ -1054,7 +1048,6 @@ impl Action {
             | Action::NextError
             | Action::PreviousError
             | Action::SendToTerminal => Some(Module::Terminal),
-            Action::RemoteConnect | Action::RemoteDisconnect => Some(Module::Remote),
             _ => None,
         }
     }
@@ -1145,8 +1138,6 @@ pub const ACTIONS: &[Action] = {
         OpenFile,
         OpenFolder,
         AddFolder,
-        RemoteConnect,
-        RemoteDisconnect,
         OpenRecent,
         Save,
         SaveAs,

@@ -758,11 +758,7 @@ impl App {
         };
 
         let collapsed = at.filter(|&at| !ws.rows()[at].expanded);
-        let (index, field) = if notebook
-            && kind == EntryKind::File
-            && contents.is_none()
-            && !plinth_backend::is_remote(&dir)
-        {
+        let (index, field) = if notebook && kind == EntryKind::File && contents.is_none() {
             // Reveal the sorted slot immediately so the focused field isn't clipped by the fold animation.
             if let Some(at) = collapsed {
                 ws.toggle(at);
@@ -881,13 +877,9 @@ impl App {
             Some(_) => EntryKind::File,
             None => entry.kind,
         };
-        let create = move || {
-            plinth_editor::create_at(&root, &dir, &name, kind, contents.as_deref().unwrap_or(&[]))
-        };
-        let at = entry.dir.clone();
-        self.file_work(&at, create, move |app, created| {
-            app.entry_created(entry, created);
-        });
+        let created =
+            plinth_editor::create_at(&root, &dir, &name, kind, contents.as_deref().unwrap_or(&[]));
+        self.entry_created(entry, created);
     }
 
     /// 新建完成：成功时更新文件树并打开新建的文件，失败时恢复输入行并显示原因。

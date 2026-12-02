@@ -175,16 +175,6 @@ pub enum MenuCommand {
     /// 项目菜单：新建窗口。
     NewWindow,
     OpenFolder,
-    /// 项目菜单：打开 WSL 发行版中的目录。
-    OpenWslFolder(usize),
-    /// 项目菜单：连接到 SSH 主机，输入主机和目录。
-    RemoteConnect,
-    /// 项目菜单的 SSH 子菜单：连接 `ssh` 配置中的第几个主机（见 `remote::hosts`）。
-    RemoteHost(usize),
-    /// 项目菜单的 SSH 子菜单：连接没有列出的主机。
-    RemoteOther,
-    /// 项目菜单：关闭打开的远端目录并断开到该主机的连接。
-    RemoteDisconnect,
     CloseFolder,
     /// 提交视图「⋯」：新建工作树（输入新分支的名字）。
     NewWorktree,
@@ -203,8 +193,6 @@ pub enum MenuCommand {
     Cut,
     Copy,
     Paste,
-    /// 远端的文件树：把这一项（多选时选中的各项）下载到本机的一个目录。
-    Download,
     GoToDefinition,
     FindReferences,
     /// 在当前行添加书签。
@@ -531,7 +519,6 @@ impl MenuCommand {
             MenuCommand::CopyReference => t!("cmd-copy-reference"),
             MenuCommand::Rename => t!("cmd-rename-file"),
             MenuCommand::Delete => t!("cmd-delete-file"),
-            MenuCommand::Download => t!("menu-download"),
             MenuCommand::Close => t!("common-close"),
             MenuCommand::CloseOthers => t!("cmd-close-other-tabs"),
             MenuCommand::SplitRight => t!("cmd-split-right"),
@@ -739,15 +726,6 @@ impl MenuCommand {
                 .get(i)
                 .map_or("", |&choice| crate::layout::text_width_label(choice)),
             MenuCommand::OpenFolder => t!("cmd-open-folder"),
-            MenuCommand::OpenWslFolder(i) => crate::system::wsl_distributions()
-                .get(i)
-                .map_or("", String::as_str),
-            MenuCommand::RemoteConnect => t!("workspace-remote-menu"),
-            MenuCommand::RemoteHost(i) => (crate::app::remote::hosts().get(i))
-                .copied()
-                .unwrap_or_default(),
-            MenuCommand::RemoteOther => t!("workspace-remote-other"),
-            MenuCommand::RemoteDisconnect => t!("workspace-remote-disconnect"),
             MenuCommand::CloseFolder => t!("cmd-close-folder"),
             MenuCommand::Cut => t!("cmd-cut"),
             MenuCommand::Copy => t!("cmd-copy"),

@@ -323,10 +323,6 @@ impl App {
                     self.state.recent.len().min(plinth_config::RECENT_IN_MENU),
                     current,
                     root.is_some(),
-                    crate::system::wsl_distributions().len(),
-                    // 每次打开菜单重新读取：用户可能刚修改了 `ssh` 配置。
-                    (self.remote_enabled()).then(crate::app::remote::refresh_hosts),
-                    root.is_some_and(plinth_backend::is_remote),
                 ));
                 self.add_folder_entries(&mut menu);
                 menu
@@ -681,21 +677,6 @@ impl App {
             MenuTarget::TagOps(index) => {
                 crate::app::git::branch::tag_ops(*index, self.git.branch.running.is_some())
             }
-        };
-
-        // 菜单所指的文件在远端主机上：不列出只能在本机执行的项。
-        let place = match &target {
-            MenuTarget::Tree(path) => path.as_deref().or(self.editor.root()),
-            MenuTarget::Tab(id) => (self.editor.document(*id)).and_then(|d| d.path.as_deref()),
-            MenuTarget::CommitFile(path) | MenuTarget::LogFile(_, path) => Some(path.as_path()),
-            _ => None,
-        };
-        let entries = match place {
-            Some(path) if plinth_backend::is_remote(path) => {
-                let mounted = self.local_folder(path).is_some();
-                without_local_only(entries, self.terminal_enabled(), mounted)
-            }
-            _ => entries,
         };
 
         // 菜单上显示的快捷键按菜单弹出的位置取：文件树中取文件树的键位，编辑区中取编辑区的键位。

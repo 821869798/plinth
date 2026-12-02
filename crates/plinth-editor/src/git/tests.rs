@@ -242,15 +242,6 @@ fn an_upstream_that_no_longer_exists_counts_as_none() {
 }
 
 #[test]
-fn failures_read_utf16_messages_from_wsl() {
-    let message: Vec<u8> = "There is no distribution\r\n"
-        .encode_utf16()
-        .flat_map(u16::to_le_bytes)
-        .collect();
-    assert_eq!(failure(&message), "There is no distribution");
-}
-
-#[test]
 fn failures_pick_the_line_that_explains() {
     let push = b"To github.com:a/b.git\n ! [rejected]        main -> main (fetch first)\n\
                      error: failed to push some refs to 'github.com:a/b.git'\nhint: Updates were rejected\n";
@@ -503,17 +494,6 @@ fn runs_the_real_git() {
 /// 还没有提交过的仓库里只提交一部分；提交被拒绝时暂存区恢复原样；取内容时「没有该文件」
 /// 与真正的失败可以区分开。
 ///
-/// 找不到 `git` 时跳过。
-#[test]
-fn the_exit_code_of_test_decides_the_file_mode() {
-    assert_eq!(mode_from_test(Some(0)), Some("100755"));
-    assert_eq!(mode_from_test(Some(1)), Some("100644"));
-    // 发行版不存在、`wsl.exe` 启动失败、进程被信号终止时查询失败，不按不可执行处理。
-    assert_eq!(mode_from_test(Some(2)), None);
-    assert_eq!(mode_from_test(Some(-1)), None);
-    assert_eq!(mode_from_test(None), None);
-}
-
 #[test]
 fn risks_only_count_repository_settings_that_run_commands() {
     let out = b"global\0core.pager\nless\0local\0core.fsmonitor\ntrue\0local\0user.name\nt\0\
@@ -859,54 +839,6 @@ fn inherited_repository_variables_do_not_redirect_git() {
     let status = git.status(&dir, &Cancel::default()).unwrap();
     assert_eq!(status.entries, []);
     assert_eq!(status.head, Some(Head::Branch("main".into())));
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// 回归：`WSLENV` 列出而未设置的变量进入发行版后取空字符串；启动前去掉这些变量，普通查询
-/// 仍使用仓库自己的暂存区。
-#[test]
-fn unset_wsl_variables_do_not_select_an_empty_index() {
-    let Some(git) = real_git() else {
-        return;
-    };
-    let dir = crate::test_util::scratch("git-wsl-index");
-    let cancel = Cancel::default();
-    let sh = |args: &[&str]| {
-        let mut command = git.command(&dir);
-        command.args(args);
-        git.run(&mut command, STATUS_TIMEOUT, &cancel).unwrap()
-    };
-    sh(&["init", "-q", "-b", "main"]);
-    std::fs::write(dir.join("a.rs"), "one\n").unwrap();
-    sh(&["add", "."]);
-    sh(&["commit", "-q", "-m", "first"]);
-
-    // 模拟 `wsl.exe`：启动前去掉未设置的变量，`WSLENV` 中剩下的变量若未设置，在发行版内
-    // 取空字符串。
-    let mut command = git.command(&dir);
-    command.env("WSLENV", crate::wsl::GIT_ENV);
-    crate::tools::shell::process::drop_unset_wslenv(&mut command);
-    let list = (command.get_envs())
-        .find(|(key, _)| *key == "WSLENV")
-        .and_then(|(_, value)| value)
-        .map(|value| value.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    assert!(
-        !list.split(':').any(|name| name == "GIT_INDEX_FILE"),
-        "{list}"
-    );
-    for name in list.split(':').filter(|name| !name.is_empty()) {
-        let set = command
-            .get_envs()
-            .any(|(key, value)| key == name && value.is_some());
-        if !set {
-            command.env(name, "");
-        }
-    }
-    command.env_remove("WSLENV");
-    command.args(["status", "--porcelain=v2", "-z"]);
-    let stdout = git.run(&mut command, STATUS_TIMEOUT, &cancel).unwrap();
-    assert!(parse_status(&stdout, &dir).unwrap().entries.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1260,75 +1192,6 @@ fn publishing_a_branch_pushes_to_origin_before_other_remotes() {
     assert!(!pushed(&fork), "推到了按名字排在前面的远程");
 
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// 远端主机上的仓库：`git` 在远端运行，输出中的路径换回该连接上的虚拟路径。
-#[cfg(unix)]
-#[test]
-fn a_repository_on_a_remote_host_is_read_through_its_connection() {
-    use std::os::unix::ffi::OsStrExt;
-
-    let Ok(git) = Git::find(&Shell::with_vars(std::env::vars_os().collect())) else {
-        return;
-    };
-    let root = crate::test_util::scratch("git-remote");
-    let sh = |args: &[&str]| {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-            .args(["-c", "commit.gpgsign=false"])
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "git {args:?}");
-    };
-    sh(&["init", "-q", "-b", "main"]);
-    std::fs::create_dir(root.join("src")).unwrap();
-    std::fs::write(root.join("src/a.txt"), "one\n").unwrap();
-    sh(&["add", "."]);
-    sh(&["commit", "-q", "-m", "first"]);
-    std::fs::write(root.join("src/a.txt"), "two\n").unwrap();
-    std::fs::write(root.join("new file.txt"), "x").unwrap();
-
-    let target = crate::test_util::loopback("git-remote");
-    let far = plinth_backend::virtual_path(&target, root.as_os_str().as_bytes());
-    let cancel = Cancel::default();
-    assert_eq!(find_root(&far.join("src")), Some(far.clone()));
-
-    // 状态中的路径是该连接上的虚拟路径，可以直接用于打开文件。
-    let status = git.status(&far, &cancel).unwrap();
-    let paths: Vec<_> = status.entries.iter().map(|e| e.path.clone()).collect();
-    assert_eq!(paths, [far.join("src/a.txt"), far.join("new file.txt")]);
-    assert!(status.oid.is_some());
-    assert_eq!(
-        plinth_backend::fs::read(&paths[0]).unwrap(),
-        b"two\n",
-        "工作区的内容经文件操作读取"
-    );
-    // `HEAD` 中的内容：路径换成相对于仓库的写法传给远端的 `git`。
-    let committed = git.head_content(&far, &far.join("src/a.txt"), &cancel);
-    assert_eq!(committed.unwrap().as_deref(), Some(b"one\n".as_slice()));
-    assert_eq!(
-        git.head_content(&far, &far.join("new file.txt"), &cancel),
-        Ok(None)
-    );
-    let branches = git.branches(&far, &cancel).unwrap();
-    assert!(branches.iter().any(|b| b.name == "main"), "{branches:?}");
-    // 提交列表经连接随到随读；仓库根的向上查找不越过远端的根目录。
-    let mut log = git.log_stream(&far, &LogQuery::default()).unwrap();
-    let commits = log.next(10).unwrap();
-    assert_eq!(commits.len(), 1, "{commits:?}");
-    let outside = plinth_backend::virtual_path(&target, b"/");
-    assert_eq!(find_root(&outside), None);
-
-    // 已取消的操作不发往远端；连接断开后报错，不会转而在本机运行。
-    let stopped = Cancel::default();
-    stopped.cancel();
-    assert!(git.status(&far, &stopped).is_err());
-    plinth_backend::remote::disconnect(&target);
-    assert!(git.status(&far, &cancel).is_err());
-    std::fs::remove_dir_all(&root).unwrap();
 }
 
 #[test]

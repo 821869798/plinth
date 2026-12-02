@@ -185,8 +185,6 @@ impl App {
                 rereads: Default::default(),
                 saves: Default::default(),
                 loads: Default::default(),
-                file_work: Default::default(),
-                ordered: None,
             },
             history: crate::app::workspace::History {
                 files: recent_files,
@@ -202,7 +200,6 @@ impl App {
                 git.commit.set_compact(compact);
                 git
             },
-            remote: Default::default(),
             trash: crate::system::move_to_trash,
             closing: Default::default(),
             ask_on_quit: Arc::new(AtomicBool::new(false)),

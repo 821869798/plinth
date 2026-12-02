@@ -118,7 +118,7 @@ struct Refs {
     /// 工作树列表；读取失败（`git` 版本过旧、超时）时为 `None`，保留此前的列表，
     /// 否则被占用的分支、窗口标题和新建工作树的存放位置都会出错。
     worktrees: Option<Vec<Worktree>>,
-    /// 仓库所在系统中用户的主目录（[`plinth_editor::wsl::home_dir`]）。
+    /// 当前用户的主目录。
     home: Option<PathBuf>,
     /// 仓库所在系统中 `git` 的主、次版本号；读不出时为 `None`。
     version: Option<(u32, u32)>,
@@ -598,14 +598,7 @@ impl App {
         let slot = Arc::clone(&self.git.scanned);
         let extra = self.extra_folders();
         self.spawn_blocking_then(UserEvent::GitStatus, move || {
-            // 本机的目录已在界面线程上查过它所在的仓库和第一层子目录（`git_discover`）；远端的
-            // 目录在这里一并查找。
-            let mut found = if plinth_backend::is_remote(&dir) {
-                git::find_repositories(&dir)
-            } else {
-                Vec::new()
-            };
-            found.extend(git::scan_repositories(&dir, depth, &cancel));
+            let mut found = git::scan_repositories(&dir, depth, &cancel);
             for folder in &extra {
                 found.extend(git::scan_repositories(folder, depth, &cancel));
             }
@@ -663,11 +656,6 @@ impl App {
             self.git.repositories.clear();
             return;
         };
-        // 远端的目录不在界面线程上查找：仓库由后台的查找加入（`git_scan_repositories`），
-        // 已有的列表保留。
-        if plinth_backend::is_remote(dir) {
-            return;
-        }
         let mut found = git::find_repositories(dir);
         // 附加的目录里的仓库排在后面。
         for folder in self.extra_folders() {
@@ -937,7 +925,7 @@ impl App {
                             .and_then(Result::ok)
                             .unwrap_or_default(),
                         worktrees: worktrees.join().ok().and_then(Result::ok),
-                        home: plinth_editor::wsl::home_dir(root),
+                        home: crate::app::git::repository::home_dir(),
                         version: version.and_then(|v| v.join().ok().flatten()),
                         history: history.and_then(|h| h.join().ok().and_then(Result::ok)),
                     };

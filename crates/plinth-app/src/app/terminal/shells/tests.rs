@@ -41,24 +41,17 @@ fn unix_skips_what_cannot_be_started() {
 }
 
 #[test]
-fn windows_lists_programs_on_the_path_git_bash_and_wsl_distros() {
+fn windows_lists_programs_on_the_path_and_git_bash() {
     let has = |name: &str| name != "pwsh.exe";
     let bash = r"C:\Program Files\Git\bin\bash.exe";
-    let shells = windows_shells(has, Some(bash), &["Ubuntu".to_owned()]);
-    assert_eq!(
-        names(&shells),
-        ["powershell", "cmd", "Git Bash", "Ubuntu (WSL)"]
-    );
+    let shells = windows_shells(has, Some(bash));
+    assert_eq!(names(&shells), ["powershell", "cmd", "Git Bash"]);
     assert_eq!(shells[0].command, "powershell.exe");
     assert_eq!(
         shells[2].command,
         r#""C:\Program Files\Git\bin\bash.exe" --login -i"#
     );
-    assert_eq!(shells[3].command, "wsl.exe -d Ubuntu");
-    assert_eq!(
-        names(&windows_shells(has, None, &[])),
-        ["powershell", "cmd"]
-    );
+    assert_eq!(names(&windows_shells(has, None)), ["powershell", "cmd"]);
 }
 
 #[test]
@@ -87,16 +80,6 @@ fn git_bash_is_found_from_git_on_the_path_or_the_default_folders() {
 }
 
 #[test]
-fn the_wsl_list_is_utf16_without_docker() {
-    let text = "\u{feff}Ubuntu-22.04\r\ndocker-desktop\r\ndocker-desktop-data\r\nMy Distro\r\n\r\n";
-    let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    assert_eq!(parse_wsl_list(&bytes), ["Ubuntu-22.04", "My Distro"]);
-    assert!(parse_wsl_list(b"").is_empty());
-    let shells = windows_shells(|_: &str| false, None, &["My Distro".to_owned()]);
-    assert_eq!(shells[0].command, "wsl.exe -d \"My Distro\"");
-}
-
-#[test]
 fn commands_split_on_whitespace_outside_double_quotes() {
     let words = command_words(r#""C:\Program Files\Git\bin\bash.exe" --login  -i"#);
     assert_eq!(
@@ -118,41 +101,4 @@ fn the_program_name_drops_the_directory_and_extension() {
         "bash"
     );
     assert_eq!(program_name(""), "");
-}
-
-#[test]
-fn remote_shells_come_from_what_the_host_reports() {
-    let output = "motd line\nplinth-login:/usr/bin/fish\nplinth-shell:/usr/bin/fish\n\
-                  plinth-shell:/bin/bash\nplinth-shell:/bin/sh\nplinth-shell:/usr/local/bin/zsh\n";
-    let shells = remote_shells(output);
-    // 登录 shell 排在最前，其余按固定顺序；`sh` 不列出。
-    assert_eq!(names(&shells), ["fish", "zsh", "bash"]);
-    assert_eq!(shells[0].command, "/usr/bin/fish");
-    assert_eq!(
-        program_path(&shells[1].command).as_deref(),
-        Some("/usr/local/bin/zsh")
-    );
-    // 什么也没有报告（连接失败、超时）时为空，菜单不显示。
-    assert!(remote_shells("").is_empty());
-    assert!(remote_candidates().contains(&"/usr/local/bin/fish".to_owned()));
-}
-
-/// 检测脚本在本机的 `sh` 上运行：输出能整理出至少一个 shell，登录 shell 排在最前。
-#[cfg(unix)]
-#[test]
-fn the_remote_detection_script_runs_under_a_plain_sh() {
-    let output = std::process::Command::new("sh")
-        .arg("-c")
-        .arg(REMOTE_DETECT)
-        .arg("plinth")
-        .args(remote_candidates())
-        .env("SHELL", "/bin/sh")
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    let text = String::from_utf8_lossy(&output.stdout);
-    assert!(text.contains("plinth-login:/bin/sh\n"), "{text}");
-    let shells = remote_shells(&text);
-    assert_eq!(shells.first().map(|shell| shell.name.as_str()), Some("sh"));
-    assert!(shells.iter().all(|shell| shell.command.starts_with('/')));
 }

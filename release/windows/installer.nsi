@@ -211,7 +211,7 @@ LangString OpenFolderVerb ${LANG_SIMPCHINESE} "在 Plinth 中打开"
 !macroend
 
 ; These files belong to processes that exit shortly after plinth does, so they can still be open:
-; plinth-watch inside a WSL distribution, OpenConsole.exe and conpty.dll with a closing terminal.
+; OpenConsole.exe and conpty.dll with a closing terminal.
 ; Waits up to 5 s; a file that stays open keeps the old copy until the next update.
 !macro InstallRetrying NAME
   !define /redef RETRY ${__COUNTER__}
@@ -250,9 +250,6 @@ Section "Plinth" SEC_MAIN
   File "${SOURCE}\plinth-pty.exe"
   !insertmacro InstallRetrying "OpenConsole.exe"
   !insertmacro InstallRetrying "conpty.dll"
-  !insertmacro InstallRetrying "plinth-watch"
-  File "${SOURCE}\plinth-server-Linux-x86_64"
-  File "${SOURCE}\plinth-server-Linux-aarch64"
   File "${SOURCE}\plinth.ico"
   File "${SOURCE}\LICENSE"
   File "${SOURCE}\NOTICE"
@@ -325,9 +322,6 @@ Section "Uninstall"
   Delete "$INSTDIR\plinth-pty.exe"
   !insertmacro DeleteRetrying "OpenConsole.exe"
   !insertmacro DeleteRetrying "conpty.dll"
-  !insertmacro DeleteRetrying "plinth-watch"
-  Delete "$INSTDIR\plinth-server-Linux-x86_64"
-  Delete "$INSTDIR\plinth-server-Linux-aarch64"
   Delete "$INSTDIR\plinth.ico"
   Delete "$INSTDIR\plinth-installation"
   Delete "$INSTDIR\LICENSE"

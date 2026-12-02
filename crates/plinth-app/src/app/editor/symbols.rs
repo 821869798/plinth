@@ -38,7 +38,6 @@ impl App {
         self.overlays.picker.location_rows = None;
         self.overlays.picker.folders = false;
         self.overlays.picker.languages = false;
-        self.overlays.picker.remote = None;
         self.overlays.picker.notebook = None;
         self.overlays.picker.open = true;
         self.overlays.picker.doc = self.editor.active().map(|d| d.id);
@@ -59,7 +58,6 @@ impl App {
             && !self.picker_lists_locations()
             && !self.overlays.picker.folders
             && !self.overlays.picker.languages
-            && self.overlays.picker.remote.is_none()
             && self.overlays.picker.input.text().starts_with('@')
     }
 

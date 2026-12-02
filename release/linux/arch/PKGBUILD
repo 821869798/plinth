@@ -12,8 +12,6 @@ options=('!strip' '!debug')
 package() {
   install -Dm755 "$startdir/plinth" "$pkgdir/usr/bin/plinth"
   install -Dm755 "$startdir/plinth-pty" "$pkgdir/usr/bin/plinth-pty"
-  # Uploaded to remote Linux hosts, never run from here: kept off the PATH.
-  install -Dm755 "$startdir"/plinth-server-Linux-* -t "$pkgdir/usr/lib/plinth"
   install -Dm644 "$startdir/plinth.desktop" "$pkgdir/usr/share/applications/plinth.desktop"
   # Opens plinth:// links; hidden from application menus.
   install -Dm644 "$startdir/plinth-url-handler.desktop" "$pkgdir/usr/share/applications/plinth-url-handler.desktop"

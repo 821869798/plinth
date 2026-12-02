@@ -323,9 +323,7 @@ impl App {
     }
 
     pub(crate) fn library_root(&self) -> Option<&Path> {
-        self.editor
-            .root()
-            .filter(|root| !plinth_backend::is_remote(root))
+        self.editor.root()
     }
 
     pub(crate) fn library_shown(&self) -> bool {
@@ -456,45 +454,41 @@ impl App {
         let Some(root) = self.library_root().map(Path::to_path_buf) else {
             return;
         };
-        let where_ = dir.clone();
-        self.file_work(
-            &where_,
-            move || {
-                if plinth_config::files::canonicalize(&dir)? != dir || !dir.starts_with(&root) {
-                    return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        let created = (|| {
+            if plinth_config::files::canonicalize(&dir)? != dir || !dir.starts_with(&root) {
+                return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+            }
+            for n in 1..=1000 {
+                let name = if n == 1 {
+                    "untitled.md".to_owned()
+                } else {
+                    format!("untitled-{n}.md")
+                };
+                match plinth_editor::create_at(&root, &dir, &name, EntryKind::File, &[]) {
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+                    result => return result,
                 }
-                for n in 1..=1000 {
-                    let name = if n == 1 {
-                        "untitled.md".to_owned()
-                    } else {
-                        format!("untitled-{n}.md")
-                    };
-                    match plinth_editor::create_at(&root, &dir, &name, EntryKind::File, &[]) {
-                        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-                        result => return result,
+            }
+            Err(io::Error::from(io::ErrorKind::AlreadyExists))
+        })();
+        match created {
+            Ok(path) => {
+                if let Some(ws) = &mut self.editor.workspace {
+                    ws.created(&path);
+                }
+                self.picker_touched(vec![path.clone()]);
+                self.library_paths_changed(false, std::slice::from_ref(&path));
+                self.open_path_then(&path, |app| {
+                    if app.markdown_live() {
+                        app.start_live_editing();
                     }
-                }
-                Err(io::Error::from(io::ErrorKind::AlreadyExists))
-            },
-            move |app, created| match created {
-                Ok(path) => {
-                    if let Some(ws) = &mut app.editor.workspace {
-                        ws.created(&path);
-                    }
-                    app.picker_touched(vec![path.clone()]);
-                    app.library_paths_changed(false, std::slice::from_ref(&path));
-                    app.open_path_then(&path, |app| {
-                        if app.markdown_live() {
-                            app.start_live_editing();
-                        }
-                    });
-                }
-                Err(error) => app.flash(t!(
-                    "workspace-library-create-failed",
-                    error = error.to_string()
-                )),
-            },
-        );
+                });
+            }
+            Err(error) => self.flash(t!(
+                "workspace-library-create-failed",
+                error = error.to_string()
+            )),
+        }
     }
 
     /// 切换目录时保留展开状态，再次选中当前目录时只切换侧栏的展开状态。

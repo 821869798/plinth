@@ -518,6 +518,16 @@ fn rebase_progress(git_dir: &Path) -> Option<(u32, u32)> {
     })
 }
 
+/// 把 `git` 输出的路径 `text` 转换为本程序使用的路径（相对路径相对于 `root`）。
+pub(super) fn resolve_path(root: &Path, text: &str) -> PathBuf {
+    let path = Path::new(text);
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        root.join(path)
+    }
+}
+
 /// 仓库 `root` 的 `.git` 目录：工作树和子模块里 `.git` 是一个写着 `gitdir: <路径>` 的文件。
 fn git_dir(root: &Path) -> Option<PathBuf> {
     let dot = root.join(".git");
@@ -526,7 +536,7 @@ fn git_dir(root: &Path) -> Option<PathBuf> {
     }
     let text = plinth_backend::fs::read_to_string(&dot).ok()?;
     let target = text.trim().strip_prefix("gitdir:")?.trim();
-    Some(crate::host::resolve(root, target))
+    Some(resolve_path(root, target))
 }
 
 /// 仓库共用的 `git` 目录：工作树（`git worktree`）的 `.git` 文件指向它自己的目录，hooks、
@@ -647,10 +657,9 @@ pub struct Askpass {
 }
 
 impl Git {
-    /// 仓库 `root` 是否有可用的 `git`：本机的仓库需要本机的 `git`，发行版和远端主机上的仓库
-    /// 使用各自系统中的 `git`。
-    pub fn reaches(&self, root: &Path) -> bool {
-        self.local || plinth_backend::is_remote(root) || crate::wsl::locate_here(root).is_some()
+    /// 仓库 `root` 是否有可用的 `git`。
+    pub fn reaches(&self, _root: &Path) -> bool {
+        self.local
     }
 
     /// 在仓库 `root` 里运行 `git status`。
@@ -675,17 +684,10 @@ impl Git {
             "--ignored=matching",
             "--ignore-submodules=dirty",
         ]);
-        // 正在进行的操作从 `.git` 里的标记文件看出，与 `git status` 互不依赖：远端的仓库上
-        // 同时进行。
-        let marks = || {
-            let dir = git_dir(root);
-            let operation = dir.as_deref().and_then(Operation::detect);
-            (dir, operation)
-        };
-        let run = || self.run(&mut command, STATUS_TIMEOUT, cancel);
-        let remote = plinth_backend::is_remote(root);
-        let ((dir, operation), stdout) = crate::background::both(remote, marks, run);
-        let mut status = parse_status(&stdout?, root)
+        let dir = git_dir(root);
+        let operation = dir.as_deref().and_then(Operation::detect);
+        let stdout = self.run(&mut command, STATUS_TIMEOUT, cancel)?;
+        let mut status = parse_status(&stdout, root)
             .ok_or_else(|| plinth_i18n::t!("git-status-unreadable").to_owned())?;
         if operation == Some(Operation::Rebase) {
             status.progress = dir.as_deref().and_then(rebase_progress);
@@ -801,10 +803,7 @@ impl Git {
         command.args(["rev-parse", "--git-common-dir"]);
         let stdout = self.run(&mut command, STATUS_TIMEOUT, cancel)?;
         // 在主工作树里是相对路径，相对于运行的目录。
-        Ok(crate::host::resolve(
-            root,
-            String::from_utf8_lossy(&stdout).trim(),
-        ))
+        Ok(resolve_path(root, String::from_utf8_lossy(&stdout).trim()))
     }
 
     /// 返回最近切换到过的分支名，最近的在前，不重复（来自 `HEAD` 的引用日志）。
@@ -921,10 +920,10 @@ impl Git {
     ) -> Result<String, String> {
         let mut command = self.command(root);
         self.ask_through(root, &mut command);
-        // 本机的 `git`（不是远端主机和 WSL 里的）在联网的命令上跟随系统的代理设置；暂存、提交
-        // 这些不联网的命令不读系统设置，不为它们多跑一个进程。
+        // 联网的命令跟随系统的代理设置；暂存、提交这些不联网的命令不读系统设置，不为它们
+        // 多跑一个进程。
         let online = online(args.iter().map(AsRef::as_ref));
-        if online && !plinth_backend::is_remote(root) && crate::wsl::locate_here(root).is_none() {
+        if online {
             crate::proxy::apply(&mut command);
         }
         prepare(&mut command);
@@ -965,23 +964,17 @@ impl Git {
     /// 为 `command` 设置 [`Git::with_askpass`] 指定的 askpass 程序。
     ///
     /// `git` 优先使用凭据助手，没有结果时才运行该程序。`SSH_ASKPASS_REQUIRE` 使 `ssh` 不依赖
-    /// `DISPLAY` 和控制终端。WSL 发行版内的 `git` 经互操作运行该程序，`WSLENV` 另外列出
-    /// [`crate::wsl::ASKPASS_ENV`]；发行版禁用了互操作时程序无法运行，需要输入时 `git` 报错。
-    fn ask_through(&self, root: &Path, command: &mut Command) {
+    /// `DISPLAY` 和控制终端。
+    fn ask_through(&self, _root: &Path, command: &mut Command) {
         let Some(askpass) = &self.askpass else {
             return;
         };
-        // 远端的仓库：`git` 在那台主机上运行，它的输入请求由服务进程转回本机，再交给这里的
-        // askpass 程序（见 `process::run`），这些变量本身不发到远端。
         command
             .env("GIT_ASKPASS", &askpass.program)
             .env("SSH_ASKPASS", &askpass.program)
             .env("SSH_ASKPASS_REQUIRE", "force")
             .env(ASKPASS_ENDPOINT, &askpass.endpoint);
-        if crate::wsl::locate_here(root).is_some() {
-            let list = format!("{}:{}", crate::wsl::GIT_ENV, crate::wsl::ASKPASS_ENV);
-            command.env("WSLENV", list);
-        } else if askpass.credential_helper && locate::runs_here(root) {
+        if askpass.credential_helper {
             locate::add_credential_helper(command, &askpass.program);
         }
     }
@@ -1140,35 +1133,11 @@ impl Git {
 
     /// 返回在仓库 `root` 中运行 `git` 的命令，调用方继续追加 `git` 的参数。
     ///
-    /// 发行版中的仓库使用发行版内的 `git`：跨文件系统读取仓库的速度较低，文件属主不同时 `git` 还会
-    /// 按 `safe.directory` 拒绝访问。
-    ///
     /// 环境中的 [`REPOSITORY_ENV`] 不传给 `git`：仓库由 `root` 决定，调用方需要时（例如临时暂存区）
     /// 在返回的命令上另行设置。
     pub(super) fn at(&self, root: &Path) -> Command {
-        // 远端主机上的仓库：以仓库为工作目录运行远端的 `git`，按名字在远端的 `PATH` 中查找
-        // （本机 `git` 的路径和本机 shell 的环境在远端没有意义）。命令经 `process::run` 在该
-        // 目录所在的主机上运行。
-        if plinth_backend::is_remote(root) {
-            let mut command = Command::new("git");
-            command.current_dir(root);
-            return command;
-        }
-        let mut command = match crate::wsl::locate_here(root) {
-            None => {
-                let mut command = self.shell.command(&self.program);
-                command.arg("-C").arg(root);
-                command
-            }
-            Some(place) => {
-                let mut command = self.shell.command(Path::new("wsl.exe"));
-                crate::wsl::enter(&mut command, &place.distro);
-                command
-                    .args(["--exec", "git", "-C", &place.path])
-                    .env("WSLENV", crate::wsl::GIT_ENV);
-                command
-            }
-        };
+        let mut command = self.shell.command(&self.program);
+        command.arg("-C").arg(root);
         for name in REPOSITORY_ENV {
             command.env_remove(name);
         }
@@ -1176,20 +1145,7 @@ impl Git {
     }
 
     /// 返回文件在 `git` 中的模式：可执行文件为 `100755`，其余为 `100644`。
-    ///
-    /// Windows 无法读取发行版中文件的可执行位，因此在发行版内查询。查询失败时返回错误：按不可执行
-    /// 处理会使提交移除文件的可执行位。
-    fn file_mode(&self, path: &Path, cancel: &Cancel) -> Result<&'static str, String> {
-        if let Some(place) = crate::wsl::locate_here(path) {
-            let mut command = self.shell.command(Path::new("wsl.exe"));
-            crate::wsl::enter(&mut command, &place.distro);
-            command
-                .args(["--exec", "test", "-x", &place.path])
-                .stderr(Stdio::piped());
-            let output = process::run(&mut command, Vec::new(), SHOW_TIMEOUT, cancel)
-                .map_err(|e| describe(&e))?;
-            return mode_from_test(output.status.code()).ok_or_else(|| failure(&output.stderr));
-        }
+    fn file_mode(&self, path: &Path, _cancel: &Cancel) -> Result<&'static str, String> {
         #[cfg(unix)]
         {
             let executable =
@@ -1198,6 +1154,8 @@ impl Git {
                 return Ok("100755");
             }
         }
+        #[cfg(not(unix))]
+        let _ = path;
         Ok("100644")
     }
 
@@ -1283,17 +1241,6 @@ impl LogStream {
 /// 各段按原样的字节拼接，不经有损转换：Unix 上文件名可以不是 UTF-8，替换成 U+FFFD 以后指向的
 /// 是另一个（通常不存在的）文件。
 fn slash_path(root: &Path, path: &Path) -> Result<OsString, String> {
-    // 远端主机上的仓库：按远端的原始字节计算，虚拟路径中为本机所做的换算不能传给远端的 `git`。
-    if let (Some(root), Some(path)) = (plinth_backend::locate(root), plinth_backend::locate(path)) {
-        let relative = path
-            .relative_to(&root)
-            .ok_or_else(|| plinth_i18n::t!("git-file-outside-repository"))?;
-        #[cfg(unix)]
-        return Ok(std::os::unix::ffi::OsStringExt::from_vec(relative.to_vec()));
-        // Windows 的字符串无法表示不是有效 UTF-8 的文件名，这样的文件在远端的 `git` 中找不到。
-        #[cfg(not(unix))]
-        return Ok(String::from_utf8_lossy(relative).into_owned().into());
-    }
     let relative = path
         .strip_prefix(root)
         .map_err(|_| plinth_i18n::t!("git-file-outside-repository"))?;
@@ -1301,9 +1248,6 @@ fn slash_path(root: &Path, path: &Path) -> Result<OsString, String> {
 }
 
 /// 把相对路径 `relative` 的各段用 `/` 连接。
-///
-/// Windows 上的路径以 `\` 分隔，发行版内的 `git` 把 `\` 当作文件名中的普通字符，
-/// `src\main.rs` 匹配不到 `src/main.rs`。
 fn slashed(relative: &Path) -> OsString {
     let mut out = OsString::new();
     for (i, part) in relative.components().enumerate() {
@@ -1321,15 +1265,6 @@ fn joined_arg(parts: &[&OsStr]) -> OsString {
         out.push(part);
         out
     })
-}
-
-/// 把 `test -x` 的退出码转换为文件在 `git` 中的模式；其他退出码表示查询失败，返回 `None`。
-fn mode_from_test(code: Option<i32>) -> Option<&'static str> {
-    match code {
-        Some(0) => Some("100755"),
-        Some(1) => Some("100644"),
-        _ => None,
-    }
 }
 
 /// 返回 `paths` 对应的 `git` 路径参数（用于 `--` 之后）：位于 `root` 之下的路径换算为相对路径，
@@ -1364,18 +1299,9 @@ const SCAN_ENTRIES: usize = 4096;
 ///
 /// 只查文件系统，不运行 `git`。
 pub fn find_root(dir: &Path) -> Option<PathBuf> {
-    // 远端的目录只在那台主机的根目录以内向上查找：再往上就是本机的文件系统。
-    let remote = plinth_backend::is_remote(dir);
-    let ancestors: Vec<&Path> = dir
-        .ancestors()
-        .take_while(|d| !remote || plinth_backend::is_remote(d))
-        .collect();
-    // 各级的 `.git` 一次查完：远端的目录只需一次往返。
-    let markers: Vec<PathBuf> = ancestors.iter().map(|d| d.join(".git")).collect();
-    let found = plinth_backend::fs::metadata_many(&markers);
-    (ancestors.into_iter().zip(found))
-        .find(|(_, metadata)| metadata.is_ok())
-        .map(|(dir, _)| dir.to_path_buf())
+    dir.ancestors()
+        .find(|d| plinth_backend::fs::exists(d.join(".git")))
+        .map(Path::to_path_buf)
 }
 
 /// 返回打开目录 `dir` 时可用的仓库：`dir` 所在的仓库（如果有，排在最前面），之后是第一层子目录里的

@@ -157,11 +157,6 @@ impl App {
 
     pub(crate) fn note_properties_available(&self) -> bool {
         self.markdown_live()
-            && self
-                .editor
-                .active()
-                .and_then(|doc| doc.path.as_deref())
-                .is_none_or(|p| !plinth_backend::is_remote(p))
     }
 
     fn property_scope(&self) -> String {

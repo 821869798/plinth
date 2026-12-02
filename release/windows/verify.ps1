@@ -41,7 +41,7 @@ foreach ($kind in @('nsis', 'msi')) {
             $process = Start-Process msiexec.exe -ArgumentList "/i `"$setup`" /qn /norestart INSTALLFOLDER=`"$directory`"" -Wait -PassThru
         }
         if ($process.ExitCode -notin @(0, 1641, 3010)) { throw "$kind installation failed: $($process.ExitCode)" }
-        foreach ($file in @('plinth.exe', 'plinth-pty.exe', 'conpty.dll', 'OpenConsole.exe', 'plinth-installation', 'plinth-watch', 'plinth-server-Linux-x86_64', 'plinth-server-Linux-aarch64', 'bin/plinth', 'bin/plinth.cmd')) {
+        foreach ($file in @('plinth.exe', 'plinth-pty.exe', 'conpty.dll', 'OpenConsole.exe', 'plinth-installation', 'bin/plinth', 'bin/plinth.cmd')) {
             if (-not (Test-Path "$directory/$file")) { throw "${kind}: missing $file" }
         }
         if ((Get-Content "$directory/bin/plinth" -Raw) -match "`r") { throw "${kind}: bin/plinth has CRLF line endings" }
@@ -133,4 +133,4 @@ foreach ($kind in @('nsis', 'msi')) {
     if (Test-Path -LiteralPath (Join-Path $menu 'Plinth.lnk')) { throw "${kind}: uninstall left the Start menu shortcut behind" }
 }
 Expand-Archive "$bundle/portable/Plinth-$version-windows-x64-portable.zip" "$work/portable" -Force
-if ((Test-Path "$work/portable/plinth-installation") -or -not (Test-Path "$work/portable/plinth-pty.exe") -or -not (Test-Path "$work/portable/conpty.dll") -or -not (Test-Path "$work/portable/OpenConsole.exe") -or -not (Test-Path "$work/portable/bin/plinth") -or -not (Test-Path "$work/portable/plinth-watch") -or -not (Test-Path "$work/portable/plinth-server-Linux-x86_64") -or -not (Test-Path "$work/portable/plinth-server-Linux-aarch64") -or -not (Test-Path "$work/portable/data/README.txt")) { throw 'invalid portable layout' }
+if ((Test-Path "$work/portable/plinth-installation") -or -not (Test-Path "$work/portable/plinth-pty.exe") -or -not (Test-Path "$work/portable/conpty.dll") -or -not (Test-Path "$work/portable/OpenConsole.exe") -or -not (Test-Path "$work/portable/bin/plinth") -or -not (Test-Path "$work/portable/data/README.txt")) { throw 'invalid portable layout' }

@@ -32,18 +32,12 @@ pub enum Pick {
     Open,
     /// 只能选择目录。
     OpenFolder,
-    /// 选择目录，初始位置是参数指定的 WSL 发行版的根目录。
-    WslFolder(#[cfg_attr(not(windows), allow(dead_code))] String),
     /// 把文档另存为，参数为要保存的文档。
     SaveAs(DocumentId),
     /// 新建工作树对话框「位置」右端的目录按钮：选工作树放在哪个目录下面。
     WorktreeFolder,
     /// 选择要加为附加目录的目录。
     AddFolder,
-    /// 连接远端主机对话框中密钥文件右端的按钮：选密钥文件，从 `~/.ssh` 开始。
-    KeyFile,
-    /// 远端文件树的「下载…」：选本机的目录，把参数中的各项下载到那里。
-    Download(Vec<PathBuf>),
 }
 
 /// 无法打开的文件在编辑区中给出的操作。
@@ -221,66 +215,23 @@ impl App {
     }
 
     /// `path` 是否目录。
-    ///
-    /// 本机的路径以磁盘为准。远端的路径不能在界面线程上查询，查询的结果一律是「不是目录」：类别
-    /// 取自文件树和已打开的文档（[`Self::known_folder`]），其中没有的才查询磁盘。
     pub(in crate::app) fn is_folder(&self, path: &Path) -> bool {
-        let known = plinth_backend::is_remote(path)
-            .then(|| self.known_folder(path))
-            .flatten();
-        known.unwrap_or_else(|| plinth_backend::fs::is_dir(path))
-    }
-
-    /// 不查询磁盘能确定时返回 `path` 是否目录：打开的目录、文件树上可见的行（合并显示的各级
-    /// 目录也算）和已打开的文档。
-    pub(in crate::app) fn known_folder(&self, path: &Path) -> Option<bool> {
-        if let Some(workspace) = &self.editor.workspace {
-            if path == workspace.root.as_path() {
-                return Some(true);
-            }
-            if let Some(row) = workspace.row_of(path) {
-                return Some(workspace.rows()[row].kind == plinth_editor::EntryKind::Dir);
-            }
-        }
-        // 打开的文档都是文件。
-        let documents = &self.editor.documents;
-        let open = documents
-            .iter()
-            .any(|doc| doc.path.as_deref() == Some(path));
-        open.then_some(false)
+        plinth_backend::fs::is_dir(path)
     }
 
     /// `path` 是否可以当作文件打开。
-    ///
-    /// 本机的路径以磁盘为准。远端的路径在界面线程上查不到：文件树和已打开的文档知道的照实
-    /// 回答，其余按可以打开处理，文件不存在时由随后的读取在标签中报告，而不是把存在的文件当作
-    /// 不存在。
     pub(in crate::app) fn may_be_file(&self, path: &Path) -> bool {
-        if !plinth_backend::is_remote(path) {
-            return plinth_backend::fs::is_file(path);
-        }
-        self.known_folder(path).is_none_or(|folder| !folder)
+        plinth_backend::fs::is_file(path)
     }
 
-    /// `path` 是否存在；远端的路径查不到时按存在处理，规则同 [`Self::may_be_file`]。
+    /// `path` 是否存在。
     pub(in crate::app) fn may_exist(&self, path: &Path) -> bool {
-        plinth_backend::is_remote(path) || plinth_backend::fs::exists(path)
+        plinth_backend::fs::exists(path)
     }
 
-    /// 终端输出中的路径 `path` 是否可以作为跳转的目标；`numbered` 表示它带有行号。
-    ///
-    /// 远端的路径查不到时不能把每个像路径的词都当作文件：只认打开的目录之内、带行号的位置
-    /// （编译器的报错）。
-    pub(in crate::app) fn terminal_target(&self, path: &Path, numbered: bool) -> bool {
-        if !plinth_backend::is_remote(path) {
-            return plinth_backend::fs::exists(path);
-        }
-        let inside = || {
-            self.editor
-                .root()
-                .is_some_and(|root| path.starts_with(root))
-        };
-        self.known_folder(path).is_some() || numbered && inside()
+    /// 终端输出中的路径 `path` 是否可以作为跳转的目标。
+    pub(in crate::app) fn terminal_target(&self, path: &Path, _numbered: bool) -> bool {
+        plinth_backend::fs::exists(path)
     }
 
     /// 打开文件或目录 `path`；`preview` 为真时在预览标签中打开文件（见 [`Self::preview_path`]）。
@@ -517,22 +468,11 @@ impl App {
                 }
             }
             PlaceholderAction::OpenWithDefaultApp => {
-                // 远端的文件：挂载在本机时（`remote.localFolders`）打开本机上的那一份。
-                let local = if plinth_backend::is_remote(&path) {
-                    self.local_folder(&path)
-                } else {
-                    Some(path)
-                };
-                match local {
-                    None => self.notify(NoticeKind::Warning, t!("workspace-remote-local-only")),
-                    Some(path) => {
-                        if let Err(e) = system::open_with_default_app(&path) {
-                            self.notify(
-                                NoticeKind::Error,
-                                t!("workspace-open-default-app-failed", error = e.to_string()),
-                            );
-                        }
-                    }
+                if let Err(e) = system::open_with_default_app(&path) {
+                    self.notify(
+                        NoticeKind::Error,
+                        t!("workspace-open-default-app-failed", error = e.to_string()),
+                    );
                 }
             }
             PlaceholderAction::Reveal => self.reveal_in_file_manager(&path),
@@ -544,21 +484,7 @@ impl App {
     }
 
     /// 在系统文件管理器中显示 `path`；失败时提示原因。
-    ///
-    /// 远端的文件在挂载到本机的目录之内时（配置项 `remote.localFolders`）显示本机上的那一份；
-    /// 没有挂载时说明可以怎样设置。
     pub(in crate::app) fn reveal_in_file_manager(&mut self, path: &Path) {
-        let local;
-        let path = if plinth_backend::is_remote(path) {
-            let Some(mapped) = self.local_folder(path) else {
-                self.notify(NoticeKind::Warning, t!("workspace-remote-reveal-unmapped"));
-                return;
-            };
-            local = mapped;
-            local.as_path()
-        } else {
-            path
-        };
         if let Err(e) = system::reveal_in_file_manager(path) {
             self.notify(
                 NoticeKind::Error,
@@ -587,16 +513,8 @@ impl App {
         if self.open_in_builtin_terminal(&dir) {
             return;
         }
-        let remote = plinth_backend::is_remote(&dir);
         if self.frame.bench.silent() || cfg!(test) {
             self.opened_terminal = Some(dir.clone());
-            if !remote {
-                return;
-            }
-        }
-        // 远端主机上的目录只能在内置终端中打开：本机的终端程序进不去。
-        if remote {
-            self.notify(NoticeKind::Warning, t!("workspace-remote-terminal"));
             return;
         }
         if let Err(e) = system::open_terminal(&dir, self.config.external_terminal.as_deref()) {
@@ -973,27 +891,11 @@ impl App {
             return false;
         };
         doc.tidy_for_save(to.as_deref(), quiet);
-        // 远端主机上的文档总是由后台线程写出：界面线程不发出远端的请求。必须等写完的保存在此
-        // 等待后台完成。
-        let remote = doc.path.as_deref().is_some_and(plinth_backend::is_remote);
-        // 远端的改名、移动或删除尚未完成：文档的路径可能即将改变，后台保存推迟到它完成之后。
-        if remote && background && to.is_none() && self.file_work_pending() {
-            if !self
-                .disk
-                .file_work
-                .deferred
-                .iter()
-                .any(|(known, _)| *known == id)
-            {
-                self.disk.file_work.deferred.push((id, quiet));
-            }
-            return true;
-        }
         let Some(doc) = self.editor.document_mut(id) else {
             return false;
         };
         let edited = doc.is_dirty();
-        if (background || remote) && to.is_none() {
+        if background && to.is_none() {
             match doc.begin_save() {
                 Ok(Some(job)) => {
                     self.save_in_background(id, job, quiet, edited);
@@ -1089,13 +991,10 @@ impl App {
                     .or_else(|| self.editor.root().map(Path::to_path_buf));
                 (name, dir)
             }
-            Pick::KeyFile => (String::new(), crate::app::remote::key_dir()),
             Pick::Open
             | Pick::OpenFolder
-            | Pick::WslFolder(_)
             | Pick::WorktreeFolder
-            | Pick::AddFolder
-            | Pick::Download(_) => (String::new(), None),
+            | Pick::AddFolder => (String::new(), None),
         };
 
         #[cfg(target_os = "macos")]
@@ -1106,15 +1005,13 @@ impl App {
                 return;
             };
             let panel = match &kind {
-                Pick::Open | Pick::KeyFile => Panel::Open {
+                Pick::Open => Panel::Open {
                     files: true,
-                    dir: dir.as_deref(),
+                    dir: None,
                 },
                 Pick::OpenFolder
-                | Pick::WslFolder(_)
                 | Pick::WorktreeFolder
-                | Pick::AddFolder
-                | Pick::Download(_) => Panel::Open {
+                | Pick::AddFolder => Panel::Open {
                     files: false,
                     dir: None,
                 },
@@ -1146,26 +1043,12 @@ impl App {
                     };
                     (choose, t!("cmd-open-file"))
                 }
-                Pick::KeyFile => {
-                    let choose = Choose::Open {
-                        directory: false,
-                        dir: dir.as_deref(),
-                    };
-                    (choose, t!("workspace-remote-dialog-key-choose"))
-                }
-                Pick::OpenFolder | Pick::WslFolder(_) | Pick::WorktreeFolder | Pick::AddFolder => {
+                Pick::OpenFolder | Pick::WorktreeFolder | Pick::AddFolder => {
                     let choose = Choose::Open {
                         directory: true,
                         dir: None,
                     };
                     (choose, t!("cmd-open-folder"))
-                }
-                Pick::Download(_) => {
-                    let choose = Choose::Open {
-                        directory: true,
-                        dir: None,
-                    };
-                    (choose, t!("menu-download"))
                 }
                 Pick::SaveAs(_) => (
                     Choose::Save {
@@ -1191,12 +1074,9 @@ impl App {
             // 系统的对话框只能选文件或者只能选目录：「打开…」选文件，目录从「打开目录…」选。
             let title = match &kind {
                 Pick::Open => t!("cmd-open-file"),
-                Pick::KeyFile => t!("workspace-remote-dialog-key-choose"),
                 Pick::OpenFolder | Pick::WorktreeFolder => t!("cmd-open-folder"),
                 Pick::AddFolder => t!("cmd-add-folder"),
-                Pick::WslFolder(_) => t!("cmd-open-wsl-folder"),
                 Pick::SaveAs(_) => t!("cmd-save-as"),
-                Pick::Download(_) => t!("menu-download"),
             };
             // 对话框的标题不带省略号；挂在窗口上，打开期间窗口不响应。
             let mut dialog = rfd::FileDialog::new().set_title(title.trim_end_matches('…'));
@@ -1208,20 +1088,11 @@ impl App {
             }
             // 对话框有自己的消息循环，在后台线程上等待关闭，事件循环正常运行。
             std::thread::spawn(move || {
-                // 从发行版内用户的主目录开始，查不到时从根目录开始。查询可能要等发行版启动，
-                // 不在界面线程上进行。
-                if let Pick::WslFolder(distro) = &kind {
-                    let root = plinth_editor::wsl::distro_root(distro);
-                    let home = plinth_editor::wsl::home_dir(&root);
-                    dialog = dialog.set_directory(home.unwrap_or(root));
-                }
                 let path = match &kind {
-                    Pick::Open | Pick::KeyFile => dialog.pick_file(),
+                    Pick::Open => dialog.pick_file(),
                     Pick::OpenFolder
-                    | Pick::WslFolder(_)
                     | Pick::WorktreeFolder
-                    | Pick::AddFolder
-                    | Pick::Download(_) => dialog.pick_folder(),
+                    | Pick::AddFolder => dialog.pick_folder(),
                     Pick::SaveAs(_) => dialog.set_file_name(&name).save_file(),
                 };
                 let _ = proxy.send_event(UserEvent::Picked(kind, path));
@@ -1254,13 +1125,7 @@ impl App {
         // 取消或保存失败时放弃整个关闭。
         let continuation = match kind {
             Pick::SaveAs(_) => self.closing.continuation.take(),
-            Pick::Open
-            | Pick::OpenFolder
-            | Pick::WslFolder(_)
-            | Pick::WorktreeFolder
-            | Pick::AddFolder
-            | Pick::KeyFile
-            | Pick::Download(_) => None,
+            Pick::Open | Pick::OpenFolder | Pick::WorktreeFolder | Pick::AddFolder => None,
         };
 
         let Some(path) = path else { return };
@@ -1270,11 +1135,9 @@ impl App {
                 self.open_path(&path);
                 self.note_opened_file(&path);
             }
-            Pick::OpenFolder | Pick::WslFolder(_) => self.open_path(&path),
+            Pick::OpenFolder => self.open_path(&path),
             Pick::WorktreeFolder => self.worktree_folder_picked(path),
             Pick::AddFolder => self.add_folder(&path),
-            Pick::KeyFile => self.key_file_picked(&path),
-            Pick::Download(paths) => self.download(paths, path),
             Pick::SaveAs(id) => {
                 if self.save_document(id, Some(path))
                     && let Some(prompt) = continuation
@@ -1293,14 +1156,12 @@ impl App {
     /// 文件树和 `⌘P` 的文件表已经保持最新；没有监视（启动监视失败）时，重读文件树，并让
     /// `⌘P` 的文件表在下次使用时于后台重新遍历。
     pub(in crate::app) fn check_disk(&mut self) {
-        self.check_remote();
         self.sync_documents(|_| true);
         // 在终端里提交、切换分支时 `.git` 可能不在监视范围内：打开的是仓库中的子目录，或者没有
         // 启动监视。工作树、子模块的 `.git` 是文件，真正的目录在其他位置。仓库根位于已监视的目录
         // 中、`.git` 是目录时，它的变化已由监视报告，不必每次窗口重新获得焦点都启动 git。
-        // `.git` 的位置取自上一次读到的状态，不访问文件系统：远端的仓库不能在界面线程上查询。
+        // `.git` 的位置取自上一次读到的状态，不访问文件系统。
         self.git_discover();
-        self.restart_exited_watcher();
         let live = self
             .disk
             .watcher
@@ -1318,9 +1179,7 @@ impl App {
             if self.library_shown() {
                 self.refresh_library();
             }
-            // 发行版无法访问时目录都读不到，保留现有的文件树。
-            let reachable = self.editor.root().is_none_or(plinth_editor::wsl::reachable);
-            if let Some(ws) = (self.editor.workspace.as_mut()).filter(|_| reachable) {
+            if let Some(ws) = self.editor.workspace.as_mut() {
                 ws.refresh();
             }
             self.overlays.picker.stale = true;

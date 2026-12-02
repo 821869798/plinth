@@ -509,24 +509,15 @@ impl Helper {
         if integration.is_some() && banner.is_empty() {
             python::activate(cwd, &path, &args, &mut env);
         }
-        // 集成脚本只适用于 Unix shell。Windows 上仅注入 WSL 发行版内的 shell，其他 shell 不提供命令块。
+        // 集成脚本只适用于本机 Unix shell，Windows 下不提供命令块。
         #[cfg(unix)]
         let nonce = integration
             .and_then(|dir| integration::inject(&dir, &path, &mut args, &mut login, &mut env));
-        #[cfg(windows)]
-        let nonce =
-            integration.and_then(|dir| integration::inject_wsl(&dir, &path, &mut args, &mut env));
-        #[cfg(not(any(unix, windows)))]
-        let nonce: Option<_> = {
+        #[cfg(not(unix))]
+        let nonce: Option<String> = {
             let _ = (integration, &mut login, &mut args, &mut env);
             None
         };
-        // 远端主机上的 shell：脚本已在那台主机上，这里只生成随机数。
-        let nonce = nonce.or_else(|| integration::inject_remote(&path, &mut args));
-        #[cfg(windows)]
-        if integration::is_wsl(&path) {
-            integration::forward_to_wsl(&mut env);
-        }
         let name = program.rsplit(|&b| b == b'/').next().unwrap_or(&program);
         let argv0 = if login {
             [b"-", name].concat()

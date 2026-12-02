@@ -30,8 +30,6 @@ pub fn reveal_label() -> &'static str {
 ///
 /// 无法启动系统的打开命令（`open`、`rundll32`、`xdg-open`）时返回 `io::Error`。
 pub fn open_with_default_app(path: &Path) -> io::Result<()> {
-    // 交给本机的程序，只接受本机路径：远端主机上的文件无法由本机的程序打开。
-    plinth_backend::ensure_local(path)?;
     if cfg!(target_os = "macos") {
         spawn(Command::new("open").arg(path))
     } else if cfg!(windows) {
@@ -87,7 +85,6 @@ pub(crate) fn is_dataless(metadata: &std::fs::Metadata) -> bool {
 
 /// Open a local workspace in the Typora bundle shown in the menu.
 pub(crate) fn open_in_typora(root: &Path, application: &Path) -> io::Result<()> {
-    plinth_backend::ensure_local(root)?;
     if cfg!(target_os = "macos") {
         spawn(
             Command::new("/usr/bin/open")
@@ -109,8 +106,6 @@ pub(crate) fn open_in_typora(root: &Path, application: &Path) -> io::Result<()> 
 ///
 /// 无法启动系统的打开命令时返回 `io::Error`。
 pub fn open_in_browser(path: &Path) -> io::Result<()> {
-    // 交给本机的程序，只接受本机路径：远端主机上的文件无法由本机的程序打开。
-    plinth_backend::ensure_local(path)?;
     #[cfg(target_os = "macos")]
     if let Some(browser) = crate::macos::default_browser() {
         return spawn(Command::new("open").arg("-a").arg(browser).arg(path));
@@ -147,101 +142,6 @@ pub fn open_url(url: &str) -> io::Result<()> {
     open_with_default_app(Path::new(url))
 }
 
-/// 已注册的 WSL 发行版名称，按注册表中的顺序排列；未安装 WSL 时为空。
-///
-/// 读取注册表不启动 `wsl.exe`，也不会启动发行版。进程内只读取一次，因此可以在菜单中调用。
-pub fn wsl_distributions() -> &'static [String] {
-    static DISTROS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    DISTROS.get_or_init(read_wsl_distributions)
-}
-
-/// 读取当前用户注册的 WSL 发行版，略过 Docker Desktop 的内部发行版：其中没有用户的项目。
-#[cfg(windows)]
-#[allow(unsafe_code)] // 读取注册表只能调用系统接口
-fn read_wsl_distributions() -> Vec<String> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
-    use windows_sys::Win32::System::Registry::{
-        HKEY, HKEY_CURRENT_USER, KEY_READ, RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyExW, RegGetValueW,
-        RegOpenKeyExW,
-    };
-
-    /// 注册表项名称的缓冲区长度（UTF-16 码元，含结尾的 NUL），由注册表的限制决定：名称最长 255 个
-    /// 字符。
-    const KEY_NAME: usize = 256;
-    /// 发行版名称的缓冲区长度（UTF-16 码元，含结尾的 NUL），与 `KEY_NAME` 相同；更长的值读取失败后
-    /// 略过。
-    const VALUE_NAME: usize = 256;
-
-    let wide = |text: &str| -> Vec<u16> {
-        std::ffi::OsStr::new(text)
-            .encode_wide()
-            .chain([0])
-            .collect()
-    };
-    let lxss = wide(r"Software\Microsoft\Windows\CurrentVersion\Lxss");
-    let value = wide("DistributionName");
-    let mut key: HKEY = std::ptr::null_mut();
-    // SAFETY: 路径是以 NUL 结尾的 UTF-16，`key` 是有效的输出位置。
-    if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, lxss.as_ptr(), 0, KEY_READ, &mut key) }
-        != ERROR_SUCCESS
-    {
-        return Vec::new();
-    }
-    let mut distros = Vec::new();
-    for index in 0.. {
-        let mut name = [0u16; KEY_NAME];
-        let mut name_len = KEY_NAME as u32;
-        // SAFETY: `key` 已打开；`name` 和 `name_len` 描述同一个缓冲区；其余可选参数为空。
-        let status = unsafe {
-            RegEnumKeyExW(
-                key,
-                index,
-                name.as_mut_ptr(),
-                &mut name_len,
-                std::ptr::null(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-            )
-        };
-        if status != ERROR_SUCCESS {
-            break;
-        }
-        let mut text = [0u16; VALUE_NAME];
-        let mut bytes = (VALUE_NAME * 2) as u32;
-        // SAFETY: `name` 由上面的调用写成以 NUL 结尾；`text` 和 `bytes` 描述同一个缓冲区。
-        let status = unsafe {
-            RegGetValueW(
-                key,
-                name.as_ptr(),
-                value.as_ptr(),
-                RRF_RT_REG_SZ,
-                std::ptr::null_mut(),
-                text.as_mut_ptr().cast(),
-                &mut bytes,
-            )
-        };
-        if status == ERROR_SUCCESS {
-            // `bytes` 含结尾的 NUL。
-            let len = (bytes as usize / 2).saturating_sub(1);
-            let distro = String::from_utf16_lossy(&text[..len]);
-            if !distro.starts_with("docker-desktop") {
-                distros.push(distro);
-            }
-        }
-    }
-    // SAFETY: `key` 已打开，之后不再使用。
-    unsafe { RegCloseKey(key) };
-    distros
-}
-
-/// 其他平台没有 WSL。
-#[cfg(not(windows))]
-fn read_wsl_distributions() -> Vec<String> {
-    Vec::new()
-}
-
 /// 把文件或目录移到废纸篓（回收站）。
 ///
 /// macOS 和 Windows 上交给系统；其他 Unix 平台按 freedesktop.org 的 Trash 规范写入回收站，与
@@ -252,8 +152,6 @@ fn read_wsl_distributions() -> Vec<String> {
 /// 系统拒绝移动、用户取消、`path` 无法转换时返回 `io::Error`；平台没有回收站时返回
 /// `io::ErrorKind::Unsupported`。
 pub fn move_to_trash(path: &Path) -> io::Result<()> {
-    // 回收站在本机，只接受本机路径。
-    plinth_backend::ensure_local(path)?;
     #[cfg(target_os = "macos")]
     {
         crate::macos::move_to_trash(path)
@@ -266,10 +164,6 @@ pub fn move_to_trash(path: &Path) -> io::Result<()> {
 
     #[cfg(windows)]
     {
-        // WSL 发行版中的路径是网络路径，没有回收站：直接删除，不交给系统再询问一次。
-        if has_no_trash(path, true) {
-            return plinth_backend::fs::remove_all(path);
-        }
         crate::windows::move_to_recycle_bin(path)
     }
 
@@ -292,8 +186,6 @@ pub fn move_to_trash(path: &Path) -> io::Result<()> {
 ///
 /// 无法启动系统的文件管理器命令时返回 `io::Error`；D-Bus 的调用在后台进行，不报告错误。
 pub fn reveal_in_file_manager(path: &Path) -> io::Result<()> {
-    // 交给本机的程序，只接受本机路径：远端主机上的文件无法由本机的程序打开。
-    plinth_backend::ensure_local(path)?;
     if !path.exists() {
         let folder = path.parent().unwrap_or(path);
         return open_with_default_app(folder);
@@ -368,12 +260,6 @@ const TERMINALS: [&str; 6] = [
     "xterm",
 ];
 
-/// `path` 所在的位置是否没有废纸篓，删除后无法恢复：远端主机上的路径，以及 Windows
-/// （`windows`）上 WSL 发行版中的路径。
-pub fn has_no_trash(path: &Path, windows: bool) -> bool {
-    plinth_backend::is_remote(path) || windows && plinth_editor::wsl::locate(path).is_some()
-}
-
 /// 在外部终端中打开 `dir`。
 ///
 /// `app` 是配置中指定的终端程序。未指定时 macOS 用系统自带的终端应用，Windows 用 `cmd.exe`，
@@ -383,20 +269,16 @@ pub fn has_no_trash(path: &Path, windows: bool) -> bool {
 ///
 /// 无法启动终端程序时返回 `io::Error`。
 pub fn open_terminal(dir: &Path, app: Option<&str>) -> io::Result<()> {
-    // 交给本机的程序，只接受本机路径：远端主机上的文件无法由本机的程序打开。
-    plinth_backend::ensure_local(dir)?;
     if cfg!(target_os = "macos") {
         // `open -a` 按应用名或应用路径（例如 `/Applications/…`）查找应用，并把 `dir` 作为待打开的
         // 文档交给它；终端类应用据此在该目录下新建窗口。
         let app = app.unwrap_or("Terminal");
         spawn(Command::new("open").args(["-a", app]).arg(dir))
     } else if cfg!(windows) {
-        let (args, cwd) = windows_terminal(dir, app);
         let mut command = Command::new("cmd");
-        command.args(["/C", "start", ""]).args(args);
-        if let Some(cwd) = cwd {
-            command.current_dir(cwd);
-        }
+        command
+            .args(["/C", "start", "", app.unwrap_or("cmd.exe")])
+            .current_dir(dir);
         // 只借用 `cmd` 的 `start` 启动终端：`cmd` 自身不需要窗口，打开的终端有自己的窗口。
         // `0x0800_0000` 是 `CREATE_NO_WINDOW`，即不为 `cmd` 创建控制台窗口。
         #[cfg(windows)]
@@ -415,20 +297,6 @@ pub fn open_terminal(dir: &Path, app: Option<&str>) -> io::Result<()> {
             })
             .unwrap_or_else(|| TERMINALS[0].to_owned());
         spawn(Command::new(app).current_dir(dir))
-    }
-}
-
-/// 返回 Windows 上打开终端时交给 `start` 的程序和参数，以及启动时的工作目录。
-///
-/// `dir` 位于 WSL 发行版中且没有指定终端程序时，启动 `wsl.exe` 进入那个发行版和目录：`cmd.exe`
-/// 不能以发行版的网络路径作为当前目录，会退回到 Windows 的目录。其余情况在 `dir` 下启动 `app`。
-fn windows_terminal<'a>(dir: &'a Path, app: Option<&str>) -> (Vec<String>, Option<&'a Path>) {
-    match plinth_editor::wsl::locate(dir).filter(|_| app.is_none()) {
-        Some(place) => {
-            let args = ["wsl.exe", "-d", &place.distro, "--cd", &place.path];
-            (args.map(str::to_owned).into(), None)
-        }
-        None => (vec![app.unwrap_or("cmd.exe").to_owned()], Some(dir)),
     }
 }
 

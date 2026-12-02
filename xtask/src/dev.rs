@@ -88,9 +88,6 @@ const LAYERS: &[(&str, &[&str])] = &[
     ("plinth-pty", &["plinth-emoji", "plinth-version"]),
     ("plinth-core", &["plinth-emoji"]),
     ("plinth-render", &["plinth-emoji"]),
-    ("plinth-server", &["plinth-backend", "plinth-watch"]),
-    // 仅测试依赖。
-    ("plinth-watch", &["plinth-config"]),
     (
         "xtask",
         &[

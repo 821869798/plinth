@@ -189,14 +189,6 @@ pub struct Config {
     pub terminal_vertical_tabs: Option<bool>,
     /// 暂停终端内容增强的快捷键，保留终端管理和复制、粘贴；默认关闭。
     pub terminal_application_priority: Option<bool>,
-    /// 是否启用远程模块（经 `ssh` 打开其他主机上的目录），默认为否。
-    pub remote_enabled: Option<bool>,
-    /// 远端目录挂载在本机的位置（SSHFS、Samba 映射的盘符等）：键是远端目录的显示写法
-    /// `目标:/路径`（如 `devbox:/home/me`），值是本机上对应的目录（如 `Z:\`）。
-    ///
-    /// 远端的文件在这些目录之内时，「在文件管理器中显示」「用默认应用打开」改为对本机上
-    /// 对应的位置执行；默认没有。键已规范：路径中没有空段、`.` 和 `..`。
-    pub remote_local_folders: BTreeMap<String, String>,
     /// 键位方案：`idea` 或 `vscode`；没写时用 `idea`。
     pub keymap: Option<String>,
     /// 改过的快捷键：命令名 → 按键写法的数组，空数组表示不设快捷键。
@@ -327,11 +319,7 @@ impl Config {
     /// 读取项目配置（`root` 下的 `.plinth/config.json`），只认 `format` 一节，其他内容报告后忽略。
     ///
     /// 文件不存在时返回 `None`；无法读取或无法理解的部分与用户配置相同，退回默认值并报告。
-    /// 远端主机上的目录没有项目配置：这里只读本机的文件，项目配置管的格式化也只在本机运行。
     pub fn load_project(root: &Path) -> Option<(Config, Vec<String>)> {
-        if plinth_backend::is_remote(root) {
-            return None;
-        }
         let text = match std::fs::read_to_string(project_config_path(root)) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
@@ -477,7 +465,6 @@ impl Config {
         ("terminal", Self::TERMINAL),
         ("git", Self::GIT),
         ("network", Self::NETWORK),
-        ("remote", Self::REMOTE),
         ("keyboard", Self::KEYBOARD),
         ("format", Self::FORMAT),
     ];
@@ -970,23 +957,6 @@ impl Config {
     fn is_moved(name: &str, key: &str) -> bool {
         Self::MOVED.iter().any(|m| (m.0, m.1) == (name, key))
     }
-
-    /// `remote` 一节。
-    const REMOTE: &[Field<Self>] = &[
-        bool_field!("enabled", remote_enabled),
-        Field {
-            key: "localFolders",
-            read: |config, value, name, problems| {
-                read_local_folders(value, name, &mut config.remote_local_folders, problems)
-            },
-            write: |config| {
-                let folders = &config.remote_local_folders;
-                let pairs = (folders.iter())
-                    .map(|(remote, local)| (remote.as_str(), Json::String(local.clone())));
-                (!folders.is_empty()).then(|| Json::object(pairs))
-            },
-        },
-    ];
 
     /// `keyboard` 一节：键位方案和改过的快捷键；命令名和按键写法由应用检查。
     const KEYBOARD: &[Field<Self>] = &[

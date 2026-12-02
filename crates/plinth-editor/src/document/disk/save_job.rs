@@ -1,14 +1,9 @@
-//! 在后台保存：大文件按片段整个写出需要数秒，远端主机上的文件要等待网络，在界面线程上写
-//! 会阻塞事件循环。
+//! 在后台保存：大文件按片段整个写出需要数秒，在界面线程上写会阻塞事件循环。
 //!
-//! 大文件：
 //! 发起时复制片段表（[`LargeText::try_clone`]，与原文件共用，不复制内容），后台按这份片段表写出
 //! 并替换原文件，界面线程上可以继续编辑。写完时期间没有再改就改为引用刚写好的文件，旧文件占的
 //! 磁盘空间随之释放；期间又改过则继续引用原文件，原文件已被改名替换，但打开着的文件句柄仍指向
 //! 原来的内容。
-//!
-//! 远端主机上的普通文档：发起时复制文本（与文档共用，不复制内容），后台先确认远端的文件自上次
-//! 读写后没有被其他程序修改，再写出。界面线程上不能等待远端的应答，这项检查因此放在这里。
 
 use super::*;
 
@@ -20,24 +15,14 @@ pub struct SaveJob {
     path: PathBuf,
     /// 写给哪个文件：路径是符号链接时取链接指向的文件。
     target: PathBuf,
-    /// 发起时的内容。
-    text: Snapshot,
+    /// 大文件的片段表副本。
+    text: Box<LargeText>,
+    /// 是否在文件开头写入 UTF-8 BOM。
+    bom: bool,
     /// 发起时的撤销版本，即 [`plinth_core::History::seal`] 的返回值。
     version: u64,
     /// 发起时的文档版本号（`revision`）。
     revision: u64,
-}
-
-/// 发起保存时的内容。
-enum Snapshot {
-    /// 大文件的片段表副本，以及是否在文件开头写入 UTF-8 BOM。
-    Large { text: Box<LargeText>, bom: bool },
-    /// 普通文档的文本、编码，以及上次读写时文件的修改时间和大小。
-    Rope {
-        rope: Rope,
-        encoding: Encoding,
-        known: (Option<Stamp>, u64),
-    },
 }
 
 /// 后台保存的结果，交给 [`Document::finish_save`]。
@@ -98,50 +83,27 @@ impl SaveJob {
     /// 写出并改名替换原文件（在后台线程上调用）。大文件随后打开写好的文件并建好行索引，耗时
     /// 和文件大小成正比。
     pub fn run(self) -> Saved {
-        let mut changed = None;
-        let result = match &self.text {
-            // 片段引用原文件的字节范围，不用原地写入（会先截断原文件）。
-            Snapshot::Large { text, bom } => write_atomic(&self.target, *bom, false, |out| {
-                text.write_to(out)
-            })
+        // 片段引用原文件的字节范围，不用原地写入（会先截断原文件）。
+        let result = write_atomic(&self.target, self.bom, false, |out| self.text.write_to(out))
             .map(|written| Written {
                 fresh: plinth_backend::fs::open(&self.target, 0)
                     .and_then(|opened| LargeText::open(opened.into_handle()))
                     .ok(),
                 mtime: written.modified,
                 len: written.len,
-            }),
-            Snapshot::Rope {
-                rope,
-                encoding,
-                known,
-            } => {
-                let found = plinth_backend::fs::metadata(&self.target).ok();
-                let found = found.map(|metadata| (metadata.modified, metadata.len));
-                if found.is_some_and(|found| found != *known) {
-                    changed = found;
-                    Err(io::Error::other(t!("editor-original-changed")))
-                } else {
-                    write_rope(&self.target, rope, *encoding).map(|written| Written {
-                        fresh: None,
-                        mtime: written.modified,
-                        len: written.len,
-                    })
-                }
-            }
-        };
+            });
         Saved {
             path: self.path,
             version: self.version,
             revision: self.revision,
             result,
-            changed,
+            changed: None,
         }
     }
 }
 
 impl Document {
-    /// 发起后台保存；本机上的普通文档返回 `None`。
+    /// 发起后台保存；普通文档返回 `None`。
     ///
     /// 返回的 [`SaveJob`] 在后台线程上调用 `SaveJob::run`，写完交给 [`Document::finish_save`]；
     /// 返回 `None` 时调用方走 [`Document::save`]。
@@ -161,24 +123,17 @@ impl Document {
             return Err(io::Error::new(io::ErrorKind::PermissionDenied, reason));
         }
         let text = match &self.text {
-            Content::Rope(_) if !plinth_backend::is_remote(path) => return Ok(None),
-            Content::Rope(rope) => Snapshot::Rope {
-                rope: rope.clone(),
-                encoding: self.encoding,
-                known: (self.disk_mtime, self.disk_len),
-            },
+            Content::Rope(_) => return Ok(None),
             Content::Large(large) if large.original_changed() => {
                 return Err(io::Error::other(t!("editor-original-changed")));
             }
-            Content::Large(large) => Snapshot::Large {
-                text: Box::new(large.try_clone()?),
-                bom: self.encoding == Encoding::Utf8Bom,
-            },
+            Content::Large(large) => Box::new(large.try_clone()?),
         };
         Ok(Some(SaveJob {
             path: path.clone(),
             target: plinth_config::files::canonicalize(path).unwrap_or_else(|_| path.clone()),
             text,
+            bom: self.encoding == Encoding::Utf8Bom,
             version: self.history.seal(),
             revision: self.revision,
         }))

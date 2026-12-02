@@ -1,6 +1,6 @@
 [package]
 name = "plinth-backend"
-description = "文件系统的访问入口：区分本机路径与远端主机上的路径。"
+description = "本机文件系统的访问入口：安全原子保存、只读句柄与文件信息。"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true

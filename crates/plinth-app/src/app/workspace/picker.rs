@@ -152,7 +152,6 @@ impl App {
         self.overlays.picker.location_rows = None;
         self.overlays.picker.folders = false;
         self.overlays.picker.languages = false;
-        self.overlays.picker.remote = None;
         self.overlays.picker.notebook = notebook;
         self.overlays.picker.open = true;
         self.overlays.picker.doc = self.editor.active().map(|d| d.id);
@@ -198,7 +197,6 @@ impl App {
         self.overlays.picker.location_rows = None;
         self.overlays.picker.folders = false;
         self.overlays.picker.languages = false;
-        self.overlays.picker.remote = None;
         self.hits.picker_parts.clear();
         self.overlays.picker.fold = None;
         self.overlays.picker.places_in = None;
@@ -388,12 +386,6 @@ impl App {
             self.language_picker_refresh();
             return;
         }
-        if self.overlays.picker.remote.is_some() {
-            self.overlays.picker.goto = None;
-            self.drop_symbols();
-            self.remote_picker_refresh();
-            return;
-        }
         if self.picker_lists_symbols() {
             self.overlays.picker.goto = None;
             self.symbols_refresh();
@@ -513,8 +505,7 @@ impl App {
             && !self.picker_lists_branches()
             && !self.picker_lists_locations()
             && !self.overlays.picker.folders
-            && !self.overlays.picker.languages
-            && self.overlays.picker.remote.is_none();
+            && !self.overlays.picker.languages;
         if self.overlays.picker.open && files && self.overlays.picker.places.is_none() {
             let scroll = self.overlays.picker.scroll;
             self.picker_refresh();
@@ -573,8 +564,6 @@ impl App {
         if self.picker_lists_symbols() {
             self.symbols_preview();
         }
-        // 浏览远端目录时提前读取选中的子目录。
-        self.prefetch_remote_listing();
         if !self.picker_lists_symbols() && self.picker_backdrop_eligible() {
             self.request_overlay_redraw();
         } else {
@@ -630,10 +619,6 @@ impl App {
         }
         if self.overlays.picker.languages {
             self.language_picker_accept();
-            return;
-        }
-        if self.overlays.picker.remote.is_some() {
-            self.remote_picker_accept();
             return;
         }
         if self.picker_lists_commands() {
@@ -818,8 +803,6 @@ pub struct Picker {
     /// 面板是否列出语言（更改文件的语言）；为真时 `Picker::hits` 的含义见
     /// `status::language_picker::LanguageRow::of`。
     pub(crate) languages: bool,
-    /// 面板用于连接远端主机（选主机、浏览目录）时的内容；`Picker::hits` 是其各行的下标。
-    pub(crate) remote: Option<crate::app::remote::picker::RemoteList>,
     /// 分支选择器、位置选择器的展开位置。
     pub(crate) anchor: GitAnchor,
     /// ⌘P 面板上次排版时的高度，以及当时的窗口大小。
@@ -864,7 +847,6 @@ impl Default for Picker {
             location_rows: None,
             folders: false,
             languages: false,
-            remote: None,
             anchor: GitAnchor::Branch,
             height: None,
             motion: None,

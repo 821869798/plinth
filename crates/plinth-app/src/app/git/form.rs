@@ -85,7 +85,6 @@ impl App {
             FormKind::Remote { editing } => {
                 self.remote_plan(editing.as_deref(), dialog.name.text(), dialog.second.text())
             }
-            FormKind::Connect => self.connect_plan(dialog),
             FormKind::Push(form) => self.push_plan(dialog, form),
             FormKind::GoToRevision | FormKind::CompareRevision { .. } => {
                 let revision = dialog.name.text().trim();
@@ -123,9 +122,9 @@ impl App {
                     dir: None,
                 }
             }
-            FormKind::Question(prompt, _) => FormPlan {
+            FormKind::Question(prompt) => FormPlan {
                 problem: None,
-                confirm: QuestionView::of(prompt, None).confirm,
+                confirm: QuestionView::of(prompt).confirm,
                 // 用户名为空的登录请求必然失败；密码和口令允许为空。
                 enabled: !matches!(prompt, Prompt::Username { .. })
                     || !dialog.name.text().is_empty(),
@@ -203,21 +202,7 @@ impl App {
             base_enabled: false,
             ..plan
         };
-        // 所选目录与仓库不在同一系统中时不允许新建工作树：一侧的 `git` 无法使用另一侧的路径。
-        let elsewhere = (dialog.folder.as_deref())
-            .zip(self.git.root.as_deref())
-            .is_some_and(|(folder, root)| !plinth_editor::wsl::same_system(root, folder));
-        let creating = |plan: FormPlan| {
-            if elsewhere {
-                FormPlan {
-                    enabled: false,
-                    problem: Some(t!("git-form-other-system").to_owned()),
-                    ..plan
-                }
-            } else {
-                plan
-            }
-        };
+        let creating = |plan: FormPlan| plan;
 
         if name.is_empty() {
             return creating(FormPlan {
@@ -277,10 +262,6 @@ impl App {
             self.answer_git_question();
             return;
         }
-        if matches!(dialog.kind, FormKind::Connect) {
-            self.submit_connect();
-            return;
-        }
         if matches!(dialog.kind, FormKind::GoToRevision) {
             let revision = dialog.name.text().trim().to_owned();
             self.close_form_dialog();
@@ -330,7 +311,6 @@ impl App {
                 self.git_new_branch(name, from, checkout);
             }
             FormKind::Question(..)
-            | FormKind::Connect
             | FormKind::GoToRevision
             | FormKind::CompareRevision { .. }
             | FormKind::RenameGroup
@@ -541,7 +521,6 @@ impl App {
             .form_dialog
             .as_ref()
             .map(|dialog| &dialog.kind);
-        let connecting = matches!(shown, Some(FormKind::Connect));
         match part {
             DialogPart::Close | DialogPart::Cancel => self.close_form_dialog(),
             DialogPart::Confirm => self.submit_form_dialog(),
@@ -557,7 +536,6 @@ impl App {
                 };
                 self.open_context_menu(target, menu_below(base));
             }
-            DialogPart::Change if connecting => self.pick(crate::app::Pick::KeyFile),
             DialogPart::Change => self.pick(crate::app::Pick::WorktreeFolder),
             DialogPart::RebaseList => self.submit_form_dialog(),
             part @ (DialogPart::RebaseRow(_)

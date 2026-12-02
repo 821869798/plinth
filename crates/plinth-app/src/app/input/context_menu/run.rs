@@ -217,18 +217,6 @@ impl App {
                 MenuCommand::RenameGroup => self.ask_rename_group(),
                 MenuCommand::OpenGroup(i) => self.open_group(i),
                 MenuCommand::GroupFolder(i, j) => self.open_group_folder(i, j),
-                MenuCommand::OpenWslFolder(i) => {
-                    if let Some(distro) = crate::system::wsl_distributions().get(i) {
-                        self.pick(Pick::WslFolder(distro.clone()));
-                    }
-                }
-                MenuCommand::RemoteConnect | MenuCommand::RemoteOther => self.open_remote_picker(),
-                MenuCommand::RemoteDisconnect => self.remote_disconnect(),
-                MenuCommand::RemoteHost(i) => {
-                    if let Some(host) = crate::app::remote::hosts().get(i) {
-                        self.browse_remote_host(host);
-                    }
-                }
                 MenuCommand::CloseFolder => self.close_folder(),
                 _ => {}
             },
@@ -663,7 +651,7 @@ impl App {
     /// 目录本身时返回 `None`。
     pub(in crate::app) fn relative_path(&self, path: &Path) -> Option<String> {
         let folder = self.editor.workspace.as_ref()?.folder_of(path)?;
-        let relative = plinth_backend::relative_lossy(path, folder)?;
+        let relative = path.strip_prefix(folder).ok()?.to_string_lossy().into_owned();
         (!relative.is_empty()).then_some(relative)
     }
 
@@ -803,20 +791,14 @@ impl App {
         };
         let input = entry.field.text().to_owned();
         // 先等待后台保存完成：保存的最后一步把临时文件改名为原路径，
-        // 在此之前改名会使旧路径上重新出现该文件。远端的保存与改名在同一个线程上按顺序执行，
-        // 不需要在界面线程上等待。
-        if !plinth_backend::is_remote(&path) {
-            self.wait_for_saves();
-        }
+        // 在此之前改名会使旧路径上重新出现该文件。
+        self.wait_for_saves();
 
         let Some(root) = self.folder_root(&path) else {
             return;
         };
-        let (from, name) = (path.clone(), input);
-        let rename = move || plinth_editor::rename_at(&root, &from, &name);
-        self.file_work(&path.clone(), rename, move |app, renamed| {
-            app.entry_renamed(entry, &path, renamed);
-        });
+        let renamed = plinth_editor::rename_at(&root, &path, &input);
+        self.entry_renamed(entry, &path, renamed);
     }
 
     /// 改名完成：成功时更新文件树和已打开文档的路径，失败时恢复输入行并显示原因。
@@ -867,8 +849,6 @@ impl App {
             return;
         }
 
-        // 远端主机上和 WSL 发行版中的文件同样不经过废纸篓。
-        let permanent = permanent || crate::system::has_no_trash(&paths[0], cfg!(windows));
         if self.window.handle.is_some() {
             let (message, detail, button) = self.delete_prompt(&paths, permanent);
             self.show_confirm(&message, &detail, &button, move |ok| {
@@ -913,31 +893,23 @@ impl App {
         (message, detail.to_string(), button.to_string())
     }
 
-    /// 把 `paths` 里的各项删除：`permanent` 时直接删除，否则移到废纸篓（远端的路径总是直接
-    /// 删除）。
+    /// 把 `paths` 里的各项删除：`permanent` 时直接删除，否则移到废纸篓。
     ///
     /// 其中文件对应的标签：没有修改的关闭，有修改的保留，内容仍在，保存时会重新创建文件。
     /// 某一项删除失败时提示原因，其余各项仍然删除。
     pub(in crate::app) fn delete_entries(&mut self, paths: &[PathBuf], permanent: bool) {
-        // 先等待后台保存完成，否则已删除的文件会被保存重新写出。远端的保存与删除按顺序执行。
-        if !paths.iter().any(|path| plinth_backend::is_remote(path)) {
-            self.wait_for_saves();
-        }
-        let Some(first) = paths.first().cloned() else {
+        // 先等待后台保存完成，否则已删除的文件会被保存重新写出。
+        self.wait_for_saves();
+        if paths.is_empty() {
             return;
+        }
+        let trash = self.trash;
+        let remove = |path: &PathBuf| match permanent {
+            true => plinth_backend::fs::remove_all(path),
+            false => trash(path),
         };
-        let (trash, paths) = (self.trash, paths.to_vec());
-        let delete = move || {
-            let remove = |path: &PathBuf| match permanent || plinth_backend::is_remote(path) {
-                true => plinth_backend::fs::remove_all(path),
-                false => trash(path),
-            };
-            let results: Vec<std::io::Result<()>> = paths.iter().map(remove).collect();
-            (paths, results)
-        };
-        self.file_work(&first, delete, move |app, (paths, results)| {
-            app.entries_deleted(paths, results, permanent);
-        });
+        let results: Vec<std::io::Result<()>> = paths.iter().map(remove).collect();
+        self.entries_deleted(paths.to_vec(), results, permanent);
     }
 
     /// 删除完成：关闭对应的标签，更新文件树并提示；`results` 是 `paths` 中各项的结果，
@@ -1057,11 +1029,7 @@ fn tree_tool_of(command: MenuCommand) -> Option<TreeTool> {
     })
 }
 
-/// 返回复制路径时给出的文字：WSL 发行版中的路径给出发行版内的写法（`/home/…`），拿到那个
-/// 发行版的终端里可以直接使用；其余路径照所在系统的写法。
+/// 返回复制路径时给出的文字。
 fn path_to_copy(path: &Path) -> String {
-    match plinth_editor::wsl::locate_here(path) {
-        Some(place) => place.path,
-        None => plinth_backend::native_lossy(path).into_owned(),
-    }
+    path.to_string_lossy().into_owned()
 }

@@ -24,8 +24,6 @@ impl Action {
             OpenFile => "Open",
             OpenFolder => "Open Folder",
             AddFolder => "Add Folder to Window",
-            RemoteConnect => "Remote: Connect to SSH Host…",
-            RemoteDisconnect => "Remote: Disconnect",
             OpenRecent => "Open Recent",
             Save => "Save",
             SaveAs => "Save As",

@@ -454,46 +454,7 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
         }
     }
 
-    // 远程模块开着时终端开关左边是连接远端主机的按钮：点了打开主机面板。打开的目录在远端
-    // 主机上时图标亮，否则灰。出现、消失的方式与终端开关相同。
-    let enabled = app.remote_enabled();
-    let share = app.motion.module_fx.remote.share(enabled);
-    let opacity = app.motion.module_fx.remote.opacity(enabled);
-    if share > 0.0 {
-        let item = StatusItem::Remote;
-        let slot = right - icons::SIDEBAR_WIDTH;
-        right -= (icons::SIDEBAR_WIDTH + STATUS_GAP) * share;
-        let pill = Rect::new(
-            slot - CRUMB_PAD,
-            bar.y + 4.0,
-            icons::SIDEBAR_WIDTH + 2.0 * CRUMB_PAD,
-            bar.h - 8.0,
-        );
-        let connected = app.editor.root().is_some_and(plinth_backend::is_remote);
-        let hovered = enabled && app.pointer.hover == Hover::Status(item);
-        frame.with_opacity(opacity, |frame| {
-            draw_button(frame, p, pill, bar, hovered, false);
-        });
-        let center = (slot + icons::SIDEBAR_WIDTH / 2.0, bar.y + bar.h / 2.0);
-        // 打开着远端目录而连接已断开、或对端迟迟没有响应时用提醒色。
-        let troubled = (app.editor.root().and_then(plinth_backend::locate)).is_some_and(|at| {
-            !plinth_backend::remote::is_connected(&at.target)
-                || plinth_backend::remote::is_stalled(&at.target)
-        });
-        let color = if troubled {
-            p.warning
-        } else if connected || hovered {
-            p.text
-        } else {
-            p.text_muted
-        };
-        icons::remote(frame, center, color.alpha(opacity), bar);
-        if enabled {
-            status_hits.push((pill, item));
-        }
-    }
-
-    // 只读开关位于远程按钮左侧；文档因自身的状态而只读时不显示。
+    // 只读开关位于状态栏右侧控件组；文档因自身的状态而只读时不显示。
     if let Some(doc) = shown.filter(|doc| doc.can_lock()) {
         let item = StatusItem::ReadOnly;
         let slot = right - icons::SIDEBAR_WIDTH;

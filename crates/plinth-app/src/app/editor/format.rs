@@ -55,11 +55,6 @@ pub struct FormatState {
     /// 关闭标签或退出时选择了「保存」，正在为其中一个文件格式化：保存完成后继续处理其余文件。
     pub then_close: Option<SavePrompt>,
     running: Vec<Running>,
-    /// 正在后台查找工具的文档，以及完成后是否继续保存：远端的文件要读那台主机上的项目文件
-    /// 才知道用哪个工具，不能在界面线程上进行。
-    planning: Vec<(DocumentId, bool)>,
-    /// 后台查好的工具送回的通道。
-    planned: (Sender<Planned>, Receiver<Planned>),
     /// 保存前完成修复和格式化的文件，保存后在状态栏显示的提示（例如「使用 ruff 修复了 2 行」）。
     notes: Vec<(DocumentId, String)>,
     /// 后台线程送回结果的通道的发送端。
@@ -98,8 +93,6 @@ impl FormatState {
             formatter,
             then_close: None,
             running: Vec::new(),
-            planning: Vec::new(),
-            planned: mpsc::channel(),
             notes: Vec::new(),
             sender,
             receiver,
@@ -118,15 +111,10 @@ struct Launch {
     /// 送去格式化的内容。
     sent: Rope,
     line_ending: plinth_core::LineEnding,
-    /// 文件是否在远端主机上。
-    remote: bool,
     root: Option<PathBuf>,
     /// 项目设置中为这种语言写的命令。
     project: Option<String>,
 }
-
-/// 后台为一次格式化选好的工具，或选不出的原因。
-type Planned = (Launch, Result<Plan, FormatError>);
 
 /// 运行前需要用户确认的对象：项目设置（`.plinth/config.json`）中写的命令，或项目自带的程序
 /// （`node_modules/.bin/prettier`）。
@@ -208,12 +196,9 @@ impl App {
     /// 提交前格式化磁盘上的文件 `path` 所用的工具；不能不经询问就格式化时为 `None`，这个文件
     /// 照原样提交。
     ///
-    /// 工具的选法与手动格式化相同（项目设置优先于用户设置）。保存时不格式化的语言、远端的文件、
+    /// 工具的选法与手动格式化相同（项目设置优先于用户设置）。保存时不格式化的语言、
     /// 还没有允许运行的项目工具或项目命令都跳过：提交途中不弹出询问。
     pub(in crate::app) fn commit_format_plan(&self, path: &Path) -> Option<(Plan, Duration)> {
-        if plinth_backend::is_remote(path) {
-            return None;
-        }
         let name = path.file_name()?.to_string_lossy();
         let language = plinth_syntax::detect(&name);
         let project = self.project_format();
@@ -358,10 +343,6 @@ impl App {
             running.save |= save;
             return Ok(());
         }
-        if let Some(planning) = self.format.planning.iter_mut().find(|p| p.0 == id) {
-            planning.1 |= save;
-            return Ok(());
-        }
 
         let project = self.project_format();
         if save && let Some(folder) = self.project_on_save(project.as_ref(), task) {
@@ -421,22 +402,9 @@ impl App {
             range,
             sent,
             line_ending,
-            remote: plinth_backend::is_remote(&path),
             root,
             project,
         };
-        // 远端的文件：选工具要读那台主机上的项目文件，在后台进行，选好后由
-        // [`App::poll_formatting`] 接着处理。
-        if launch.remote {
-            self.format.planning.push((id, save));
-            let sender = self.format.planned.0.clone();
-            self.spawn_blocking_then(UserEvent::FormatPlanned, move || {
-                let root = launch.root.as_deref();
-                let plan = Plan::for_task(task, language, &path, root, configured.as_deref());
-                let _ = sender.send((launch, plan));
-            });
-            return Ok(());
-        }
         let root = launch.root.as_deref();
         let plan = Plan::for_task(task, language, &path, root, configured.as_deref())?;
         self.launch(launch, plan)
@@ -455,7 +423,6 @@ impl App {
             range,
             sent,
             line_ending,
-            remote,
             root,
             project,
         } = launch;
@@ -463,10 +430,8 @@ impl App {
             plan.restrict(range)?;
         }
 
-        // 命令中写的相对路径指向不存在的程序时，无需询问能否运行，直接报错。远端的程序不能在
-        // 界面线程上查看，运行时找不到再报错。
+        // 命令中写的相对路径指向不存在的程序时，无需询问能否运行，直接报错。
         if matches!(plan.program, Program::Project { .. })
-            && !remote
             && self.format.formatter.installed(&plan.program) == Some(false)
         {
             return Err(FormatError::Missing {
@@ -617,20 +582,6 @@ impl App {
 
     /// 接收后台线程送回的格式化结果。
     pub(in crate::app) fn poll_formatting(&mut self) {
-        // 后台选好了工具：接着询问、运行；期间又要求保存的一并保存。
-        while let Ok((mut launch, plan)) = self.format.planned.1.try_recv() {
-            let (task, id) = (launch.task, launch.id);
-            let waiting = self.format.planning.iter().position(|p| p.0 == id);
-            launch.save |= waiting.is_some_and(|at| self.format.planning.swap_remove(at).1);
-            let save = launch.save;
-            if let Err(e) = plan.and_then(|plan| self.launch(launch, plan)) {
-                if save {
-                    self.save_step_done(task, id, note_for(task, e));
-                } else {
-                    self.task_failed(task, id, &e);
-                }
-            }
-        }
         while let Ok((id, result)) = self.format.receiver.try_recv() {
             self.formatting_done(id, result);
         }

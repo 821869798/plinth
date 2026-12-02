@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 
 use plinth_editor::EntryKind;
 use plinth_preview::note_links::{LinkSyntax, extract};

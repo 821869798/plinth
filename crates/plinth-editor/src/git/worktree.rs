@@ -96,17 +96,14 @@ pub fn worktree_anchor(main: &Path) -> PathBuf {
 /// 返回新建工作树所在的上层目录：`folder` 下的 `<仓库名>`；没有 `folder` 时是主工作树
 /// `main` 旁边的 `<仓库名>.worktrees`。
 ///
-/// 以下情况同样使用 `main` 旁边的目录：
-///
-/// - `folder` 以 `~/` 开头，而 `home` 未知；
-/// - `folder` 与 `main` 不在同一系统中（[`crate::wsl::same_system`]）。
+/// `folder` 以 `~/` 开头而 `home` 未知时同样使用 `main` 旁边的目录。
 pub fn worktree_parent(main: &Path, folder: Option<&str>, home: Option<&Path>) -> PathBuf {
     let repo = repo_name(main);
     let configured = folder.and_then(|folder| match folder.strip_prefix("~/") {
         Some(rest) => home.map(|home| home.join(rest)),
         None => Some(main.join(folder)),
     });
-    match configured.filter(|dir| crate::wsl::same_system(main, dir)) {
+    match configured {
         Some(dir) => dir.join(repo),
         None => main
             .parent()
@@ -162,7 +159,7 @@ impl Git {
         // `git` 给出的路径没有解析符号链接（`/tmp` 和 `/private/tmp`），打开目录时记下的是
         // 解析过的路径。
         for worktree in &mut worktrees {
-            worktree.path = crate::host::resolve(root, &worktree.path.to_string_lossy());
+            worktree.path = super::resolve_path(root, &worktree.path.to_string_lossy());
             if let Ok(real) = plinth_config::files::canonicalize(&worktree.path) {
                 worktree.path = real;
             }
@@ -184,7 +181,7 @@ impl Git {
         let Ok(top) = self.run(&mut command, STATUS_TIMEOUT, cancel) else {
             return;
         };
-        let top = crate::host::resolve(root, String::from_utf8_lossy(&top).trim());
+        let top = super::resolve_path(root, String::from_utf8_lossy(&top).trim());
         main.path = plinth_config::files::canonicalize(&top).unwrap_or(top);
     }
 
@@ -247,13 +244,6 @@ impl Git {
         let failed = |path: &str, error: String| {
             plinth_i18n::t!("git-worktree-copy-failed", path = path, error = error)
         };
-        if let (Some(source), Some(target)) =
-            (crate::wsl::locate_here(from), crate::wsl::locate_here(to))
-            && source.distro.eq_ignore_ascii_case(&target.distro)
-        {
-            return crate::wsl::copy_entries(&source, &target, &entries, cancel)
-                .map_err(|(path, error)| failed(&path, error));
-        }
         let mut copied = 0;
         for relative in &entries {
             let (source, target) = (from.join(relative), to.join(relative));

@@ -89,10 +89,9 @@ pub(crate) fn worktree_name(worktree: &Worktree) -> String {
 }
 
 impl App {
-    /// 返回传给当前仓库 `git` 的目录参数：仓库位于 WSL 发行版中时使用发行版内的路径。
+    /// 返回传给当前仓库 `git` 的目录参数。
     pub(in crate::app) fn git_path_arg(&self, path: &Path) -> String {
-        let root = self.git.root.as_deref().unwrap_or(path);
-        plinth_editor::host::arg(root, path)
+        path.to_string_lossy().into_owned()
     }
 
     /// 上下文栏上的项目名：打开的目录就是附属工作树时写它所属的仓库，同一个仓库的工作树之间切换时
@@ -458,12 +457,7 @@ impl App {
         let name = plinth_editor::git::repo_name(&path);
         let message = t!("git-worktree-remove-confirm", name = name.as_str());
         if self.window.handle.is_some() {
-            // 远端主机上没有废纸篓：目录由 `git worktree remove` 直接删除。
-            let mut detail = if plinth_backend::is_remote(&path) {
-                t!("git-worktree-remove-confirm-detail-remote").to_owned()
-            } else {
-                t!("git-worktree-remove-confirm-detail").to_owned()
-            };
+            let mut detail = t!("git-worktree-remove-confirm-detail").to_owned();
             // 有没提交的改动、游离的提交时没有默认按钮（↩ 不会误删）。
             let dirty = check.changed + check.untracked + check.unreachable > 0;
             if check.unreachable > 0 {
@@ -534,10 +528,7 @@ impl App {
             self.ask_close_worktree_window(&name, path);
             return;
         }
-        // 远端主机上的目录留给下面的 `git worktree remove --force` 删除。
-        if !plinth_backend::is_remote(path)
-            && let Err(e) = (self.trash)(path)
-        {
+        if let Err(e) = (self.trash)(path) {
             let error = e.to_string();
             self.notify(
                 NoticeKind::Error,

@@ -108,38 +108,11 @@ pub fn document_language_menu(named: bool) -> Vec<MenuEntry> {
     menu
 }
 
-/// 去掉 `menu` 中只能在本机执行的项，并合并因此相邻的分隔线。
-///
-/// 远端主机上的文件无法交给本机的文件管理器，除非它所在的目录挂载在本机（`mounted`，见配置项
-/// `remote.localFolders`），此时显示的是本机上的那一份；`terminal` 为 `false`（终端模块关闭）时
-/// 「在终端中打开」只能启动本机的终端程序，同样去掉。
-pub fn without_local_only(menu: Vec<MenuEntry>, terminal: bool, mounted: bool) -> Vec<MenuEntry> {
-    use MenuCommand::{LocationReveal, OpenInTerminal, Reveal};
-
-    let mut kept: Vec<MenuEntry> = Vec::with_capacity(menu.len());
-    for entry in menu {
-        let dropped = match &entry {
-            MenuEntry::Item(Reveal | LocationReveal, _) => !mounted,
-            MenuEntry::Item(OpenInTerminal, _) => !terminal,
-            MenuEntry::Separator => matches!(kept.last(), None | Some(MenuEntry::Separator)),
-            _ => false,
-        };
-        if !dropped {
-            kept.push(entry);
-        }
-    }
-    if matches!(kept.last(), Some(MenuEntry::Separator)) {
-        kept.pop();
-    }
-    kept
-}
-
 /// 返回文件树菜单的菜单项。
 ///
 /// `kind` 是右键点中的那一项的类型，`None` 表示空白处（根目录）：根目录不能改名、删除，
-/// 也没有相对路径。「在目录中查找」只对目录和根目录出现。`remote` 表示这一项在远端主机上，
-/// 此时可以下载到本机。
-pub fn tree_menu(kind: Option<EntryKind>, can_paste: bool, remote: bool) -> Vec<MenuEntry> {
+/// 也没有相对路径。「在目录中查找」只对目录和根目录出现。
+pub fn tree_menu(kind: Option<EntryKind>, can_paste: bool) -> Vec<MenuEntry> {
     use MenuCommand::*;
     use MenuEntry::{Item, Separator};
 
@@ -154,9 +127,6 @@ pub fn tree_menu(kind: Option<EntryKind>, can_paste: bool, remote: bool) -> Vec<
         menu.extend([Item(Cut, true), Item(Copy, true)]);
     }
     menu.push(Item(Paste, can_paste));
-    if remote && kind.is_some() {
-        menu.push(Item(Download, true));
-    }
     menu.push(Separator);
     menu.push(Item(CopyPath, true));
     if kind.is_some() {
@@ -174,9 +144,8 @@ pub fn tree_menu(kind: Option<EntryKind>, can_paste: bool, remote: bool) -> Vec<
 /// 文件时灰显）、比较所选文件（正好两个文件时才有）、剪切、复制、复制路径、复制相对路径和删除，
 /// 都作用于选中的各项。
 ///
-/// 新建、改名等在多项选择下没有意义的项不出现。`remote` 表示选中的各项在远端主机上，此时
-/// 可以下载到本机。
-pub fn tree_selection_menu(files: usize, remote: bool) -> Vec<MenuEntry> {
+/// 新建、改名等在多项选择下没有意义的项不出现。
+pub fn tree_selection_menu(files: usize) -> Vec<MenuEntry> {
     use MenuCommand::*;
     use MenuEntry::{Item, Separator};
 
@@ -184,11 +153,10 @@ pub fn tree_selection_menu(files: usize, remote: bool) -> Vec<MenuEntry> {
     if files == 2 {
         menu.push(Item(CompareFiles, true));
     }
-    menu.extend([Separator, Item(Cut, true), Item(Copy, true)]);
-    if remote {
-        menu.push(Item(Download, true));
-    }
     menu.extend([
+        Separator,
+        Item(Cut, true),
+        Item(Copy, true),
         Separator,
         Item(CopyPath, true),
         Item(CopyRelativePath, true),
@@ -492,23 +460,16 @@ pub fn diff_menu(right: bool, on_hunk: bool) -> Vec<MenuEntry> {
 }
 
 /// 返回项目名菜单的菜单项：最近的目录（不含当前目录；按住 `⌥` 时是「在新窗口中打开」），之后是
-/// 「新建窗口」「打开目录…」「关闭目录」；有 WSL 发行版时另有「打开 WSL 目录」子菜单，按发行版列出。
+/// 「新建窗口」「打开目录…」「关闭目录」。
 ///
 /// `recent` 为最近列表的长度，`current` 为当前目录在最近列表中的位置，`opened` 表示是否已经
 /// 打开目录（没有打开时「关闭目录」不可用）。
-///
-/// `hosts` 为 `ssh` 配置中的主机数，远程模块关闭时为 `None`：模块开着时有「连接到 SSH 主机」，
-/// 配置了主机时它是子菜单，按主机列出，末尾是「其他主机…」。`connected` 表示打开的目录在远端
-/// 主机上：这时「关闭目录」之前有「断开 SSH 连接」。
 pub fn project_menu(
     recent: usize,
     current: Option<usize>,
     opened: bool,
-    distros: usize,
-    hosts: Option<usize>,
-    connected: bool,
 ) -> Vec<MenuEntry> {
-    use MenuEntry::{Alternate, Item, Separator, Submenu};
+    use MenuEntry::{Alternate, Item, Separator};
 
     let mut menu: Vec<MenuEntry> = (0..recent)
         .filter(|&i| Some(i) != current)
@@ -524,28 +485,6 @@ pub fn project_menu(
     }
     menu.push(Item(MenuCommand::NewWindow, true));
     menu.push(Item(MenuCommand::OpenFolder, true));
-    if distros > 0 {
-        let items = (0..distros).map(|i| Item(MenuCommand::OpenWslFolder(i), true));
-        menu.push(Submenu(
-            t!("cmd-open-wsl-folder").to_owned(),
-            items.collect(),
-        ));
-    }
-    match hosts {
-        None => {}
-        Some(0) => menu.push(Item(MenuCommand::RemoteConnect, true)),
-        Some(hosts) => {
-            let mut items: Vec<MenuEntry> = (0..hosts)
-                .map(|i| Item(MenuCommand::RemoteHost(i), true))
-                .collect();
-            items.push(Separator);
-            items.push(Item(MenuCommand::RemoteOther, true));
-            menu.push(Submenu(t!("workspace-remote-submenu").to_owned(), items));
-        }
-    }
-    if connected {
-        menu.push(Item(MenuCommand::RemoteDisconnect, true));
-    }
     menu.push(Item(MenuCommand::CloseFolder, opened));
     menu
 }

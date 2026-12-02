@@ -51,15 +51,6 @@
           <Component Id="ConsoleHost" Guid="*" Win64="yes">
             <File Source="$(var.Source)\OpenConsole.exe" KeyPath="yes"/>
           </Component>
-          <Component Id="WslWatcher" Guid="*" Win64="yes">
-            <File Id="PlinthWatch" Source="$(var.Source)\plinth-watch" KeyPath="yes"/>
-          </Component>
-          <Component Id="RemoteServerX64" Guid="*" Win64="yes">
-            <File Id="PlinthServerX64" Source="$(var.Source)\plinth-server-Linux-x86_64" KeyPath="yes"/>
-          </Component>
-          <Component Id="RemoteServerArm64" Guid="*" Win64="yes">
-            <File Id="PlinthServerArm64" Source="$(var.Source)\plinth-server-Linux-aarch64" KeyPath="yes"/>
-          </Component>
           <Component Id="InstallationKind" Guid="*" Win64="yes">
             <File Source="$(var.Source)\msi\plinth-installation" KeyPath="yes"/>
           </Component>

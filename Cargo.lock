@@ -2444,14 +2444,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "plinth-server"
-version = "0.0.0"
-dependencies = [
- "plinth-backend",
- "plinth-watch",
-]
-
-[[package]]
 name = "plinth-syntax"
 version = "0.0.0"
 dependencies = [
@@ -2473,14 +2465,6 @@ dependencies = [
 [[package]]
 name = "plinth-version"
 version = "0.0.0"
-
-[[package]]
-name = "plinth-watch"
-version = "0.0.0"
-dependencies = [
- "notify",
- "plinth-config",
-]
 
 [[package]]
 name = "png"

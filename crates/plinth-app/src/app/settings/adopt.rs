@@ -57,8 +57,6 @@ impl App {
         let title_bar = old.ui_native_title_bar != new.ui_native_title_bar;
         let stop_terminal =
             old.terminal_enabled != new.terminal_enabled && new.terminal_enabled == Some(false);
-        let stop_remote =
-            old.remote_enabled != new.remote_enabled && new.remote_enabled != Some(true);
 
         if fonts || glyph_language {
             // 别的窗口已经用上了这些字体，这里也用得上；万一用不上，留着原来的字体。
@@ -114,9 +112,6 @@ impl App {
         }
         if stop_terminal {
             self.stop_terminal();
-        }
-        if stop_remote {
-            self.stop_remote();
         }
         // 模块关闭后它的那一页不再列出：设置停在该页时回到「外观」。
         if self.settings.open

@@ -469,10 +469,6 @@ impl App {
             UserEvent::Definitions => self.poll_definitions(),
             UserEvent::FilesChanged => self.files_changed(),
             UserEvent::GitQuestion => self.poll_git_questions(),
-            UserEvent::RemoteQuestion => self.poll_remote_questions(),
-            UserEvent::RemoteStage => self.remote_stage_changed(),
-            UserEvent::RemoteHealth => self.request_redraw(),
-            UserEvent::RemoteClosed(target) => self.remote_closed(&target),
             #[cfg(target_os = "macos")]
             UserEvent::CloudRows => self.finished(UserEvent::CloudRows),
             done @ (UserEvent::GitStatus
@@ -480,11 +476,6 @@ impl App {
             | UserEvent::GitCommit
             | UserEvent::GitBase
             | UserEvent::GitOperated
-            | UserEvent::RemoteConnected
-            | UserEvent::RemoteListed
-            | UserEvent::RemoteWatching
-            | UserEvent::FormatPlanned
-            | UserEvent::FileWorked
             | UserEvent::GitMergeSides
             | UserEvent::GitLog
             | UserEvent::GitBlame
@@ -529,7 +520,6 @@ impl App {
                 self.request_redraw();
             }
             UserEvent::TerminalPaste(id, text) => self.confirmed_terminal_paste(id, text),
-            UserEvent::TerminalUploaded(id, result) => self.terminal_uploaded(id, result),
             UserEvent::TerminalQuit(ok) => {
                 if let Some(request) = self.closing.confirming.take()
                     && ok
@@ -570,10 +560,6 @@ impl App {
             UserEvent::Pasted(done, failure, copying) => {
                 self.copy_finished(&copying);
                 self.pasted_into_tree(done, failure);
-            }
-            UserEvent::Downloaded(done, failure, copying) => {
-                self.copy_finished(&copying);
-                self.downloaded(done, failure);
             }
             UserEvent::Copied(copies, failures, copying) => {
                 self.copy_finished(&copying);

@@ -217,7 +217,6 @@ impl App {
                     && !self.picker_lists_symbols()
                     && !self.overlays.picker.folders
                     && !self.overlays.picker.languages
-                    && self.overlays.picker.remote.is_none()
                 {
                     self.close_picker();
                 } else if self.notebook_sidebar() {
@@ -251,8 +250,6 @@ impl App {
             OpenFile => self.pick(Pick::Open),
             OpenFolder => self.pick(Pick::OpenFolder),
             AddFolder => self.ask_add_folder(),
-            RemoteConnect => self.open_remote_picker(),
-            RemoteDisconnect => self.remote_disconnect(),
             OpenRecent => self.open_recent_folders(),
             Save => self.save_active(),
             SaveAs => {
@@ -728,12 +725,6 @@ impl App {
             {
                 return false;
             }
-            // 只有打开的目录在远端主机上时才有连接可断开。
-            Action::RemoteDisconnect
-                if !self.editor.root().is_some_and(plinth_backend::is_remote) =>
-            {
-                return false;
-            }
             // 模块已经启用时没有要启用的；启用后内置终端的各条命令列出。
             Action::EnableTerminal if self.terminal_enabled() => return false,
             // Windows 安装包、deb 包已经把 `plinth` 放进 `PATH`，没有要安装的。
@@ -747,7 +738,6 @@ impl App {
         match action.module() {
             Some(crate::keymap::Module::Git) => self.git_enabled(),
             Some(crate::keymap::Module::Terminal) => self.terminal_enabled(),
-            Some(crate::keymap::Module::Remote) => self.remote_enabled(),
             None => true,
         }
     }

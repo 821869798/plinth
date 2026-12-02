@@ -189,7 +189,7 @@ impl Git {
             Ok(String::from_utf8_lossy(&out).trim().to_owned())
         };
         let todo_path = path_of("plinth-rebase-todo")?;
-        let local = crate::host::resolve(root, &todo_path);
+        let local = super::resolve_path(root, &todo_path);
         plinth_backend::fs::write(&local, rebase_todo(steps)).map_err(|e| e.to_string())?;
         let editor = format!("cat '{}' >", todo_path.replace('\'', "'\\''"));
         let mut args = vec![
@@ -206,7 +206,7 @@ impl Git {
         let _ = plinth_backend::fs::remove_file(&local);
         result?;
         let state = path_of("rebase-merge")?;
-        Ok(plinth_backend::fs::exists(crate::host::resolve(
+        Ok(plinth_backend::fs::exists(super::resolve_path(
             root, &state,
         )))
     }

@@ -18,7 +18,6 @@ mod shortcuts;
 mod split;
 pub(crate) mod strip;
 mod tab;
-pub(crate) mod upload;
 
 use shells::*;
 
@@ -499,31 +498,16 @@ impl App {
     ///
     /// 终端里已经有标签了不动；面板上次收着时等打开面板再建。
     pub(super) fn restore_terminal(&mut self, session: &TerminalSession) {
-        let root = self.editor.root().map(PathBuf::from);
         let t = &mut self.terminal;
         let enabled = self.config.terminal_enabled.unwrap_or(false);
         if !enabled || !t.tabs.is_empty() || !t.want.is_empty() {
             return;
         }
-        // 目录按打开的目录所在的主机换算：现场中远端终端的目录可以只有那台主机上的路径，
-        // 不换算会在本机启动 shell。
-        let dirs: Vec<PathBuf> = (session.tabs.iter())
-            .map(|dir| match &root {
-                Some(root) => shells::terminal_path(root, dir.clone()),
-                None => dir.clone(),
-            })
-            .collect();
+        let dirs = &session.tabs;
         t.want = dirs.iter().map(|p| os_bytes(p.as_os_str())).collect();
         t.want_names.clone_from(&session.names);
-        // 远端目录的 shell 是那台主机上的路径，无法在本机检查；建标签时按那台主机上检测到的
-        // shell 确认。
-        let saved = session.shells.iter().zip(&dirs);
-        t.want_shells = saved
-            .map(|(command, dir)| {
-                let usable =
-                    |c: &String| plinth_backend::locate(dir).is_some() || shells::still_usable(c);
-                Some(command.clone()).filter(|c| !c.is_empty() && usable(c))
-            })
+        t.want_shells = (session.shells.iter())
+            .map(|command| Some(command.clone()).filter(|c| !c.is_empty() && shells::still_usable(c)))
             .collect();
         t.want_active = Some(session.active);
         if session.height > 0.0 {

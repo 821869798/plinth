@@ -17,8 +17,6 @@ trap 'rm -rf -- "$workdir"' EXIT
 files="$workdir/files"
 mkdir -p "$files"
 install -m755 "$release_dir/plinth" "$release_dir/plinth-pty" -t "$files"
-install -m755 target/remote-server/plinth-server-Linux-x86_64 \
-  target/remote-server/plinth-server-Linux-aarch64 -t "$files"
 install -m644 release/linux/plinth.desktop release/linux/plinth-url-handler.desktop \
   "$release_dir/bundle/icons/plinth.png" LICENSE NOTICE -t "$files"
 install -m644 release/linux/file-manager/* -t "$files"
@@ -44,8 +42,6 @@ docker run --rm --volume "$workdir:/work:ro" "$image" bash -euc '
   test "$(rpm -q --qf "%{VERSION}" plinth)" = "$2"
   test "$(plinth --version)" = "plinth $3"
   test -x /usr/bin/plinth-pty
-  test -f /usr/lib/plinth/plinth-server-Linux-x86_64
-  test -f /usr/lib/plinth/plinth-server-Linux-aarch64
   test -f /usr/share/kio/servicemenus/plinth-open-folder.desktop
   grep -qx "MimeType=x-scheme-handler/plinth;" /usr/share/applications/plinth-url-handler.desktop
   test -f /usr/share/nemo/actions/plinth-open-current-folder.nemo_action

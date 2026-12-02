@@ -109,7 +109,6 @@ impl App {
             }
         };
         if written {
-            self.forget_remote_copy();
             self.flash(plinth_i18n::t!("editor-selection-copied"));
         } else {
             self.flash(plinth_i18n::t!("editor-paste-clipboard-unavailable"));

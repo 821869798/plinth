@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::io::Read as _;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 
 use super::*;
 use crate::layout::PickerParts;

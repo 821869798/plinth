@@ -94,7 +94,6 @@ impl App {
         picker.branch_rows = None;
         picker.location_rows = None;
         picker.folders = false;
-        picker.remote = None;
         picker.languages = true;
         picker.open = true;
         picker.doc = self.editor.active().map(|d| d.id);

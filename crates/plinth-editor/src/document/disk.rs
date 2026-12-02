@@ -299,10 +299,8 @@ impl Document {
         let Some(path) = &self.path else {
             return false;
         };
-        plinth_backend::fs::metadata(path).map_or_else(
-            |_| crate::wsl::reachable(path),
-            |metadata| !metadata.readonly && !self.disk_differs(&metadata),
-        )
+        plinth_backend::fs::metadata(path)
+            .is_ok_and(|metadata| !metadata.readonly && !self.disk_differs(&metadata))
     }
 
     /// 文件在最近一次读写时还在，现在磁盘上没有了（被其他程序删除、移动、重命名，或切换分支）。
@@ -316,7 +314,6 @@ impl Document {
         };
         self.disk_mtime.is_some()
             && plinth_backend::fs::metadata(path).is_err_and(|e| plinth_backend::fs::is_absent(&e))
-            && crate::wsl::reachable(path)
     }
 
     /// 磁盘文件是否与最近一次读写时不同：修改时间或大小变了。
@@ -789,10 +786,8 @@ impl Document {
                 OpenedContent::Text(load_with(path, as_text, Encoding::Utf8, progress))
             }
         };
-        // 远端的文件：内容和 `.editorconfig` 各要一次往返，互不依赖，同时进行。
-        let remote = plinth_backend::is_remote(path);
-        let lookup = || editorconfig::lookup(path);
-        let (config, content) = crate::background::both(remote, lookup, content);
+        let config = editorconfig::lookup(path);
+        let content = content();
         Opened { config, content }
     }
 
@@ -1050,13 +1045,11 @@ pub(super) fn write_atomic(
     in_memory: bool,
     write: impl FnOnce(&mut dyn Write) -> io::Result<()>,
 ) -> io::Result<Metadata> {
-    let in_distro = crate::wsl::locate_here(path).is_some();
-    let keep_identity = |target: &Path, temp: &Path| crate::wsl::keep_identity(target, temp);
     let options = SaveOptions {
         bom,
         in_memory,
-        prefer_in_place: in_distro,
-        before_replace: in_distro.then_some(&keep_identity),
+        prefer_in_place: false,
+        before_replace: None,
     };
     match plinth_backend::fs::save(path, &options, write) {
         Ok(written) => Ok(written),

@@ -641,13 +641,7 @@ impl App {
             many => t!("git-rollback-confirm-many", count = many.len()),
         };
         if self.window.handle.is_some() {
-            // 远端主机上没有废纸篓：未跟踪的文件直接删除。
-            let remote = paths.iter().any(|path| plinth_backend::is_remote(path));
-            let detail = if remote {
-                t!("git-rollback-confirm-detail-remote")
-            } else {
-                t!("git-rollback-confirm-detail")
-            };
+            let detail = t!("git-rollback-confirm-detail");
             let button = t!("git-rollback-confirm-button");
             self.show_confirm(&message, detail, button, move |ok| {
                 ok.then(|| UserEvent::GitRollback(paths.clone()))
@@ -681,35 +675,18 @@ impl App {
             }
         }
         let count = paths.len();
-        // 本机的文件在界面线程上移到废纸篓（和文件树的删除同一个入口）；远端主机上的文件在后台
-        // 直接删除，删完后再刷新一次状态。git 在后台。
-        if let Some(first) = trash.first().cloned() {
-            let (to_trash, remote) = (self.trash, plinth_backend::is_remote(&first));
-            let remove = move || -> Vec<(PathBuf, std::io::Result<()>)> {
-                (trash.into_iter())
-                    .map(|path| {
-                        let result = match plinth_backend::is_remote(&path) {
-                            true => plinth_backend::fs::remove_all(&path),
-                            false => to_trash(&path),
-                        };
-                        (path, result)
-                    })
-                    .collect()
-            };
-            self.file_work(&first, remove, move |app, results| {
-                for (path, result) in results {
-                    if let Err(e) = result {
-                        let (name, error) = (plinth_editor::display_name(&path), e.to_string());
-                        app.notify(
-                            NoticeKind::Error,
-                            t!("git-rollback-file-failed", name = name, error = error),
-                        );
-                    }
+        // 移到废纸篓（和文件树的删除同一个入口）；git 在后台。
+        if !trash.is_empty() {
+            let to_trash = self.trash;
+            for path in trash {
+                if let Err(e) = to_trash(&path) {
+                    let (name, error) = (plinth_editor::display_name(&path), e.to_string());
+                    self.notify(
+                        NoticeKind::Error,
+                        t!("git-rollback-file-failed", name = name, error = error),
+                    );
                 }
-                if remote {
-                    app.git_refresh();
-                }
-            });
+            }
         }
         if restore.is_empty() && added.is_empty() {
             self.flash(t!("git-rollback-done", count = count));

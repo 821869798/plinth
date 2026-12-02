@@ -153,8 +153,7 @@ impl Clipboard {
     /// 把本机的文件或目录 `paths` 写入剪贴板，替换其中的文本和图片；返回是否写入了。
     ///
     /// 系统剪贴板的文件列表只能放本机上存在的文件：arboard 写入前逐项打开或规范化，打不开的项
-    /// 被丢掉，全都打不开时什么也不写（macOS 上会先清空剪贴板）。远端的文件不经过这里，见
-    /// `App::copy_entries`。
+    /// 被丢掉，全都打不开时什么也不写（macOS 上会先清空剪贴板）。
     pub(in crate::app) fn set_files(&mut self, paths: &[PathBuf]) -> bool {
         #[cfg(test)]
         if self.unavailable {
@@ -163,10 +162,6 @@ impl Clipboard {
         self.whole_line = None;
         #[cfg(test)]
         {
-            // 与系统剪贴板一样放不下远端的文件（见上）：写入失败，原有内容不变。
-            if paths.iter().any(|path| plinth_backend::is_remote(path)) {
-                return false;
-            }
             self.copied = None;
             self.copied_image = None;
             self.copied_files = paths.to_vec();

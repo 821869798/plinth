@@ -38,10 +38,7 @@ impl Git {
             None => shell.find("git"),
         };
         let local = found.is_some();
-        // 仅在 WSL 中安装了 `git` 时仍然可用：发行版中的仓库使用发行版内的 `git`（`Git::at`）。
-        let program = found
-            .or_else(|| crate::wsl::available().then(|| PathBuf::from("git.exe")))
-            .ok_or(Unavailable::NotInstalled)?;
+        let program = found.ok_or(Unavailable::NotInstalled)?;
         if cfg!(target_os = "macos")
             && program == Path::new("/usr/bin/git")
             && !developer_tools_installed()
@@ -82,9 +79,9 @@ fn developer_tools_installed() -> bool {
     )
 }
 
-/// 仓库 `root` 的 `git` 是否在本机运行：远端主机和 WSL 发行版中的仓库使用各自系统中的 `git`。
-pub fn runs_here(root: &Path) -> bool {
-    !plinth_backend::is_remote(root) && crate::wsl::locate_here(root).is_none()
+/// 仓库 `root` 的 `git` 是否在本机运行。
+pub fn runs_here(_root: &Path) -> bool {
+    true
 }
 
 /// 把 `program` 追加为 `command` 的凭据助手，排在用户配置的助手之后。

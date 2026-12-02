@@ -127,10 +127,6 @@ pub struct State {
     ///
     /// 仓库的配置变了（指纹不同）要重新确认。
     trusted_repos: Vec<(PathBuf, u64)>,
-    /// 用户为远端主机指定的密钥文件：（连接目标的文字，密钥文件的路径），按目标排序。
-    ///
-    /// 只记路径，不读取也不保存密钥的内容；路径原样交给 `ssh`。
-    remote_keys: Vec<(String, String)>,
 }
 
 /// 最多记录的项目自带工具选择数量（个）。
@@ -491,17 +487,6 @@ impl State {
             .take(MAX_TOOL_CHOICES)
             .collect();
 
-        let remote_keys = root
-            .get("remoteKeys")
-            .and_then(Json::as_object)
-            .map(|items| {
-                (items.iter())
-                    .filter_map(|(target, key)| Some((target.clone(), key.as_str()?.to_owned())))
-                    .filter(|(_, key)| !key.is_empty())
-                    .collect()
-            })
-            .unwrap_or_default();
-
         let saved_workspaces = root.get("notebookWorkspaces");
         let mut notebook_workspaces = paths(saved_workspaces);
         if let Some(groups) = saved_workspaces.and_then(Json::as_object) {
@@ -536,7 +521,6 @@ impl State {
             badges,
             tool_choices,
             trusted_repos,
-            remote_keys,
             ..State::default()
         };
         // 旧文件和手工修改过的文件里，颜色可能缺失、重复或越界；读入后统一理顺。
@@ -888,11 +872,6 @@ impl State {
         });
         fields.push(("sessions", Json::Array(sessions.collect())));
 
-        if !self.remote_keys.is_empty() {
-            let keys = (self.remote_keys.iter())
-                .map(|(target, key)| (target.clone(), Json::String(key.clone())));
-            fields.push(("remoteKeys", Json::object(keys)));
-        }
         if !self.tool_choices.is_empty() {
             let choices = self.tool_choices.iter().map(|(folder, run)| {
                 Json::object(vec![("folder", path(folder)), ("run", Json::Bool(*run))])
@@ -990,22 +969,6 @@ impl State {
             self.last = None;
         }
         self.assign_badges();
-    }
-
-    /// 返回用户为连接目标 `target` 指定的密钥文件；没有指定时返回 `None`。
-    pub fn remote_key(&self, target: &str) -> Option<&str> {
-        (self.remote_keys.iter())
-            .find(|(known, _)| known == target)
-            .map(|(_, key)| key.as_str())
-    }
-
-    /// 记下连接目标 `target` 使用的密钥文件 `key`；`key` 为空时去掉这条记录。
-    pub fn set_remote_key(&mut self, target: &str, key: &str) {
-        self.remote_keys.retain(|(known, _)| known != target);
-        if !key.is_empty() {
-            self.remote_keys.push((target.to_owned(), key.to_owned()));
-            self.remote_keys.sort();
-        }
     }
 
     /// 返回 `folder` 中项目自带格式化工具的上次选择：运行该目录中的程序（`true`），

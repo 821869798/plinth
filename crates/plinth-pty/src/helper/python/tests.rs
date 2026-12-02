@@ -82,8 +82,6 @@ fn active_environments_and_commands_are_preserved() {
     }
     for (program, args) in [
         (b"cmd.exe".as_slice(), vec![b"/c".to_vec()]),
-        (b"ssh.exe", vec![]),
-        (b"wsl.exe", vec![]),
         (b"python.exe", vec![]),
     ] {
         let mut env = Vec::new();

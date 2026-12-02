@@ -12,16 +12,14 @@ use crate::app::{App, TextField, UserEvent};
 use crate::layout::DialogPart;
 
 /// 返回当前用户的主目录；相应的环境变量未设置时返回 `None`。
-fn home_dir() -> Option<PathBuf> {
+pub(in crate::app) fn home_dir() -> Option<PathBuf> {
     let name = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     std::env::var_os(name).map(PathBuf::from)
 }
 
 /// 目录 `dir` 是否已存在且不为空：`git clone` 只接受不存在或为空的目录。
-/// 是否可以把仓库克隆到目录 `parent` 之下。远端的目录在界面线程上查不到：按可用处理，不存在时
-/// 由克隆命令报告。
 fn clone_parent_usable(parent: &Path) -> bool {
-    plinth_backend::is_remote(parent) || plinth_backend::fs::is_dir(parent)
+    plinth_backend::fs::is_dir(parent)
 }
 
 fn occupied(dir: &Path) -> bool {

@@ -6,61 +6,6 @@ use plinth_i18n::t;
 
 use crate::json::Json;
 
-/// 把「远端目录 → 本机目录」的对象（`remote.localFolders`）读入 `out`，无法理解的地方记入
-/// `problems`，文案中用 `name` 指代这一项。
-///
-/// 键要写成 `目标:/路径`（远端目录的显示写法），按 [`remote_folder_key`] 规范；值去掉首尾
-/// 空白，空字符串视为没写。规范后相同的两个键只取第一个，其余记为问题。
-pub(super) fn read_local_folders(
-    value: &Json,
-    name: &str,
-    out: &mut BTreeMap<String, String>,
-    problems: &mut Vec<String>,
-) {
-    let Some(folders) = value.as_object() else {
-        problems.push(t!("config-not-object", name = name));
-        return;
-    };
-    for (remote, local) in folders {
-        let entry = format!("{name}.{remote}");
-        let local = match local.as_str().map(str::trim) {
-            Some("") => continue,
-            Some(local) => local.to_owned(),
-            None => {
-                problems.push(t!("config-not-string", name = entry));
-                continue;
-            }
-        };
-        let Some(remote) = remote_folder_key(remote) else {
-            problems.push(t!("config-remote-folder-invalid", name = entry));
-            continue;
-        };
-        if out.contains_key(&remote) {
-            problems.push(t!("config-remote-folder-duplicate", name = entry));
-            continue;
-        }
-        out.insert(remote, local);
-    }
-}
-
-/// 把 `remote.localFolders` 的键规范为 `目标:/路径`：路径中的空段和 `.` 去掉、`..` 上移一级，
-/// 与远端位置的比较方式相同（根目录是 `/`）。不是这种写法、目标不是有效的连接目标时返回
-/// `None`。目标不含 `/`，第一个 `:/` 就是目标与路径的分界（目标可以带 `:端口`）。
-fn remote_folder_key(key: &str) -> Option<String> {
-    let key = key.trim();
-    let at = key.find(":/")?;
-    let target = plinth_backend::Target::new(&key[..at])?;
-    let mut segments: Vec<&str> = Vec::new();
-    for segment in key[at + 1..].split('/') {
-        match segment {
-            "" | "." => {}
-            ".." => _ = segments.pop(),
-            name => segments.push(name),
-        }
-    }
-    Some(format!("{}:/{}", target.as_str(), segments.join("/")))
-}
-
 /// 把「语言 → 命令」的对象（`format.commands`、`format.fixCommands`）读入 `out`，无法理解的地方
 /// 记入 `problems`，文案中用 `name` 指代这一项。
 ///

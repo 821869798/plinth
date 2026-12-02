@@ -66,27 +66,6 @@ fn bad_options_explain_themselves() {
 }
 
 #[test]
-fn wsl_resolves_absolute_paths_inside_the_distribution() {
-    let parsed =
-        parse(["--wsl", "Ubuntu", "/home/me/a.rs:3:2", "b.rs"].map(OsString::from)).unwrap();
-    let place = plinth_editor::wsl::locate(&parsed.targets[0].path).unwrap();
-    assert_eq!(
-        (place.distro.as_str(), place.path.as_str()),
-        ("Ubuntu", "/home/me/a.rs")
-    );
-    assert_eq!(
-        (parsed.targets[0].line, parsed.targets[0].col),
-        (Some(2), Some(1))
-    );
-    assert_eq!(parsed.targets[1].path, PathBuf::from("b.rs"));
-}
-
-#[test]
-fn wsl_needs_a_distribution_name() {
-    assert!(parse([OsString::from("--wsl")]).is_err());
-}
-
-#[test]
 fn the_version_flag_returns_at_once() {
     assert!(args(&["-v"]).unwrap().version);
     assert!(args(&["--version", "--no-such-option"]).unwrap().version);
@@ -103,12 +82,9 @@ fn the_launcher_flag_is_recorded_and_dropped_when_relaunching() {
 
     // 转到后台的新进程不带该标记；`--` 之后的同名参数是文件名，保留。
     let relaunched = without_launcher_flag(
-        ["--launcher", "--wsl", "Ubuntu", "a", "--", "--launcher"].map(OsString::from),
+        ["--launcher", "a", "--", "--launcher"].map(OsString::from),
     );
-    assert_eq!(
-        relaunched,
-        ["--wsl", "Ubuntu", "a", "--", "--launcher"].map(OsString::from)
-    );
+    assert_eq!(relaunched, ["a", "--", "--launcher"].map(OsString::from));
     assert!(!args(&["a"]).unwrap().launcher);
 }
 
@@ -146,81 +122,4 @@ fn plinth_links_open_files_at_a_line() {
     let parsed = args(&[&format!("{url}/a.rs:2")]).unwrap();
     assert_eq!(parsed.targets, [at(&format!("{dir}/a.rs"), Some(1), None)]);
     assert!(args(&[&format!("{url}/%zz")]).is_err());
-}
-
-/// `ssh://` 参数：主机按 `ssh` 的写法校验，路径按百分号编码解码，末尾的行号和列号拆出；按写法
-/// 分出项目目录和文件；写回参数后解析出同样的目标。
-#[test]
-fn ssh_arguments_name_a_remote_folder_and_files() {
-    let host = plinth_backend::Target::new("me@devbox:2222").unwrap();
-    let at = |path: &str, line, col| Target {
-        path: plinth_backend::virtual_path(&host, path.as_bytes()),
-        line,
-        col,
-    };
-    let parsed = args(&[
-        "ssh://me@devbox:2222/home/me/project",
-        "SSH://me@devbox:2222/home/me/project/src/a%20b.py:12:3?x#y",
-    ])
-    .unwrap();
-    let (folder, file) = (
-        at("/home/me/project", None, None),
-        at("/home/me/project/src/a b.py", Some(11), Some(2)),
-    );
-    assert_eq!(parsed.targets, [folder.clone(), file.clone()]);
-    let open = remote_open(&parsed.targets).unwrap();
-    assert_eq!(
-        open,
-        RemoteOpen {
-            target: host.clone(),
-            folder: folder.path.clone(),
-            files: vec![file.clone()],
-        }
-    );
-    for target in [&folder, &file] {
-        let again = parse([argument(target)]).unwrap();
-        assert_eq!(again.targets, std::slice::from_ref(target));
-    }
-
-    // 只有一个不带行号的参数是目录；只给出文件时项目是它所在的目录；`%3A` 不当作行号。
-    let one = |text: &str| remote_open(&args(&[text]).unwrap().targets).unwrap();
-    let open = one("ssh://me@devbox:2222/srv/app");
-    assert_eq!(
-        (open.folder, open.files),
-        (at("/srv/app", None, None).path, vec![])
-    );
-    let open = one("ssh://me@devbox:2222/srv/app/main.rs:3");
-    let main = at("/srv/app/main.rs", Some(2), None);
-    assert_eq!(
-        (open.folder, open.files),
-        (at("/srv/app", None, None).path, vec![main])
-    );
-    let twice = args(&[
-        "ssh://me@devbox:2222/srv/app",
-        "ssh://me@devbox:2222/srv/app",
-    ])
-    .unwrap();
-    assert_eq!(remote_open(&twice.targets).unwrap().files, []);
-    let colon = args(&["ssh://me@devbox:2222/srv/a%3A3"]).unwrap();
-    assert_eq!(colon.targets, [at("/srv/a:3", None, None)]);
-
-    // 主机以 `-` 开头会被 `ssh` 当作选项，不接受；没有路径、编码不完整时同样报错。
-    for bad in [
-        "ssh://-oProxyCommand=x/srv",
-        "ssh://devbox",
-        "ssh://dev box/srv",
-        "ssh://devbox/srv/%zz",
-    ] {
-        assert!(args(&[bad]).is_err(), "{bad}");
-    }
-    // 不能与本机路径、其他主机、`--wait` 一起使用；两个互不包含的目录无法决定项目。
-    for list in [
-        &["ssh://devbox/srv", "/no/such/local"][..],
-        &["/no/such/local", "ssh://devbox/srv"],
-        &["ssh://devbox/srv", "ssh://other/srv/a.rs:1"],
-        &["-w", "ssh://devbox/srv/a.rs:1"],
-        &["ssh://devbox/srv/a", "ssh://devbox/srv/b"],
-    ] {
-        assert!(args(list).is_err(), "{list:?}");
-    }
 }
