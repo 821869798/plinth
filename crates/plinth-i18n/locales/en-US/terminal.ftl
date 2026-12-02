@@ -90,27 +90,8 @@ terminal-upload-no-image = Couldn’t read the image on the clipboard
 terminal-upload-no-folder = Couldn’t create a folder for it on the remote host
 terminal-upload-elsewhere = Sent to the remote host: { $path }
 
-## 运行配置。
-
 terminal-shell-select = Select Shell
-terminal-run-select = Select Run Configuration
-terminal-run-again = Run Again
-terminal-run-confirm = Run “{ $name }”?
-terminal-run-confirm-detail = This command comes from the project’s .plinth/run.json and runs with your user permissions. Run it only if you trust this project.
-terminal-run-confirm-detected = Plinth generated this command from the project’s files, and it runs code from the project. Run it only if you trust this project.
-terminal-run-confirm-command = Command: { $command }
-terminal-run-confirm-cwd = Working directory: { $cwd }
-terminal-run-confirm-env = Environment variable: { $variable }
-terminal-run-confirm-action = Run
 terminal-python-confirm = Load this project’s Python environment in terminals?
 terminal-python-confirm-detail = The environment is at { $path }. Once loaded, its programs run ahead of system commands with the same name. Load it only if you trust this project.
 terminal-python-confirm-action = Load
 terminal-python-confirm-decline = Don’t Load
-terminal-run-config-problem = Run configurations (.plinth/run.json): { $problem }
-terminal-run-create-failed = Couldn’t create run configurations: { $error }
-terminal-run-add = Add Run Configuration
-terminal-run-remote = Folders on a remote host have no run configurations
-terminal-run-stopped = Stopped
-terminal-run-finished = Completed
-terminal-run-failed = “{ $name }” failed (exit code { $code })
-terminal-run-menu-running = Running · { $command }

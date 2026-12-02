@@ -8,15 +8,6 @@ config-project-read-failed = Couldn’t read ({ $error }); ignored
 config-project-invalid-json = Not a valid JSON object; ignored
 config-project-unsupported-key = Project settings support only format; ignored { $key }
 
-## 运行配置（.plinth/run.json）。
-
-config-run-read-failed = Couldn’t read ({ $error }); ignored
-config-run-invalid-json = Invalid file format: expected a JSON object with a configurations array; ignored
-config-run-unsupported-key = Unsupported field { $key }; ignored
-config-run-invalid-entry = Entry { $index } is invalid and was ignored: name and command must be non-empty strings, args an array of strings, and env an object of strings
-config-run-duplicate-name = Duplicate configuration name “{ $name }”; later entries were ignored
-config-run-template-note = Each entry requires name and command; args, cwd, and env are optional.
-
 ## Problems with setting values.
 
 config-theme-invalid = { $name } must be auto, dark, or light; ignored
@@ -28,11 +19,6 @@ config-keymap-invalid = { $name } must be idea or vscode; ignored
 config-shortcuts-invalid = { $name } should be an object whose values are arrays of keys; ignored
 config-shortcut-unknown-command = Unknown command “{ $name }” in keyboard.shortcuts; ignored
 config-shortcut-invalid-key = “{ $key }” in keyboard.shortcuts.{ $name } is not a valid key; ignored
-config-vim-clipboard-invalid = { $name } must be register, yank, or always; ignored
-config-vim-handle-keys-invalid = { $name } should be an object whose values are vim or app; ignored
-config-vim-leader-invalid = { $name } should be the notation of one key; ignored
-config-vim-keys-invalid = { $name } should be an array of mappings, each with mode (normal, visual, insert, or operator), keys, and to; ignored
-config-background-fit-invalid = { $name } must be fill, fit, stretch, or tile; ignored
 config-text-width-invalid = { $name } must be standard, wide, or full; ignored
 config-language-invalid = { $name } must be auto, zh-CN, or en-US; ignored
 config-not-integer = { $name } should be an integer (currently { $value }); ignored
@@ -54,12 +40,8 @@ config-not-number = { $name } should be a number; ignored
 config-out-of-range = { $setting } is outside the { $label } range ({ $range }); ignored
 config-label-font-size = font size
 config-label-font-weight = font weight
-config-label-background-opacity = background opacity
 config-label-zoom = zoom
 config-label-tab-width = tab width
-config-label-vim-scroll-off = lines kept around the cursor
-config-label-vim-timeout-len = milliseconds a mapping waits for more keys
-config-label-vim-yank-highlight = milliseconds a yank stays highlighted
 config-label-repository-scan-depth = repository scan depth
 config-label-lines = line count
 config-label-contrast = contrast
