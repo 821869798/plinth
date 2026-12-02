@@ -305,6 +305,49 @@ pub fn renumber<S: AsRef<str>>(
     changes
 }
 
+/// 返回有序列表中删除一项之后，其后同一层各项需要修改的序号。
+///
+/// `removed_line` 是被删除（或退格去掉列表标记）的那一行，`below` 是其后的各行。
+/// 后继同层项从 `removed_line` 原有的序号开始依次重编，直到遇到序号已连续、缩进更少
+/// 或非同层有序列表项的行停止。`removed_line` 不是有序列表项时返回空表。
+pub fn renumber_after_removal<S: AsRef<str>>(
+    removed_line: &str,
+    below: impl Iterator<Item = S>,
+) -> Vec<(usize, std::ops::Range<usize>, u64)> {
+    let p = parse(removed_line);
+    let Some(mut next) = p.marker.as_ref().and_then(Marker::number) else {
+        return Vec::new();
+    };
+    let mut changes = Vec::new();
+    for (i, line) in below.enumerate() {
+        let line = line.as_ref();
+        if line.trim().is_empty() {
+            continue;
+        }
+        let q = parse(line);
+        if depth(q.quote) != depth(p.quote) {
+            break;
+        }
+        let indent = match &q.marker {
+            Some(_) => q.indent.len(),
+            None => q.rest.len() - q.rest.trim_start().len(),
+        };
+        if indent > p.indent.len() {
+            continue;
+        }
+        let Some((m, number)) = q.marker.as_ref().and_then(|m| Some((m, m.number()?))) else {
+            break;
+        };
+        if indent < p.indent.len() || number == next {
+            break;
+        }
+        let start = q.quote.len() + q.indent.len();
+        changes.push((i, start..start + m.bullet.len() - 1, next));
+        next += 1;
+    }
+    changes
+}
+
 /// 返回 `line` 开头的引用标记（`>`）和缩进的长度（字节）。
 ///
 /// 段落的续行中这一部分不显示；可编辑的预览移动光标时跳过。

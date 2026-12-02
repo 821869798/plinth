@@ -74,6 +74,10 @@ fn block_may_affect_boundary(block: &Block) -> bool {
     )
 }
 
+fn is_list(block: &Block) -> bool {
+    matches!(block, Block::List(..))
+}
+
 struct LocalPlan {
     b0: usize,
     b1: usize,
@@ -128,12 +132,15 @@ fn plan_local(
         .partition_point(|r| r.end < old_edit.start)
         .min(main);
     // 向前找到与前一块之间存在空行隔离的安全起点。
+    // 若紧邻前一块是列表，空行不能隔离列表（CommonMark 宽松列表与缩进续行会跨空行合并），继续向左扩展。
     while b0 > 0 {
-        let gap = doc.blank_rows.before(b0);
-        if !gap.is_empty() {
-            let gap_start = doc.blank_rows.offsets()[gap.start];
-            if gap_start < old_edit.start && gap_start >= prop_end {
-                break;
+        if !is_list(&doc.blocks[b0 - 1]) || doc.has_toc {
+            let gap = doc.blank_rows.before(b0);
+            if !gap.is_empty() {
+                let gap_start = doc.blank_rows.offsets()[gap.start];
+                if gap_start < old_edit.start && gap_start >= prop_end {
+                    break;
+                }
             }
         }
         b0 -= 1;
@@ -148,17 +155,24 @@ fn plan_local(
     };
 
     // 向后找到与后一块之间存在空行隔离的安全终点。
+    // 若后一块为列表（且非 `[TOC]` 生成的目录列表，可通过源文本是否以列表/缩进起头区分，
+    // 这里保守仅当当前或后一块是源码列表、即不以 `[` 起头或无 `doc.has_toc` 时扩展；
+    // 实际上 `[TOC]` 块不参与跨空行宽松列表合并，只需扩展真实源码列表）。
     let mut b1 = doc.ranges[..main]
         .partition_point(|r| r.start <= old_edit.end)
         .max(b0);
     while b1 < main {
         let gap = doc.blank_rows.before(b1);
         if !gap.is_empty() && doc.blank_rows.offsets()[gap.start] > old_edit.end {
-            break;
+            let next_is_source_list = is_list(&doc.blocks[b1]) && !doc.has_toc;
+            if !next_is_source_list {
+                break;
+            }
         }
         b1 += 1;
     }
-    // 若到达正文末尾且文末存在移位脚注，保守回退全文解析。
+    // 若到达正文末尾且文末存在移位脚注（注意：在有脚注定义的文档里，若前面存在 `[TOC]` 导致
+    // 空行后块被向右吞并到列表，仅在最后一块直接到达 `main` 时才回退）。
     if b1 == main && main < doc.blocks.len() {
         return None;
     }
@@ -210,6 +224,27 @@ fn plan_local(
     {
         return None;
     }
+    if b1 < main {
+        let local_last_end = old_start + local.ranges.last().map_or(0, |r| r.end);
+        let next_start = shift_byte(doc.ranges[b1].start, byte_delta);
+        if local_last_end > next_start {
+            return None;
+        }
+        // 当后继块本身带前导缩进时，全文 `blank_rows.before(b1)` 的末尾偏移会落在缩进空格之前；
+        // 仅在后继块前导字符会影响空白行偏移或紧跟在列表后时回退全文解析。
+        if is_list(local.blocks.last().unwrap()) {
+            if is_list(&doc.blocks[b1]) {
+                return None;
+            }
+            let next_end = shift_byte(doc.ranges[b1].end, byte_delta);
+            if next_end <= new_len
+                && next_end.saturating_sub(next_start) <= 4096
+                && slice(next_start..next_end).starts_with([' ', '\t'])
+            {
+                return None;
+            }
+        }
+    }
     if doc.has_toc && local.blocks.iter().any(|b| matches!(b, Block::Heading(..))) {
         return None;
     }
@@ -243,6 +278,12 @@ fn plan_local(
     };
     let new_end_line = line_of_byte(new_end);
     let line_delta = new_end_line as isize - old_end_line as isize;
+
+    // 当后继块存在时，校验局部尾块与后继块之间只隔空行（`local_last_end <= new_end`），
+    // 并确保窗口以换行收尾（`new_end == next_start`）。
+    if b1 < main && !window_text.ends_with('\n') {
+        return None;
+    }
 
     Some(LocalPlan {
         b0,
@@ -521,5 +562,52 @@ mod tests {
         let at = toc_doc.find("正文段落内容").unwrap();
         apply_and_check(toc_doc, at..at, "```rust\n", false);
         apply_and_check(toc_doc, at..at, "[^new]", false);
+    }
+
+    #[test]
+    fn incremental_reparse_handles_loose_lists_and_leading_space_blocks() {
+        // Fuzz-1 回归 1：空列表项跨空行可能构成 CommonMark 宽松列表，编辑前一块时不得拆成两个独立列表。
+        let loose = "前段\n\n*\n\n*  \n\n后段\n";
+        let prev = parse(loose);
+        let at = loose.find("前段").unwrap();
+        let next = "前段加字\n\n*\n\n*  \n\n后段\n";
+        let line_of = |b: usize| memchr::memchr_iter(b'\n', &next.as_bytes()[..b]).count();
+        if let Some(inc) = reparse_local(&prev, at..at, at..at + "加字".len(), next.len(), line_of, |r| {
+            next[r].to_owned()
+        }) {
+            assert_eq!(inc, parse(next));
+        }
+
+        // 编辑宽松列表本身跨空行后仍与全文解析逐字段一致（含回退）。
+        let at_star = loose.find("*\n").unwrap() + 1;
+        let next2 = "前段\n\n*  \n\n*  \n\n后段\n";
+        let line_of2 = |b: usize| memchr::memchr_iter(b'\n', &next2.as_bytes()[..b]).count();
+        if let Some(inc2) = reparse_local(
+            &prev,
+            at_star..at_star,
+            at_star..at_star + 2,
+            next2.len(),
+            line_of2,
+            |r| next2[r].to_owned(),
+        ) {
+            assert_eq!(inc2, parse(next2));
+        }
+
+        // Fuzz-1 回归 2：列表块之后紧跟带前导空格的普通段落时，不得因空行缝隙错位。
+        let indented = "标题\n\n*\n*  \n *\n\n **\n尾段\n";
+        let prev3 = parse(indented);
+        let at_item = indented.find("*\n*").unwrap() + 1;
+        let next3 = "标题\n\n*甲\n*  \n *\n\n **\n尾段\n";
+        let line_of3 = |b: usize| memchr::memchr_iter(b'\n', &next3.as_bytes()[..b]).count();
+        if let Some(inc3) = reparse_local(
+            &prev3,
+            at_item..at_item,
+            at_item..at_item + "甲".len(),
+            next3.len(),
+            line_of3,
+            |r| next3[r].to_owned(),
+        ) {
+            assert_eq!(inc3, parse(next3));
+        }
     }
 }

@@ -641,3 +641,78 @@ fn markdown_source_mode_wraps_long_lines_by_default() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn b_class_live_workflows_cover_table_escape_input_rules_and_renumber_backspace() {
+    use plinth_editor::Command;
+    use winit::keyboard::{Key, ModifiersState, NamedKey};
+
+    let space = Key::Character(" ".into());
+    let enter = Key::Named(NamedKey::Enter);
+    let backspace = Key::Named(NamedKey::Backspace);
+
+    // 1. B-03: 表格内按 ⌘⇧Enter 从表格下方跳出到新空段。
+    {
+        let (mut app, dir) = live_doc(
+            "md-b03-leave-table",
+            "| 列1 | 列2 |\n| --- | --- |\n| 甲 | 乙 |\n\n下段。\n",
+        );
+        put_caret(&mut app, "乙", true);
+        app.pointer.modifiers = command_modifiers() | ModifiersState::SHIFT;
+        let handled = app.markdown_key(&enter, true);
+        app.pointer.modifiers = ModifiersState::empty();
+        assert!(handled);
+        settle(&mut app);
+        assert_eq!(
+            with_caret(&app),
+            "| 列1 | 列2 |\n| --- | --- |\n| 甲 | 乙 |\n\n|\n\n下段。\n"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 2. B-06: 中文全角块前缀 + 空格规则，支持 2 步 Undo 与 IME 组字保护。
+    {
+        let (mut app, dir) = live_doc("md-b06-fullwidth-space", "前文\n\n＃＃\n\n后文\n");
+        put_caret(&mut app, "＃＃", true);
+        app.ime.preedit = "kong".into();
+        assert!(!app.markdown_key(&space, false));
+        app.ime.preedit.clear();
+
+        assert!(app.markdown_key(&space, false));
+        assert_eq!(with_caret(&app), "前文\n\n## |\n\n后文\n");
+
+        app.run(Command::Undo);
+        assert_eq!(with_caret(&app), "前文\n\n＃＃ |\n\n后文\n");
+        app.run(Command::Undo);
+        assert_eq!(with_caret(&app), "前文\n\n＃＃|\n\n后文\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 3. B-06: 独立分隔线 `---` 末尾按回车打开空段并支持 2 步 Undo。
+    {
+        let (mut app, dir) = live_doc("md-b06-rule-enter", "前文\n\n---");
+        put_caret(&mut app, "---", true);
+        assert!(app.markdown_key(&enter, false));
+        assert_eq!(with_caret(&app), "前文\n\n---\n\n|");
+
+        app.run(Command::Undo);
+        assert_eq!(with_caret(&app), "前文\n\n---\n|");
+        app.run(Command::Undo);
+        assert_eq!(with_caret(&app), "前文\n\n---|");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 4. B-09: 空有序列表项 `2. ` 退格同步重排后续编号且支持单步 Undo。
+    {
+        let (mut app, dir) = live_doc("md-b09-backspace-renumber", "1. 一\n2. \n3. 二\n4. 三\n");
+        put_caret(&mut app, "2. ", true);
+        assert!(app.markdown_key(&backspace, false));
+        settle(&mut app);
+        assert_eq!(with_caret(&app), "1. 一\n   |\n2. 二\n3. 三\n");
+
+        app.run(Command::Undo);
+        settle(&mut app);
+        assert_eq!(doc_text(&app), "1. 一\n2. \n3. 二\n4. 三\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

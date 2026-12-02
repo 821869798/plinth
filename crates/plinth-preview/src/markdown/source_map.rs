@@ -12,11 +12,24 @@ use std::sync::Arc;
 const REACH: usize = 4096;
 
 /// 顶层块之间与文档末尾的有意空行位置，供实时预览排版留出对应的空白高度。
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Eq)]
 pub struct BlankRows {
     offsets: Arc<[usize]>,
     before: Vec<Range<usize>>,
     after: Range<usize>,
+}
+
+impl PartialEq for BlankRows {
+    fn eq(&self, other: &Self) -> bool {
+        self.offsets == other.offsets
+            && self.before.len() == other.before.len()
+            && self
+                .before
+                .iter()
+                .zip(&other.before)
+                .all(|(a, b)| (a.is_empty() && b.is_empty()) || a == b)
+            && ((self.after.is_empty() && other.after.is_empty()) || self.after == other.after)
+    }
 }
 
 impl BlankRows {

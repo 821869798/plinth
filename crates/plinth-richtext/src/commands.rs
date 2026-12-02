@@ -77,6 +77,8 @@ pub enum LiveKeyAction {
     },
     /// 在已闭合的围栏代码块或公式块之后另起一段。
     LeaveFenced,
+    /// 在表格之后另起一段（⌘⇧↩ 退出表格）。
+    LeaveTable,
     /// 执行表格结构工具命令（如 `"row"`、`"delete-row"`）。
     TableTool(&'static str),
     /// 切换表格单元格，若不在表格中则回退到列表项缩进调整。
@@ -125,12 +127,17 @@ pub fn route_live_key(
         }
     }
     if mods.cmd && !mods.alt {
-        if !mods.shift && key == LiveKey::Enter {
-            return Some(if in_table {
-                LiveKeyAction::TableTool("row")
-            } else {
-                LiveKeyAction::LeaveFenced
-            });
+        if key == LiveKey::Enter {
+            if in_table && mods.shift {
+                return Some(LiveKeyAction::LeaveTable);
+            }
+            if !mods.shift {
+                return Some(if in_table {
+                    LiveKeyAction::TableTool("row")
+                } else {
+                    LiveKeyAction::LeaveFenced
+                });
+            }
         }
         if in_table && mods.shift && key == LiveKey::Backspace {
             return Some(LiveKeyAction::TableTool("delete-row"));
@@ -355,6 +362,27 @@ pub fn plan_leave_fenced(rope: &Rope, fenced: &Fenced, crlf: bool) -> Option<Edi
         return None;
     }
     let end = line_end(rope, fenced.last);
+    let added = if crlf { 4 } else { 2 };
+    Some(EditPlan {
+        replace: end..end,
+        insert: "\n\n".to_owned(),
+        selection: Selection::point(end + added),
+        paste: false,
+        slide: false,
+    })
+}
+
+/// 规划在表格之后另起一段（⌘⇧↩ 退出表格）。
+pub fn plan_leave_table(rope: &Rope, leaf: &LiveLeaf, crlf: bool) -> Option<EditPlan> {
+    if !leaf.table {
+        return None;
+    }
+    let end_byte = leaf.leaf.end.min(rope.len_bytes());
+    let start_byte = leaf.leaf.start.min(end_byte);
+    let slice = rope.byte_slice(start_byte..end_byte).to_string();
+    let trimmed_end = start_byte + slice.trim_end_matches(['\r', '\n']).len();
+    let last_line = rope.byte_to_line(trimmed_end);
+    let end = line_end(rope, last_line);
     let added = if crlf { 4 } else { 2 };
     Some(EditPlan {
         replace: end..end,
@@ -625,12 +653,16 @@ pub fn plan_list_shift(
         return Some(None);
     }
     let start = rope.line_to_char(line);
-    let (a, b) = (start + range.start, start + range.end);
+    let range_start_chars = text[..range.start].chars().count();
+    let range_end_chars = text[..range.end].chars().count();
+    let range_len_chars = range_end_chars - range_start_chars;
+    let indent_chars = indent.chars().count();
+    let (a, b) = (start + range_start_chars, start + range_end_chars);
     let moved = |c: usize| {
         if c >= b {
-            (c + indent.len()).saturating_sub(range.len())
+            (c + indent_chars).saturating_sub(range_len_chars)
         } else {
-            c.min(a + indent.len())
+            c.min(a + indent_chars)
         }
     };
     let after = Selection::new(moved(selection.anchor), moved(selection.head));
@@ -736,10 +768,42 @@ pub fn plan_backspace(
     let caret = rope.char_to_byte(caret_char.min(rope.len_chars()));
     let line = rope.byte_to_line(caret);
     let start = rope.line_to_byte(line);
-    let before = rope.byte_slice(start..caret).to_string();
+    let text = line_text(rope, line);
+    let at = (caret - start).min(text.len());
+    let before = text[..at].to_owned();
     if let Some(edit) = enter::backspace(&before) {
-        let a = rope.byte_to_char(caret - edit.before);
+        let a_byte = caret - edit.before;
+        let a = rope.byte_to_char(a_byte);
         let b = rope.byte_to_char(caret);
+        if text[at..].trim().is_empty() {
+            let mut stripped = before[..before.len() - edit.before].to_owned();
+            stripped.push_str(&edit.text);
+            if enter::list_prefix(&stripped).is_none() {
+                let below = (line + 1..rope.len_lines()).map(|l| line_text(rope, l));
+                let changes = enter::renumber_after_removal(&before, below);
+                if !changes.is_empty() {
+                    let mut combined = edit.text.clone();
+                    let mut end_byte = caret;
+                    for (i, range, number) in changes {
+                        let line_start = rope.line_to_byte(line + 1 + i);
+                        combined.push_str(
+                            &rope
+                                .byte_slice(end_byte..line_start + range.start)
+                                .to_string(),
+                        );
+                        combined.push_str(&number.to_string());
+                        end_byte = line_start + range.end;
+                    }
+                    let end = rope.byte_to_char(end_byte);
+                    let new_caret = a + edit.text.chars().count();
+                    return Some(BackspaceAction::Replace {
+                        range: a..end,
+                        insert: combined,
+                        caret: Some(new_caret),
+                    });
+                }
+            }
+        }
         return Some(BackspaceAction::Replace {
             range: a..b,
             insert: edit.text,

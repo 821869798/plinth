@@ -37,4 +37,7 @@ pub use mapping::{
     fenced_lines, in_fence, is_image_url, is_url, leaf_at_or_before, line_end, line_text,
     paragraph_lines,
 };
-pub use session::{LiveState, row_affinity, vertical_move_target, visible_position};
+pub use session::{
+    LiveState, ScrollFollow, follow_caret_scroll, row_affinity, vertical_move_target,
+    visible_position,
+};

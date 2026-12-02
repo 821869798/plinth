@@ -57,10 +57,17 @@ pub fn plan_space_input_rule(
     let line = rope.byte_to_line(caret);
     let text = line_text(rope, line);
     let at = (caret - rope.line_to_byte(line)).min(text.len());
-    let edit = enter::task(&text[..at], &text[at..])?;
-
-    let a_char = rope.byte_to_char(caret - edit.before);
-    let b_char = rope.byte_to_char(caret + edit.after);
+    let (a_char, b_char, inserted_raw) = if let Some(edit) = enter::task(&text[..at], &text[at..]) {
+        (
+            rope.byte_to_char(caret - edit.before),
+            rope.byte_to_char(caret + edit.after),
+            edit.text,
+        )
+    } else if let Some((before_bytes, replace)) = fullwidth_block_prefix(&text[..at]) {
+        (rope.byte_to_char(caret - before_bytes), caret_char, replace)
+    } else {
+        return None;
+    };
     let after_raw_caret = caret_char + 1;
     let raw = Transaction::new(
         vec![Change {
@@ -77,7 +84,7 @@ pub fn plan_space_input_rule(
     removed.push_str(&rope.slice(a_char..caret_char).to_string());
     removed.push(' ');
     removed.push_str(&rope.slice(caret_char..b_char).to_string());
-    let inserted = edit.text.replace('\n', line_ending.as_str());
+    let inserted = inserted_raw.replace('\n', line_ending.as_str());
     let after_transform_caret = a_char + inserted.chars().count();
     let transform = Transaction::new(
         vec![Change {
@@ -91,6 +98,35 @@ pub fn plan_space_input_rule(
     );
 
     Some(InputRulePlan { raw, transform })
+}
+
+fn fullwidth_block_prefix(before: &str) -> Option<(usize, String)> {
+    let indent_trimmed = before.trim_start_matches(' ');
+    let indent_len = before.len() - indent_trimmed.len();
+    if indent_len <= 3 && !indent_trimmed.is_empty() {
+        let hash_count = indent_trimmed.chars().take_while(|&c| c == '＃').count();
+        if (1..=6).contains(&hash_count) && hash_count * '＃'.len_utf8() == indent_trimmed.len() {
+            return Some((indent_trimmed.len(), format!("{} ", "#".repeat(hash_count))));
+        }
+        let quote_count = indent_trimmed.chars().take_while(|&c| c == '＞').count();
+        if quote_count >= 1 && quote_count * '＞'.len_utf8() == indent_trimmed.len() {
+            return Some((indent_trimmed.len(), format!("{} ", ">".repeat(quote_count))));
+        }
+    }
+    if enter::list_prefix(before).is_some() {
+        return None;
+    }
+    let (quote_len, indent_len2) = enter::margins(before);
+    let body = &before[quote_len + indent_len2..];
+    let digits_len = body.bytes().take_while(u8::is_ascii_digit).count();
+    if !(1..=9).contains(&digits_len) {
+        return None;
+    }
+    let sep = &body[digits_len..];
+    if !matches!(sep, "、" | "．") {
+        return None;
+    }
+    Some((body.len(), format!("{}. ", &body[..digits_len])))
 }
 
 /// 规划行首输入第三个 `` ` `` 或 `~` 时自动补全闭围栏的两段式事务。
@@ -213,6 +249,155 @@ pub fn plan_fence_enter_rule(
         raw,
         transform,
     })))
+}
+
+/// 规划在独立分隔线行（`---` / `***` / `___`）末尾按回车时的两段式空行分隔规则。
+///
+/// 第 1 次撤销移除自动补齐的空段分隔换行，保留用户按下的回车；第 2 次撤销撤回回车本身。
+pub fn plan_rule_enter_rule(
+    rope: &Rope,
+    leaf: Option<&LiveLeaf>,
+    selection: Selection,
+    line_ending: LineEnding,
+) -> Option<InputRulePlan> {
+    if !selection.is_empty() || leaf.is_some_and(|l| l.table) {
+        return None;
+    }
+    let caret_char = selection.head.min(rope.len_chars());
+    let caret = rope.char_to_byte(caret_char);
+    let line = rope.byte_to_line(caret);
+    if let Some(l) = leaf
+        && !l.prose
+        && rope.byte_to_line(l.leaf.start.min(rope.len_bytes())) != line
+    {
+        return None;
+    }
+    if line > 0
+        && line_text(rope, 0).trim() == "---"
+        && (1..line).all(|l| !line_text(rope, l).trim().is_empty())
+    {
+        return None;
+    }
+    let text = line_text(rope, line);
+    let at = (caret - rope.line_to_byte(line)).min(text.len());
+    if !text[at..].trim().is_empty() {
+        return None;
+    }
+    let before = &text[..at];
+    let indent = before.len() - before.trim_start_matches(' ').len();
+    let trimmed = before.trim();
+    let marker @ ('-' | '*' | '_') = trimmed.chars().next()? else {
+        return None;
+    };
+    let marker_count = trimmed.chars().filter(|&c| c == marker).count();
+    if indent >= 4 || marker_count < 3 || !trimmed.chars().all(|c| c == marker || c == ' ') {
+        return None;
+    }
+    if marker == '-' && line > 0 && !line_text(rope, line - 1).trim().is_empty() {
+        return None;
+    }
+    if line + 1 < rope.len_lines() && line_text(rope, line + 1).trim().is_empty() {
+        return None;
+    }
+
+    let ending = line_ending.as_str().to_owned();
+    let step = ending.chars().count();
+    let after_raw = caret_char + step;
+    let raw = Transaction::new(
+        vec![Change {
+            start: caret_char,
+            removed: String::new(),
+            inserted: ending.clone(),
+        }],
+        selection,
+        Selection::point(after_raw),
+        EditKind::Typing,
+    );
+    let transform = Transaction::new(
+        vec![Change {
+            start: after_raw,
+            removed: String::new(),
+            inserted: ending,
+        }],
+        Selection::point(after_raw),
+        Selection::point(after_raw + step),
+        EditKind::Other,
+    );
+
+    Some(InputRulePlan { raw, transform })
+}
+
+/// 可选（B-05）：行内成对定界符（`*` / `` ` `` / `~` / `$`）自动补全右侧定界符的两段式事务。
+///
+/// `enabled` 为假时不触发，确保不影响默认实时输入流；开启后第 1 次撤销移除自动补全的右定界符，
+/// 第 2 次撤销移除用户输入的左定界符。
+pub fn plan_inline_pair_rule(
+    rope: &Rope,
+    selection: Selection,
+    leaf: Option<&LiveLeaf>,
+    ch: char,
+    enabled: bool,
+) -> Option<InputRulePlan> {
+    if !enabled
+        || !selection.is_empty()
+        || !matches!(ch, '*' | '`' | '~' | '$')
+        || leaf.is_some_and(|l| !l.prose && !l.table)
+    {
+        return None;
+    }
+    let caret_char = selection.head.min(rope.len_chars());
+    if caret_char > 0 && rope.char(caret_char - 1) == '\\' {
+        return None;
+    }
+    if caret_char < rope.len_chars() && rope.char(caret_char) == ch {
+        return None;
+    }
+    let mark = ch.to_string();
+    let after_raw = caret_char + 1;
+    let raw = Transaction::new(
+        vec![Change {
+            start: caret_char,
+            removed: String::new(),
+            inserted: mark.clone(),
+        }],
+        selection,
+        Selection::point(after_raw),
+        EditKind::Typing,
+    );
+    let transform = Transaction::new(
+        vec![Change {
+            start: after_raw,
+            removed: String::new(),
+            inserted: mark,
+        }],
+        Selection::point(after_raw),
+        Selection::point(after_raw),
+        EditKind::Other,
+    );
+    Some(InputRulePlan { raw, transform })
+}
+
+/// 可选（B-05）：当光标紧贴自动补全的右侧行内定界符左侧时，再次输入相同定界符直接向右跳过。
+pub fn plan_inline_pair_skip(
+    rope: &Rope,
+    selection: Selection,
+    leaf: Option<&LiveLeaf>,
+    ch: char,
+    enabled: bool,
+) -> Option<Selection> {
+    if !enabled
+        || !selection.is_empty()
+        || !matches!(ch, '*' | '`' | '~' | '$')
+        || leaf.is_some_and(|l| !l.prose && !l.table)
+    {
+        return None;
+    }
+    let caret_char = selection.head.min(rope.len_chars());
+    if caret_char < rope.len_chars() && rope.char(caret_char) == ch {
+        Some(Selection::point(caret_char + 1))
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]

@@ -54,6 +54,7 @@ impl App {
         match action {
             LiveKeyAction::LineEdge { end } => self.live_line_edge(end),
             LiveKeyAction::LeaveFenced => self.live_leave_fenced(),
+            LiveKeyAction::LeaveTable => self.live_leave_table(),
             LiveKeyAction::TableTool(op) => self.live_table_tool(op),
             LiveKeyAction::TabOrListShift { reverse } => {
                 self.live_table_step(if reverse { Step::Previous } else { Step::Next })
@@ -196,6 +197,9 @@ impl App {
         if !shift && let Some(handled) = self.live_fence() {
             return handled;
         }
+        if !shift && self.live_rule_enter() {
+            return true;
+        }
         let leaf = self.live_leaf();
         let operation = self.markdown_operation_range();
         let Some(doc) = self.editor.active() else {
@@ -263,6 +267,32 @@ impl App {
             FenceEnterRule::Closed => Some(false),
             FenceEnterRule::AutoClose(rule) => Some(self.apply_input_rule(*rule)),
         }
+    }
+
+    /// 独立分隔线末尾按回车：先提交回车，再提交可独立撤销的空段分隔事务。
+    fn live_rule_enter(&mut self) -> bool {
+        if !self.preedit_at(Focus::Editor).is_empty() {
+            return false;
+        }
+        let leaf = self.live_leaf();
+        let Some(doc) = self.editor.active() else {
+            return false;
+        };
+        if !doc.extra_selections().is_empty() {
+            return false;
+        }
+        let Some(rope) = doc.text().rope() else {
+            return false;
+        };
+        let Some(rule) = input_rules::plan_rule_enter_rule(
+            rope,
+            leaf.as_ref(),
+            doc.selection,
+            doc.line_ending,
+        ) else {
+            return false;
+        };
+        self.apply_input_rule(rule)
     }
 
     /// 按 Tab、⇧Tab 调整列表项的层级：缩进为上一项的子项，或退出一层。
@@ -546,6 +576,26 @@ impl App {
         };
         let crlf = doc.line_ending == plinth_core::LineEnding::CrLf;
         let Some(plan) = commands::plan_leave_fenced(rope, &fenced, crlf) else {
+            return false;
+        };
+        self.apply_edit_plan(plan, false);
+        self.finish_live_edit();
+        true
+    }
+
+    /// 在光标所在的表格之后另起一段（⌘⇧↩）。
+    pub(super) fn live_leave_table(&mut self) -> bool {
+        let Some(leaf) = self.live_leaf().filter(|l| l.table) else {
+            return false;
+        };
+        let Some(doc) = self.editor.active() else {
+            return false;
+        };
+        let Some(rope) = doc.text().rope() else {
+            return false;
+        };
+        let crlf = doc.line_ending == plinth_core::LineEnding::CrLf;
+        let Some(plan) = commands::plan_leave_table(rope, &leaf, crlf) else {
             return false;
         };
         self.apply_edit_plan(plan, false);

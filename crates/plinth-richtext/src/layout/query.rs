@@ -106,9 +106,13 @@ pub(super) fn hit_content(
             }
             let hit = Hit {
                 offset: Some(start + at),
-                source: ranges
-                    .get(block)
-                    .map(|r| r.start + span.source_of(text, at).unwrap_or(0)),
+                source: ranges.get(block).map(|r| {
+                    r.start
+                        + span
+                            .source_of(text, at)
+                            .or(span.source.map(|s| s as usize))
+                            .unwrap_or(0)
+                }),
             };
             *slot = Some(((dy, dx), hit));
         }
@@ -234,13 +238,24 @@ pub(super) fn point_in_items(
         let (y, h) = line_box(top + baseline, size);
         return Some((x, pad + y, h));
     }
-    let (top, x, baseline, size, span, text) = spans_iter
+    if let Some((top, x, baseline, size, span, text)) = spans_iter
+        .clone()
         .filter(|(.., span, _)| span.source.is_some_and(|s| s as usize <= source))
-        .max_by_key(|(.., span, _)| span.source)?;
-    let k = span.char_at_source(text, source)?;
-    let x = x + span.advances[..k].iter().sum::<f32>();
-    let (y, h) = line_box(top + baseline, size);
-    Some((x, pad + y, h))
+        .max_by_key(|(.., span, _)| span.source)
+    {
+        let k = span.char_at_source(text, source)?;
+        let x = x + span.advances[..k].iter().sum::<f32>();
+        let (y, h) = line_box(top + baseline, size);
+        return Some((x, pad + y, h));
+    }
+    if start == 0 && end == laid.items().len() {
+        let (top, x, baseline, size, _, _) = spans_iter
+            .filter(|(.., span, _)| span.source.is_some())
+            .min_by_key(|(.., span, _)| span.source)?;
+        let (y, h) = line_box(top + baseline, size);
+        return Some((x, pad + y, h));
+    }
+    None
 }
 
 /// 采集视口纵向范围 `view` 内可标注原文行号的各显示行 `(原文行号, 显示行基线)`。
