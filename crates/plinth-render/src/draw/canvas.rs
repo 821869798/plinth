@@ -824,20 +824,25 @@ impl Canvas<'_> {
 
         let total_rows = (y_end - y_start) as usize;
         let dst_all = &mut self.px[y_start as usize * stride..y_end as usize * stride];
-        let pixels = total_rows * cols;
-        if pixels >= 200_000 && total_rows >= 32 {
-            let threads = std::thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 6));
-            let chunk_rows = total_rows.div_ceil(threads);
-            let chunk_len = chunk_rows * stride;
-            std::thread::scope(|scope| {
-                for (band_idx, dst_band) in dst_all.chunks_mut(chunk_len).enumerate() {
-                    let band_y0 = y_start + (band_idx * chunk_rows) as i32;
-                    scope.spawn(move || process_band(dst_band, band_y0));
-                }
-            });
-        } else {
-            process_band(dst_all, y_start);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let pixels = total_rows * cols;
+            if pixels >= 200_000 && total_rows >= 32 {
+                let threads =
+                    std::thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 6));
+                let chunk_rows = total_rows.div_ceil(threads);
+                let chunk_len = chunk_rows * stride;
+                std::thread::scope(|scope| {
+                    for (band_idx, dst_band) in dst_all.chunks_mut(chunk_len).enumerate() {
+                        let band_y0 = y_start + (band_idx * chunk_rows) as i32;
+                        scope.spawn(move || process_band(dst_band, band_y0));
+                    }
+                });
+                return;
+            }
         }
+        let _ = cols;
+        process_band(dst_all, y_start);
     }
 
     /// 用 `color` 填充整个画布；alpha 强制为不透明。

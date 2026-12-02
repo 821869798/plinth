@@ -49,6 +49,10 @@ impl FontKind {
 }
 
 /// 选后备字体时最多尝试的 fontconfig 结果数（经验值）：系统里没有合适的字体时不逐个打开全部字体。
+#[cfg(any(
+    all(test, not(target_arch = "wasm32")),
+    all(unix, not(target_os = "macos"), not(target_arch = "wasm32"))
+))]
 const SORTED_FONTS: usize = 64;
 
 /// macOS 系统自带的苹方所在的文件（macOS 15 起）。
@@ -659,7 +663,10 @@ fn fontconfig_sorted(pattern: &str) -> Vec<FontFile> {
 
 /// 解析 [`fontconfig_sorted`] 的输出：每个字体两行，依次是文件路径和 PostScript 名；只保留存在的
 /// 文件。
-#[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
+#[cfg(any(
+    all(test, not(target_arch = "wasm32")),
+    all(unix, not(target_os = "macos"), not(target_arch = "wasm32"))
+))]
 fn parse_sorted_fonts(text: &str) -> Vec<FontFile> {
     let lines: Vec<&str> = text.split('\n').collect();
     lines
@@ -695,6 +702,10 @@ struct Candidates {
 /// 后备槽位在第一次用到时才打开，fontconfig 也在那时查询。
 struct Choices {
     /// 交给 fontconfig 的查询，如 `sans-serif:lang=zh-cn`。
+    #[cfg_attr(
+        any(target_os = "macos", windows, target_arch = "wasm32"),
+        allow(dead_code)
+    )]
     query: Option<String>,
     /// 固定的候选字体文件，按优先级排列。
     files: Vec<FontFile>,

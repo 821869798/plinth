@@ -1,5 +1,7 @@
 //! 内存虚拟文件系统：在 `wasm32`（以及需要的单元测试）中替代本机磁盘访问。
 
+#![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{self, Write};
