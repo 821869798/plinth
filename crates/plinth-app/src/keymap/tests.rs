@@ -759,13 +759,8 @@ fn idea_key_labels_per_system() {
         first(Mods::META, b, Context::Markdown),
         Some(Action::MarkdownBold)
     );
-    // ⌃R 运行，终端里交给 shell；⌘T 在终端里新建标签，在其他地方更新项目。
-    let (r, t) = (KeyCode::Char('r'), KeyCode::Char('t'));
-    assert_eq!(
-        first(Mods::CTRL, r, Context::Editor),
-        Some(Action::RunConfiguration)
-    );
-    assert_eq!(first(Mods::CTRL, r, Context::Terminal), None);
+    // ⌘T 在终端里新建标签，在其他地方更新项目。
+    let t = KeyCode::Char('t');
     assert_eq!(
         first(Mods::META, t, Context::Terminal),
         Some(Action::NewTerminal)

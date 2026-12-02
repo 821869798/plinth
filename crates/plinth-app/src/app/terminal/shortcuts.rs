@@ -26,7 +26,6 @@ impl App {
         self.config.terminal_shell_integration != Some(false)
             && self.terminal.tab().is_some_and(|tab| {
                 tab.ended.is_none()
-                    && tab.run.is_none()
                     && tab.keyboard == 0
                     && ![
                         Modes::ALT_SCREEN,

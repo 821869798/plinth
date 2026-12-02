@@ -113,7 +113,6 @@ fn tab_position_changes_use_motion_only_when_animations_are_enabled() {
 #[test]
 fn tab_position_motion_moves_layout_continuously_and_reverses_without_jumping() {
     use crate::app::animation::{EXIT_FADE, MODULE_FADE};
-    use crate::app::terminal::run::RunButton;
     use std::time::Duration;
 
     let dir = sample_folder("terminal-position-reverse");
@@ -122,16 +121,6 @@ fn tab_position_motion_moves_layout_continuously_and_reverses_without_jumping() 
     add_tab(&mut app, "python", "$ ");
     paint(&mut app);
     let size = app.terminal_size();
-    let run_x = |app: &App| {
-        app.hits
-            .terminal
-            .iter()
-            .find(|(_, hit)| *hit == HeaderHit::Run(RunButton::Start))
-            .unwrap()
-            .0
-            .x
-    };
-    let right = run_x(&app);
     app.terminal.strip.frozen = Some(Duration::ZERO);
     app.config.terminal_vertical_tabs = Some(true);
     freeze_tab_position(&mut app, true, MODULE_FADE / 3);
@@ -139,7 +128,6 @@ fn tab_position_motion_moves_layout_continuously_and_reverses_without_jumping() 
     let list = app.terminal_tab_list().unwrap();
     assert!(list.x < app.layout.terminal.right());
     assert!(list.x > app.layout.terminal.right() - list.w);
-    assert!(run_x(&app) < right && run_x(&app) > app.layout.terminal.x + 16.0);
     assert!(app.terminal_size().cols < size.cols);
     assert!(
         app.hits
@@ -149,18 +137,15 @@ fn tab_position_motion_moves_layout_continuously_and_reverses_without_jumping() 
             .all(|(rect, _)| rect.right() <= app.layout.terminal.right())
     );
     let middle_size = app.terminal_size();
-    let middle_run = run_x(&app);
     app.config.terminal_vertical_tabs = Some(false);
     paint(&mut app);
     assert_eq!(app.terminal_tab_list().unwrap().x, list.x);
     assert_eq!(app.terminal_size(), middle_size);
-    assert_eq!(run_x(&app), middle_run);
     freeze_tab_position(&mut app, false, EXIT_FADE + MODULE_FADE);
     paint(&mut app);
     assert!(app.terminal_tab_list().is_none());
     assert!(!app.terminal.strip.animating());
     assert_eq!(app.terminal_size(), size);
-    assert_eq!(run_x(&app), right);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -507,20 +492,12 @@ fn a_faded_rename_does_not_intercept_the_collapsing_list() {
 fn snapshot_terminal_vertical_tabs() {
     use crate::app::terminal::shells::ShellChoice;
     let dir = sample_folder("terminal-vertical-shot");
-    std::fs::create_dir_all(dir.join(".plinth")).unwrap();
-    std::fs::write(
-        dir.join(".plinth/run.json"),
-        r#"{"configurations": [{"name": "test", "command": "cargo test"}]}"#,
-    )
-    .unwrap();
     for dark in [false, true] {
         for right in [false, true] {
             let mut app = app_with(&dir.join("short.rs"), dark);
             app.config.terminal_enabled = Some(true);
             app.config.terminal_right = Some(right);
             app.config.terminal_vertical_tabs = Some(true);
-            app.reload_run_configs();
-            assert_eq!(app.run.current().unwrap().name, "test");
             show_terminal(
                 &mut app,
                 "(.venv) project ❯ cargo test\r\n   Compiling plinth-app\r\n",

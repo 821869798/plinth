@@ -87,10 +87,9 @@ impl App {
         }
     }
 
-    /// 在「键位方案」的值下方弹出菜单：各方案、从本机找到的编辑器导入和恢复全部默认。
+    /// 在「键位方案」的值下方弹出菜单：各方案和恢复全部默认。
     pub(in crate::app) fn open_keymap_menu(&mut self) {
         self.cancel_key_edit();
-        self.settings.import_sources = keymap::import::find_sources();
         let header = KeysLayout::header(self.settings_layout().body);
         let at = menu_below(header.value);
         self.open_context_menu(MenuTarget::Keymap, at);
@@ -294,39 +293,6 @@ impl App {
         let input =
             (scopes.iter()).any(|w| w.overlaps(When::EditorOrFind) || w.overlaps(When::Panel));
         plain && typing && input
-    }
-
-    /// 从「键位方案」菜单中第 `index` 处来源导入快捷键（见 [`App::import_keymap_from`]）。
-    pub(in crate::app) fn import_keymap(&mut self, index: usize) {
-        if let Some(source) = self.settings.import_sources.get(index).cloned() {
-            self.import_keymap_from(&source);
-        }
-    }
-
-    /// 从来源 `source` 导入快捷键：改用其键位方案，改过的键全部换成它的；结果用提示说明。
-    pub(in crate::app) fn import_keymap_from(&mut self, source: &keymap::import::Source) {
-        match keymap::import::read(source, Os::CURRENT) {
-            Ok(imported) => {
-                self.adopt_imported_keymap(&imported);
-                let name = source.name.as_str();
-                match imported.skipped {
-                    0 => self.notify(NoticeKind::Done, t!("settings-keys-imported", name = name)),
-                    n => self.notify(
-                        NoticeKind::Warning,
-                        t!("settings-keys-imported-skipped", name = name, count = n),
-                    ),
-                }
-            }
-            Err(reason) => self.notify(NoticeKind::Error, reason),
-        }
-    }
-
-    /// 改用导入的键位方案和改过的键，写入配置文件并重新安装键位表。
-    pub(in crate::app) fn adopt_imported_keymap(&mut self, imported: &keymap::import::Imported) {
-        self.config.keymap = Some(imported.preset.key().to_owned());
-        self.config.shortcuts = imported.custom.to_config(Os::CURRENT);
-        self.save_config();
-        self.reinstall_keymap();
     }
 
     /// 移除命令 `action` 的全部快捷键。

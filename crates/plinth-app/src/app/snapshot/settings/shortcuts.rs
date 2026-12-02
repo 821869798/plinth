@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::app::input::context_menu::{MenuCommand, MenuTarget};
-use crate::keymap::{Action, Context, Custom, KeyCode, Lookup, Mods, Os, Preset, Stroke};
+use crate::keymap::{Action, Context, Custom, KeyCode, Lookup, Mods, Preset, Stroke};
 
 /// 主修饰键：macOS 上是 ⌘，其他系统上是 Ctrl。
 fn command() -> Mods {
@@ -141,23 +141,6 @@ fn shortcuts_are_edited_in_place() {
     app.run_menu_command(MenuCommand::ResetAllShortcuts);
     assert!(app.config.shortcuts.is_empty());
     assert_eq!(runs(d), Some(Action::CopyLinesDown));
-
-    // 采用导入的结果：换方案，改过的键整组换成导入的。
-    let mut custom = Custom::default();
-    let e = key(KeyCode::Char('e'), command());
-    custom.set(Action::QuickOpen, vec![(e, None)]);
-    let imported = crate::keymap::import::Imported {
-        preset: Preset::VsCode,
-        custom,
-        skipped: 0,
-    };
-    app.adopt_imported_keymap(&imported);
-    assert_eq!(app.config.keymap.as_deref(), Some("vscode"));
-    assert_eq!(runs(e), Some(Action::QuickOpen));
-    assert_eq!(
-        app.config.shortcuts.get("quickOpen"),
-        Some(&vec![crate::keymap::binding_spec(e, None, Os::CURRENT)])
-    );
 }
 
 /// 保存时与新键冲突的改过的命令在配置中让出该键；不带修饰键的新键提醒会取代文字输入；展开

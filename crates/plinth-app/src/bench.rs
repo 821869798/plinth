@@ -1,8 +1,8 @@
 //! 测量钩子：设置环境变量 `PLINTH_BENCH` 后启用，供 `cargo xtask bench` 使用。
 //!
 //! 环境变量的值决定测量模式：`startup` 在首帧呈现后退出；`scroll`、`preview`、`terminal:<命令>`
-//! 分别在滚动文本、滚动预览、终端输出期间统计帧耗时；`vim`、`typing`、`live-typing` 逐帧执行
-//! Vim 模式的按键、键入字符或在可编辑的预览中键入字符，统计按键处理加出帧的耗时；`wheel` 按
+//! 分别在滚动文本、滚动预览、终端输出期间统计帧耗时；`typing`、`live-typing` 逐帧执行
+//! 键入字符或在可编辑的预览中键入字符，统计按键处理加出帧的耗时；`wheel` 按
 //! 固定间隔送出鼠标滚轮滚动并统计帧间隔和画面的跟随情况；`search:<内容>`、`picker` 完成后保持
 //! 运行；`find:<内容>`、`highlight` 输出耗时、帧数和 CPU 时间后退出；其他值只输出时间戳并保持
 //! 运行。保持运行的模式由外部进程采样内存；未设置时不测量。
@@ -43,10 +43,7 @@ enum Mode {
     Startup,
     /// 连续滚动并统计每帧耗时，采集 [`SCROLL_FRAMES`] 帧后退出。
     Scroll,
-    /// 开启 Vim 模式后每帧执行一个按键，统计按键处理与随后一帧的耗时之和，采集
-    /// [`SCROLL_FRAMES`] 帧后退出。
-    Vim,
-    /// 每帧键入一个字符（Vim 模式保持配置中的状态），统计方式同 [`Mode::Vim`]。
+    /// 每帧键入一个字符，统计按键处理与随后一帧的耗时之和，采集 [`SCROLL_FRAMES`] 帧后退出。
     Typing,
     /// 首帧呈现后切换到只显示预览（可编辑的 Markdown 预览），之后与 [`Mode::Typing`] 相同。
     LiveTyping,
@@ -76,11 +73,8 @@ pub enum Next {
     Continue,
     /// 滚动测量：调用方向下滚动一段并请求下一帧。
     Scroll,
-    /// 按键测量：调用方执行下一个按键并请求下一帧；`vim` 为真时是 Vim 模式的按键，否则键入
-    /// 一个字符。值是已采集的帧数，用于轮换按键。
+    /// 按键测量：调用方键入下一个字符并请求下一帧；值是已采集的帧数，用于轮换按键。
     Key {
-        /// 是否执行 Vim 模式的按键。
-        vim: bool,
         /// 已采集的帧数。
         step: usize,
     },
@@ -157,7 +151,6 @@ impl Bench {
             Err(_) => Mode::Off,
             Ok("startup") => Mode::Startup,
             Ok("scroll") => Mode::Scroll,
-            Ok("vim") => Mode::Vim,
             Ok("typing") => Mode::Typing,
             Ok("live-typing") => Mode::LiveTyping,
             Ok("live-moves") => Mode::LiveMoves,
@@ -241,12 +234,12 @@ impl Bench {
                     self.command = Some(command.clone());
                     return Next::Terminal;
                 }
-                Mode::Off | Mode::Idle | Mode::Scroll | Mode::Vim | Mode::Typing => {}
+                Mode::Off | Mode::Idle | Mode::Scroll | Mode::Typing => {}
             }
         }
 
         let terminal = matches!(self.mode, Mode::Terminal(_));
-        let keys = matches!(self.mode, Mode::Vim | Mode::Typing | Mode::LiveTyping);
+        let keys = matches!(self.mode, Mode::Typing | Mode::LiveTyping);
         let moves = self.mode == Mode::LiveMoves;
         let timed = terminal || keys || moves || matches!(self.mode, Mode::Scroll | Mode::Preview);
         // 终端测量只统计命令写入终端之后的帧。
@@ -274,7 +267,6 @@ impl Bench {
                 }
             } else if keys {
                 Next::Key {
-                    vim: self.mode == Mode::Vim,
                     step: self.frame_times.len(),
                 }
             } else {

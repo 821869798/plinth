@@ -85,8 +85,6 @@ pub enum MenuButton {
     TreeMore,
     /// 标签栏无法容纳全部标签时显示在最右端的「⌄」。
     TabList,
-    /// 终端面板标签栏上的运行配置名。
-    RunConfigs,
     /// 终端面板标签栏上「+」右边选 shell 的按钮。
     TerminalShells,
     /// 状态栏路径中的第几段（从 0 起）。
@@ -162,20 +160,14 @@ pub enum MenuCommand {
     ShortcutReset,
     /// 「快捷键」页：改用一个键位方案。
     KeymapPreset(crate::keymap::Preset),
-    /// 「快捷键」页：从第几处来源（`SettingsState::import_sources` 的下标）导入快捷键。
-    ImportKeymap(usize),
     /// 「快捷键」页：恢复全部命令的默认快捷键。
     ResetAllShortcuts,
     /// 在文件树中显示并选中该文件。
     RevealInTree,
     /// 标签列表：切换到指定标签，参数为 `documents` 的下标。
     ShowTab(usize),
-    /// 选中第几个运行配置。
-    RunSelect(usize),
     /// 用第几个 shell 新建终端。
     NewTerminalShell(usize),
-    /// 打开运行配置文件。
-    RunEdit,
     /// 项目名菜单：最近列表中的目录，参数为列表下标（从 0 起）。
     OpenRecent(usize),
     /// 项目名菜单（按住 `⌥`）：在新窗口中打开最近列表中的目录。
@@ -224,9 +216,6 @@ pub enum MenuCommand {
     /// 设置中「空白符」菜单的一项，参数为
     /// [`RenderWhitespace::ALL`](plinth_config::RenderWhitespace::ALL) 中的序号（从 0 起）。
     Whitespace(usize),
-    /// 设置中「Vim 剪贴板」菜单的一项，参数为
-    /// [`VimClipboard::ALL`](plinth_config::VimClipboard::ALL) 中的序号（从 0 起）。
-    VimClipboard(usize),
     /// 设置中「打开工作树」菜单的一项，参数为
     /// [`WorktreeOpen::ALL`](plinth_config::WorktreeOpen::ALL) 中的序号（从 0 起）。
     OpenWorktree(usize),
@@ -286,12 +275,6 @@ pub enum MenuCommand {
     LineEnding(LineEnding),
     /// 通过编码重新打开，参数为编码在 `encoding::CHOICES` 中的序号（从 0 起）。
     ReopenEncoding(usize),
-    /// 改按十六进制查看文件的字节。
-    ReopenHex,
-    /// 十六进制视图：把选中的字节按文字复制。
-    HexCopyText,
-    /// 十六进制视图：转到偏移。
-    HexGoTo,
     /// 通过编码保存，参数为编码在 `encoding::CHOICES` 中的序号（从 0 起）。
     SaveEncoding(usize),
     /// 状态栏语言菜单：改用这种语言，参数为语言在 `plinth_syntax::languages()` 中的序号（从 0 起）。
@@ -574,11 +557,8 @@ impl MenuCommand {
             MenuCommand::ResetAllShortcuts => t!("menu-shortcuts-reset-all"),
             MenuCommand::CloseAll => t!("cmd-close-all-tabs"),
             MenuCommand::RevealInTree => t!("menu-reveal-in-tree"),
-            MenuCommand::RunEdit => t!("cmd-edit-run-configurations"),
             MenuCommand::OpenRecent(_)
-            | MenuCommand::ImportKeymap(_)
             | MenuCommand::ShowTab(_)
-            | MenuCommand::RunSelect(_)
             | MenuCommand::NewTerminalShell(_)
             | MenuCommand::DefaultShell(Some(_))
             | MenuCommand::TerminalDock
@@ -714,9 +694,6 @@ impl MenuCommand {
             MenuCommand::Whitespace(i) => plinth_config::RenderWhitespace::ALL
                 .get(i)
                 .map_or("", |&choice| crate::layout::whitespace_label(choice)),
-            MenuCommand::VimClipboard(i) => plinth_config::VimClipboard::ALL
-                .get(i)
-                .map_or("", |&choice| crate::layout::vim_clipboard_label(choice)),
             MenuCommand::OpenWorktree(i) => plinth_config::WorktreeOpen::ALL
                 .get(i)
                 .map_or("", |&choice| crate::layout::open_worktree_label(choice)),
@@ -793,9 +770,6 @@ impl MenuCommand {
             MenuCommand::ReopenEncoding(i) | MenuCommand::SaveEncoding(i) => {
                 CHOICES.get(i).map_or("", |(_, label)| label)
             }
-            MenuCommand::ReopenHex => t!("editor-encoding-hex"),
-            MenuCommand::HexCopyText => t!("menu-hex-copy-text"),
-            MenuCommand::HexGoTo => t!("menu-hex-go-to"),
             MenuCommand::UseLanguage(i) => plinth_syntax::languages().get(i).map_or("", |l| l.name),
             MenuCommand::UsePlainText => plinth_syntax::detect("").name,
             MenuCommand::DetectLanguage => t!("menu-detect-language"),
@@ -905,8 +879,6 @@ pub enum MenuTarget {
     Project,
     /// 设置的编辑器页中的「空白符」。
     Whitespace,
-    /// 设置的编辑器页中的「Vim 剪贴板」。
-    VimClipboard,
     /// 设置的 Git 页中的「打开工作树」。
     OpenWorktree,
     /// 设置的编辑器页中的「拖入目录」。
@@ -967,8 +939,6 @@ pub enum MenuTarget {
     TreeTools,
     /// 标签栏最右端「⌄」弹出的标签列表。
     TabList,
-    /// 终端面板标签栏上的运行配置列表。
-    RunConfigs,
     /// 终端面板标签栏上可选的 shell。
     TerminalShells,
     /// 提交视图改动列表里的一个文件。

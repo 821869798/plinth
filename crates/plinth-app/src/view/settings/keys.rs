@@ -146,13 +146,9 @@ fn draw_list(
         if rect.bottom() < list.y || rect.y > list.bottom() {
             continue;
         }
-        // 被 Vim 层占用的键、改过的快捷键在生效范围之后标注。
-        let taken = app.vim_takes_keys(&row.keys).then(|| t!("cmd-when-vim"));
+        // 改过的快捷键在生效范围之后标注。
         let changed = (app.shortcut_customized(row.action)).then(|| t!("settings-keys-modified"));
-        let notes: Vec<&str> = [row.when.note(), taken, changed]
-            .into_iter()
-            .flatten()
-            .collect();
+        let notes: Vec<&str> = [row.when.note(), changed].into_iter().flatten().collect();
         let note = (!notes.is_empty()).then(|| notes.join(" · "));
         if let Some(edit) = editing.filter(|edit| edit.action == row.action) {
             draw_editing_row(app, frame, rect, edit, note.as_deref(), list, parts);

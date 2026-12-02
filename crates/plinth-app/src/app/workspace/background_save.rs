@@ -121,7 +121,6 @@ impl App {
                     self.flash(plinth_i18n::t!("workspace-saved", name = name));
                 }
                 self.blame_saved(id);
-                self.run_file_saved(id);
                 self.note_edit_saved(id, edited);
                 self.request_redraw();
             }
@@ -138,11 +137,10 @@ impl App {
         }
     }
 
-    /// 保存文档 `id`（名为 `name`）失败，原因为 `error`：提示原因；本机的文件被系统拒绝写入时，
-    /// 提示条上带「以管理员身份重试…」（[`App::save_as_admin`]）。大文件不带。
+    /// 保存文档 `id`（名为 `name`）失败，原因为 `error`：在提示条中说明原因。
     pub(in crate::app) fn save_failed(
         &mut self,
-        id: DocumentId,
+        _id: DocumentId,
         name: &str,
         error: &std::io::Error,
     ) {
@@ -151,68 +149,6 @@ impl App {
             name = name,
             error = error.to_string()
         );
-        let doc = self.editor.document(id).filter(|doc| !doc.is_large());
-        let path = doc.and_then(|doc| doc.path.as_deref());
-        if path.is_some_and(|path| crate::elevated::can_retry(path, error)) {
-            self.notify_with(NoticeKind::Error, message, NoticeAction::SaveAsAdmin(id));
-        } else {
-            self.notify(NoticeKind::Error, message);
-        }
-    }
-
-    /// 以管理员身份保存文档 `id`：内容按文档的编码写进只有当前用户能访问的临时文件，再经系统的
-    /// 授权对话框由 plinth 自身的写入进程写进原文件（见 `crate::elevated`）。授权和写入在单独的
-    /// 线程上等待，结果和普通的后台保存一样经 [`App::poll_saves`] 收取。
-    ///
-    /// 与普通保存一样，文件已被其他程序修改时不写，切到该标签由冲突卡片决定。
-    pub(in crate::app) fn save_as_admin(&mut self, id: DocumentId) {
-        if self.saving(id) {
-            return;
-        }
-        let Some(doc) = self.editor.document_mut(id) else {
-            return;
-        };
-        let name = doc.name().into_owned();
-        if doc.check_overwrite() {
-            if let Some(index) = self.editor.index_of(id) {
-                self.activate_tab(index);
-            }
-            self.notify(
-                NoticeKind::Error,
-                plinth_i18n::t!("workspace-save-conflict", name = name),
-            );
-            return;
-        }
-        let Some(doc) = self.editor.document_mut(id) else {
-            return;
-        };
-        let edited = doc.is_dirty();
-        let started = crate::elevated::private_dir().and_then(|dir| {
-            let copy = dir.join("content");
-            match doc.begin_handed_save(&copy) {
-                Ok(handed) => Ok((dir, copy, handed)),
-                Err(e) => {
-                    let _ = plinth_backend::fs::remove_all(&dir);
-                    Err(e)
-                }
-            }
-        });
-        let (dir, copy, handed) = match started {
-            Ok(started) => started,
-            Err(e) => return self.save_failed(id, &name, &e),
-        };
-        self.disk.saves.running.insert(id);
-        let sender = self.disk.saves.results.0.clone();
-        let owner = crate::elevated::Owner::of(self.window.handle.as_deref());
-        self.spawn_blocking_then(UserEvent::Saved, move || {
-            let result = crate::elevated::write(&copy, handed.target(), owner);
-            let _ = plinth_backend::fs::remove_all(&dir);
-            let _ = sender.send(Done {
-                id,
-                quiet: false,
-                edited,
-                saved: handed.finish(result),
-            });
-        });
+        self.notify(NoticeKind::Error, message);
     }
 }

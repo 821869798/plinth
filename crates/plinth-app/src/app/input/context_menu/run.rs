@@ -260,13 +260,6 @@ impl App {
                     self.set_open_worktree(choice);
                 }
             }
-            MenuTarget::VimClipboard => {
-                if let MenuCommand::VimClipboard(i) = command
-                    && let Some(&choice) = plinth_config::VimClipboard::ALL.get(i)
-                {
-                    self.set_vim_clipboard(choice);
-                }
-            }
             MenuTarget::DefaultShell => match command {
                 MenuCommand::DefaultShell(None) => self.set_terminal_shell(None),
                 MenuCommand::DefaultShell(Some(i)) => {
@@ -367,7 +360,6 @@ impl App {
             },
             MenuTarget::Keymap => match command {
                 MenuCommand::KeymapPreset(preset) => self.set_keymap_preset(preset),
-                MenuCommand::ImportKeymap(i) => self.import_keymap(i),
                 MenuCommand::ResetAllShortcuts => self.reset_all_shortcuts(),
                 _ => {}
             },
@@ -436,11 +428,6 @@ impl App {
                     self.activate_tab(i);
                 }
             }
-            MenuTarget::RunConfigs => match command {
-                MenuCommand::RunSelect(i) => self.select_run_config(i),
-                MenuCommand::RunEdit => self.edit_run_configs(),
-                _ => {}
-            },
             MenuTarget::TerminalShells => {
                 if let MenuCommand::NewTerminalShell(i) = command {
                     self.new_terminal_with_shell(i);
@@ -509,9 +496,6 @@ impl App {
             }
             MenuCommand::Cut => self.copy(true),
             MenuCommand::Copy => self.copy(false),
-            MenuCommand::HexCopyText => self.copy_hex(true),
-            MenuCommand::SelectAll if self.hex_active() => self.select_all_hex(),
-            MenuCommand::HexGoTo => self.open_goto(),
             MenuCommand::Paste => self.paste(),
             MenuCommand::GoToDefinition => self.go_to_definition(),
             MenuCommand::FindReferences => self.find_references(),

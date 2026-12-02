@@ -463,8 +463,6 @@ pub(super) const IDEA: &[PresetRow] = &[
     row(GitPull, Global, &["cmd+t"], &["ctrl+t"]),
     row(GitPush, Global, &["shift+cmd+k"], &["ctrl+shift+k"]),
     row(ToggleTerminal, Everywhere, &["alt+f12"], &["alt+f12"]),
-    row(RunConfiguration, Global, &["ctrl+r"], &["shift+f10"]),
-    row(StopConfiguration, Global, &["cmd+f2"], &["ctrl+f2"]),
     row(
         IncreaseFontSize,
         Global,
@@ -752,7 +750,6 @@ pub(super) const VSCODE: &[PresetRow] = &[
     row(ShowCommit, Global, &["ctrl+shift+g"], &["ctrl+shift+g"]),
     row(ToggleTerminal, Everywhere, &["ctrl+`"], &["ctrl+`"]),
     row(ToggleTerminalPanel, Global, &["cmd+j"], &["ctrl+j"]),
-    row(StopConfiguration, Global, &["shift+f5"], &["shift+f5"]),
     row(CopyPath, Global, &[], &["shift+alt+c"]),
     row(CopyRelativePath, Global, &[], &["ctrl+k ctrl+shift+c"]),
     row(OpenFolder, Global, &[], &["ctrl+k ctrl+o"]),
@@ -769,7 +766,6 @@ pub(super) const VSCODE: &[PresetRow] = &[
         &["ctrl+-", "ctrl+shift+-", "ctrl+numpad_subtract"],
     ),
     row(ResetZoom, Everywhere, &["cmd+numpad0"], &["ctrl+numpad0"]),
-    row(RunConfiguration, Global, &["ctrl+f5"], &["ctrl+f5"]),
 ];
 
 /// VS Code 方案在 Linux 上与 Windows 不同的键。

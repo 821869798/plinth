@@ -1,7 +1,6 @@
 //! 选区、光标和配对的括号。
 
 use super::*;
-use crate::app::vim::CaretShape;
 
 /// 返回 `y` 处开始、共 `rows` 段的一行中与 `clip` 相交的段（左闭右开）；`lh` 是行高。
 ///
@@ -402,61 +401,6 @@ pub(in crate::view) fn draw_caret(
         clip,
     );
     Rect::new(px, y, 2.0, app.fonts.line_height)
-}
-
-/// 绘制 Vim 模式的光标：覆盖字符 `c` 的块、字符下方的横线，或空心的块。
-///
-/// `(x, y, width)` 是字符的位置与宽度，`baseline` 是所在行的基线，
-/// `under` 是光标所在的行和列（行尾之后为 `None`）。光标位于 emoji 序列上时块覆盖整个序列。
-/// 实心块之下的字符用背景色重绘；实心块与横线随光标闪烁，空心块不闪烁。
-pub(in crate::view) fn draw_modal_caret(
-    app: &App,
-    frame: &mut Frame<'_>,
-    (x, y, width): (f32, f32, f32),
-    under: Option<(&[char], usize)>,
-    baseline: f32,
-    shape: CaretShape,
-    clip: Rect,
-) {
-    let p = app.palette;
-    let cell = app.metrics.cell;
-    let under = under.filter(|&(chars, col)| col < chars.len());
-    // 光标位于 emoji 序列上时块覆盖整个序列，否则取调用方给出的宽度。
-    let width = under.map_or(width, |(chars, col)| {
-        let len = plinth_emoji::sequence_len(chars[col..].iter().copied());
-        let span = text::sequence_cells(chars[col..col + len].iter().copied(), 0, 1);
-        if len > 1 && span > 0 {
-            span as f32 * cell
-        } else {
-            width
-        }
-    });
-    let block = Rect::new(x.round(), y, width.round().max(1.0), app.fonts.line_height);
-    match shape {
-        CaretShape::Hollow => {
-            for edge in [
-                Rect::new(block.x, block.y, block.w, 1.0),
-                Rect::new(block.x, block.bottom() - 1.0, block.w, 1.0),
-                Rect::new(block.x, block.y, 1.0, block.h),
-                Rect::new(block.right() - 1.0, block.y, 1.0, block.h),
-            ] {
-                frame.rect_clipped(edge, p.caret, 0.0, clip);
-            }
-        }
-        CaretShape::Underline if app.blink.visible => {
-            let line = Rect::new(block.x, block.bottom() - 2.0, block.w, 2.0);
-            frame.rect_clipped(line, p.caret, 0.0, clip);
-        }
-        CaretShape::Block if app.blink.visible => {
-            frame.rect_clipped(block, p.caret, 1.0, clip);
-            if let Some((chars, col)) = under.filter(|&(chars, col)| !chars[col].is_whitespace()) {
-                let font = (FontKind::Mono, app.fonts.code, cell);
-                let at = (x, baseline);
-                draw_grid_char(frame, font, at, (chars, col), p.editor_bg, clip);
-            }
-        }
-        CaretShape::Underline | CaretShape::Block => {}
-    }
 }
 
 /// 在一行的顶边 `y` 处、横坐标 `x` 绘制一道光标竖线；处于闪烁周期的熄灭阶段时不绘制。

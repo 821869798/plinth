@@ -361,7 +361,6 @@ impl App {
         self.poll_pdf();
         self.poll_json();
         self.poll_tables();
-        self.poll_wallpaper();
     }
 
     /// 先交给前台窗格收下 `item`，不要时依次交给其他窗格。

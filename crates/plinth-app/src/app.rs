@@ -22,7 +22,6 @@ mod snapshot;
 mod status;
 pub(crate) mod terminal;
 pub(crate) mod tickets;
-pub(crate) mod vim;
 pub(crate) mod workspace;
 
 pub use animation::Clock;
@@ -60,7 +59,6 @@ pub use lifecycle::closing::{CloseRequest, SaveChoice, SavePrompt};
 pub use lifecycle::notice::{NoticeAction, NoticeGhost, NoticeKind};
 pub use lifecycle::title_bar::WindowControl;
 pub(crate) use lifecycle::title_bar::resize_cursor;
-pub(crate) use lifecycle::wallpaper::Layer as WallpaperLayer;
 use lifecycle::window::frame_interval;
 pub(crate) use scroll::ScrollTarget;
 pub(crate) use settings::shortcuts::KeyEdit;
@@ -192,8 +190,6 @@ pub enum UserEvent {
     Formatted,
     /// 提示框中回答了是否允许运行项目自带的格式化工具。
     ToolChoice(ToolAnswer),
-    /// 确认框中同意运行参数所指的运行配置。
-    RunApproved(Box<plinth_config::RunConfig>),
     /// 提示框中回答了是否信任 Git 仓库（第一个参数）指纹为第二个参数的配置。
     GitTrust(PathBuf, u64, bool),
     /// 后台查找定义有新进展。
@@ -221,8 +217,6 @@ pub enum UserEvent {
     Overwrite(DocumentId, OverwriteChoice),
     /// 用户确认放弃未保存的修改，按指定编码重新打开文档。
     ReopenEncoding(DocumentId, plinth_editor::Encoding),
-    /// 用户确认放弃未保存的修改，改按十六进制查看文档。
-    ShowHex(DocumentId),
     /// 后台完成了一张图片的解码，或一个 SVG 的绘制。
     ImageReady,
     /// 粘贴到文件树中的文件已在后台复制完成：复制好的新路径、失败的原因（没有失败时为 `None`），
@@ -363,8 +357,6 @@ pub enum UserEvent {
 pub enum PromptKind {
     /// 跳转到行（`⌃G`）。
     GoTo,
-    /// 十六进制视图里转到偏移（`⌃G`）。
-    GoToOffset,
     /// 储藏改动的说明（可为空）。
     Stash,
     /// 储藏这些文件的更改时输入说明。
@@ -373,16 +365,12 @@ pub enum PromptKind {
     NewTag { at: String },
     /// 分支的新名称；`old` 为当前名称。
     RenameBranch { old: String },
-    /// Vim 模式下查找的模式；`forward` 为真时向后文查找。
-    VimSearch { forward: bool },
-    /// Vim 模式的命令行。
-    VimCommand,
 }
 
-impl PromptKind {
-    /// 是否为 Vim 模式的命令行或查找：输入条显示在状态栏所在的一行。
-    pub fn is_vim(&self) -> bool {
-        matches!(self, Self::VimSearch { .. } | Self::VimCommand)
+impl App {
+    /// 跳转或输入条在当前窗口中的位置。
+    pub(crate) fn prompt_bar(&self) -> Rect {
+        crate::layout::goto_bar(self.overlay_area())
     }
 }
 
@@ -596,8 +584,7 @@ impl Hover {
                         | terminal::HeaderHit::Maximize
                         | terminal::HeaderHit::ShellMenu
                         | terminal::HeaderHit::Find(_)
-                        | terminal::HeaderHit::Hide
-                        | terminal::HeaderHit::Run(_),
+                        | terminal::HeaderHit::Hide,
                 )
                 | Hover::Status(StatusItem::Terminal | StatusItem::Remote | StatusItem::Settings)
                 | Hover::TreeMore
@@ -702,8 +689,6 @@ enum Drag {
     },
     /// 在日志详情中拖选文字（`App::drag_log_text`）。
     LogText,
-    /// 在十六进制视图中拖选字节（`App::drag_hex`）。
-    Hex,
     /// 在 Markdown 预览中拖选文字（`App::drag_markdown`）。
     MarkdownText,
     /// 拖动 JSON 结构图的画布。
@@ -845,8 +830,6 @@ pub struct App {
     pub editor: Editor,
     /// 终端面板（终端模块）。
     pub(crate) terminal: terminal::TerminalPanel,
-    /// 当前目录的运行配置。
-    pub(crate) run: terminal::run::RunConfigs,
     /// 当前生效的配置。
     pub config: Config,
     /// 配置与状态文件的写回：文件的路径、配置文件当前的内容和配置的版本号。
@@ -907,8 +890,6 @@ pub struct App {
     pub(crate) motion: animation::Motions,
     /// 更新日志的状态：待显示的更新提示、所在的标签和要显示的版本范围。
     pub(crate) release_notes: release_notes::ReleaseNotes,
-    /// 窗口背景图的状态。
-    pub(crate) wallpaper: lifecycle::wallpaper::WallpaperState,
     /// 状态栏键路径的缓存与扫描记录。
     pub key_path: status::breadcrumb::KeyPath,
     /// 侧栏及其中的面板：文件树、搜索、大纲，以及文件树中的重命名和拖入。
@@ -933,8 +914,6 @@ pub struct App {
     // 编辑区
     /// 剪贴板。
     pub(crate) clipboard: editor::clipboard::Clipboard,
-    /// Vim 模式的状态；Vim 模式关闭时为 `None`。
-    pub(crate) vim: Option<Box<vim::VimState>>,
 
     // 查找条和跳转条
     /// 编辑区顶部的输入条：查找条与跳转条。
@@ -1216,10 +1195,8 @@ impl App {
     /// 在每帧绘制之前推进搜索：继续搜索一个时间片；等待中的跳转已有结果时执行跳转，并按
     /// 搜索结果过滤行。
     fn advance_search(&mut self) {
-        // 查找条关闭时也可能有等待中的跳转：⌘G、F3 在大文件中一个时间片内没有搜到下一处；
-        // Vim 层的查找在查找条关闭时同样高亮匹配。
-        let searching =
-            self.bars.find.open || self.bars.find.pending_jump.is_some() || self.vim_highlights();
+        // 查找条关闭时也可能有等待中的跳转：⌘G、F3 在大文件中一个时间片内没有搜到下一处。
+        let searching = self.bars.find.open || self.bars.find.pending_jump.is_some();
         if searching && let Some((id, _)) = self.update_diff_find() {
             // 记录的跳转只对当时的文档有效，切换标签后作废。
             match self.bars.find.pending_jump {

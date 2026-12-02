@@ -308,8 +308,7 @@ impl App {
         let (w, h) = renderer.logical_size();
 
         // 隐藏状态栏时留下和窗口其他三边一样的边距，卡片不贴着窗口底边。
-        // Vim 模式的命令行占状态栏所在的一行：状态栏隐藏时临时显示。
-        let status_height = if self.status_bar_shown() || self.vim_prompt_open() {
+        let status_height = if self.status_bar_shown() {
             STATUS_HEIGHT
         } else {
             ISLAND_MARGIN
@@ -675,14 +674,11 @@ impl App {
     }
 
     /// 向渲染器声明下一帧的底色矩形（`view::base`），使其随窗口背景色一趟绘制。
-    ///
-    /// 同时让渲染器的背景图与配置一致（见 `App::sync_wallpaper`）。
     pub(in crate::app) fn declare_base(&mut self, renderer: &mut plinth_render::Renderer) {
         if self.settings.standalone {
             renderer.cover_next_frame(self.layout.window);
             return;
         }
-        self.sync_wallpaper(renderer);
         let (window, scale) = (self.layout.window, renderer.scale_factor());
         if self.settings_reuses_base(window, scale) {
             // 滚动设置页时由保存的快照覆盖整个窗口，无需先填充背景。
@@ -715,7 +711,6 @@ impl App {
             return;
         }
         self.disk.loads.held = false;
-        self.vim_sync();
         self.settle_animations();
         self.advance_wheel_glide();
         self.advance_fling(Instant::now());
@@ -785,8 +780,7 @@ impl App {
         // 高亮状态尚未推算完、大文件尚未搜完时，马上绘制下一帧，不按刷新率等：每帧本身有预算
         // （高亮 `HIGHLIGHT_BUDGET` 行、查找一个 8 ms 的时间片），已经不比刷新间隔短，按刷新率
         // 等反而常常错过一次刷新。
-        let searching =
-            self.bars.find.open || self.bars.find.pending_jump.is_some() || self.vim_highlights();
+        let searching = self.bars.find.open || self.bars.find.pending_jump.is_some();
         self.frame.dirty |=
             self.caches.highlight_pending || (searching && !self.bars.search.is_complete());
         // 终端查找同样按时间片进行：这一帧之后再找一个时间片，没找完就马上绘制下一帧。
@@ -825,14 +819,12 @@ impl App {
 
                 self.request_redraw();
             }
-            Next::Key { vim, step } => {
+            Next::Key { step } => {
                 let started = Instant::now();
                 if self.markdown_live() {
                     self.start_live_editing();
                 }
-                if vim {
-                    self.vim_bench_key(step);
-                } else if step % 40 == 39 {
+                if step % 40 == 39 {
                     self.run(Command::Newline);
                 } else {
                     self.run(Command::Insert("x".into()));

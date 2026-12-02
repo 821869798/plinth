@@ -6,12 +6,10 @@
 mod kinds;
 mod palettes;
 mod plinth;
-mod veil;
 
 pub use kinds::*;
 pub use palettes::*;
 pub use plinth::*;
-pub use veil::*;
 
 use std::borrow::Cow;
 use std::time::Duration;

@@ -195,7 +195,6 @@ impl App {
             self.note_recent_file();
         }
         self.switch_terminal(session.as_ref().and_then(|s| s.terminal.as_ref()));
-        self.switch_run_configs(session.as_ref().and_then(|s| s.run.clone()));
 
         self.relayout();
         self.ensure_caret_visible();
@@ -366,7 +365,6 @@ impl App {
         let panes = self.session_panes(&slots);
 
         let terminal = self.terminal_session();
-        let run = self.run.selected.clone();
         let mut folders = self.extra_folders();
         let mut name = (self.editor.workspace.as_ref())
             .and_then(|workspace| workspace.alias().map(str::to_owned));
@@ -405,7 +403,6 @@ impl App {
                 pdf_places,
                 book_places,
                 terminal,
-                run,
                 folders,
                 name,
                 readonly,

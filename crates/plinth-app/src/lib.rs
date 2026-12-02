@@ -14,7 +14,6 @@ mod bench;
 mod cli;
 mod crash;
 mod credentials;
-mod elevated;
 mod field;
 mod frame_log;
 mod icons;
@@ -28,8 +27,6 @@ mod macos;
 mod plinth;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod portal;
-#[allow(clippy::disallowed_methods, reason = "文章离线存档和订阅缓存都在本机")]
-pub mod reader;
 #[cfg(any(windows, target_os = "macos", test))]
 mod recents;
 mod release_notes;
@@ -73,10 +70,6 @@ use plinth::{Envelope, Plinth};
 pub fn run() {
     // 作为 `git`、`ssh` 的 askpass 程序启动时不创建窗口。
     if let Some(code) = askpass::helper() {
-        std::process::exit(code);
-    }
-    // 以管理员身份启动、只写一个文件的写入进程，同样不创建窗口。
-    if let Some(code) = elevated::helper() {
         std::process::exit(code);
     }
     shell_command::enter_real_path();

@@ -419,10 +419,6 @@ impl App {
             Target::TerminalHeader(crate::app::terminal::HeaderHit::Find(part)) => {
                 self.press_terminal_find(part);
             }
-            // 运行配置的按钮不移动焦点，不打断正在进行的编辑。
-            Target::TerminalHeader(crate::app::terminal::HeaderHit::Run(button)) => {
-                self.press_run_button(button);
-            }
             Target::TerminalHeader(hit) => {
                 use crate::app::terminal::HeaderHit;
                 self.focus = Focus::Terminal;
@@ -443,7 +439,7 @@ impl App {
                     HeaderHit::Position => self.toggle_terminal_position(),
                     HeaderHit::Maximize => self.toggle_terminal_maximized(),
                     HeaderHit::Hide => self.click_terminal_button(),
-                    HeaderHit::Run(_) | HeaderHit::Find(_) => {}
+                    HeaderHit::Find(_) => {}
                 }
             }
             Target::PaneDivider(index) if self.click_count(x, y) >= 2 => {

@@ -437,27 +437,24 @@ const fn entry(id: &'static str, palette: &'static Palette) -> ThemeEntry {
 }
 
 /// 可选的浅色主题，第一个是默认的：Plinth 系列排在前面，为背景图设计的「幕」系列排在最后。
-pub static LIGHT_THEMES: [ThemeEntry; 8] = [
+/// 可选的浅色主题，第一个是默认的：Plinth 系列排在前面，其余按色彩和对比区分。
+pub static LIGHT_THEMES: [ThemeEntry; 6] = [
     entry("plinth-day", &PLINTH_DAY),
     entry("plinth-paper", &PLINTH_PAPER),
     entry("sky", &LIGHT),
     entry("paper", &PAPER),
     entry("vermilion", &VERMILION),
     entry("mist", &MIST),
-    entry("veil-snow", &VEIL_SNOW),
-    entry("veil-linen", &VEIL_LINEN),
 ];
 
-/// 可选的深色主题，第一个是默认的：Plinth 系列排在前面，为背景图设计的「幕」系列排在最后。
-pub static DARK_THEMES: [ThemeEntry; 8] = [
+/// 可选的深色主题，第一个是默认的：Plinth 系列排在前面，其余按色彩和对比区分。
+pub static DARK_THEMES: [ThemeEntry; 6] = [
     entry("plinth-night", &PLINTH_NIGHT),
     entry("plinth-slate", &PLINTH_SLATE),
     entry("ink", &DARK),
     entry("ember", &EMBER),
     entry("midnight", &MIDNIGHT),
     entry("dusk", &DUSK),
-    entry("veil-night", &VEIL_NIGHT),
-    entry("veil-umber", &VEIL_UMBER),
 ];
 
 /// 深色（`dark`）或浅色主题的列表。

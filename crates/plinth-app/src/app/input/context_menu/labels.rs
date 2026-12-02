@@ -70,34 +70,6 @@ impl App {
             MenuCommand::OpenRecent(i) => self.recent_label(i),
             MenuCommand::GroupFolder(i, j) => self.group_folder_label(i, j),
             MenuCommand::ShowTab(i) => self.tab_list_label(i),
-            MenuCommand::ImportKeymap(i) => {
-                let source = self.settings.import_sources.get(i);
-                let name = source.map_or("", |s| s.name.as_str());
-                MenuLabel {
-                    title: t!("settings-keys-import-from", name = name),
-                    subtitle: None,
-                    tooltip: source.map(|s| plinth_editor::display_path(&s.dir, None)),
-                }
-            }
-            MenuCommand::RunSelect(i) => {
-                let config = self.run.list.get(i);
-                // 名字就是命令时不重复显示。
-                let subtitle = config.and_then(|c| {
-                    if self.config_running(c) {
-                        Some(t!(
-                            "terminal-run-menu-running",
-                            command = c.command.as_str()
-                        ))
-                    } else {
-                        (c.command != c.name).then(|| c.command.clone())
-                    }
-                });
-                MenuLabel {
-                    title: config.map(|c| c.name.clone()).unwrap_or_default(),
-                    subtitle,
-                    tooltip: None,
-                }
-            }
             // 暂存区视图中这两项是暂存、取消暂存；勾选式下是勾选、取消勾选。
             MenuCommand::CommitCheck(on) if self.git.commit.staging() => MenuLabel::plain(if on {
                 t!("menu-git-stage")

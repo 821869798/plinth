@@ -305,9 +305,6 @@ impl App {
         if self.log_active() {
             return self.log_parts().list;
         }
-        if self.hex_active() {
-            return self.hex_parts().body;
-        }
         if self.editor.active().is_some_and(|d| d.diff.is_some()) {
             let header = crate::app::diff::DIFF_HEADER;
             Rect::new(
@@ -461,13 +458,6 @@ impl App {
 
     /// 复制选区（`cut` 为 `true` 时剪切）；没有选区时操作光标所在的整行。
     pub(in crate::app) fn copy(&mut self, cut: bool) {
-        // 十六进制视图：复制选中的字节，写成十六进制；只读，不能剪切。
-        if self.hex_active() {
-            if !cut {
-                self.copy_hex(false);
-            }
-            return;
-        }
         // 日志标签：详情中有选中文字时复制选中的文字，否则复制选中提交的完整提交号，
         // 效果同点击详情中的提交号。
         if self.log_active() {
@@ -514,7 +504,7 @@ impl App {
         let whole_line = selection.is_empty();
         let range = if whole_line {
             doc.text().line_span(doc.text().line_of(selection.head))
-        } else if cut && self.focus == Focus::Editor && self.vim.is_none() {
+        } else if cut && self.focus == Focus::Editor {
             self.markdown_operation_range()
                 .unwrap_or_else(|| selection.range())
         } else {
@@ -603,7 +593,7 @@ impl App {
 
     /// 编辑器核心 · 界面到文档：执行 `command`，再更新布局、滚动和光标闪烁。
     ///
-    /// 普通文本与排版视图都经这里改同一份原文。界面层保护 YAML、处理 Vim 和跨格式选区，
+    /// 普通文本与排版视图都经这里改同一份原文。界面层保护 YAML 和跨格式选区，
     /// 实际写入及撤销由 `Document::execute` / `Document::apply` 负责。只读时提示原因。
     pub(in crate::app) fn run(&mut self, command: Command) {
         self.execute_text_command(command, EditTarget::Selection);
@@ -631,10 +621,9 @@ impl App {
             && !matches!(command, Command::Undo | Command::Redo))
         .then(|| self.property_body_start())
         .flatten();
-        let repair =
-            (target == EditTarget::Selection && self.focus == Focus::Editor && self.vim.is_none())
-                .then(|| self.markdown_selection_replacement(&command, tab_width))
-                .flatten();
+        let repair = (target == EditTarget::Selection && self.focus == Focus::Editor)
+            .then(|| self.markdown_selection_replacement(&command, tab_width))
+            .flatten();
 
         let Some(doc) = self.editor.active_mut() else {
             return;
@@ -665,16 +654,6 @@ impl App {
             return;
         }
 
-        // Vim 的替换模式下键入的文字覆盖已有的字符，由 Vim 层执行。
-        if !property_patch && self.vim.is_some() && self.vim_overtype(&command) {
-            return;
-        }
-        // Vim 的插入模式记录执行的输入，供次数与点重复重放。
-        let input = if property_patch {
-            None
-        } else {
-            self.vim_input(&command)
-        };
         let Some(doc) = self.editor.active_mut() else {
             return;
         };
@@ -683,9 +662,6 @@ impl App {
             doc.apply(repair);
         } else {
             doc.execute(command, page, tab_width);
-        }
-        if let Some(input) = input {
-            self.vim_typed(input);
         }
 
         // 行数变化可能改变行号的位数，因此需要重新布局行号栏。

@@ -8,7 +8,6 @@
 //! 文档。在右侧点击放置光标后，按键与编辑命令转给该文档执行；文件未打开时先在后台打开一个
 //! 标签，执行后重新比较。左侧（`HEAD`）只读。
 
-mod caret;
 mod edit;
 mod files;
 mod find;
@@ -785,19 +784,6 @@ impl App {
         view.hunks
             .iter()
             .position(|h| h.new.contains(&line) || (h.new.is_empty() && h.new.start == line))
-    }
-
-    /// 当前标签是差异、其右侧对应的文档被改动或光标移动之后调用：重新比较并滚动到光标处。
-    pub(in crate::app) fn diff_source_changed(&mut self) {
-        let Some(index) = self.editor.active else {
-            return;
-        };
-        if self.editor.documents[index].diff.is_none() {
-            return;
-        }
-        self.relayout();
-        self.sync_diff_source(index);
-        self.diff_caret_visible(index);
     }
 
     /// 光标在差异右侧时由右侧文档执行 `f`（按键、编辑命令），执行后重新比较并滚动到光标处。

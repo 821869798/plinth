@@ -17,7 +17,6 @@ pub(in crate::app) mod placement;
 mod shell_command;
 pub(super) mod startup;
 pub(super) mod title_bar;
-pub(super) mod wallpaper;
 pub(super) mod window;
 
 /// 帧的绘制与呈现：渲染器、下一帧的安排和测量。

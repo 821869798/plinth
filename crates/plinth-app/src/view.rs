@@ -159,7 +159,6 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
             .backdrop
             .restore(frame, frame.bounds(), &(), Color::hex(0).alpha(0.0))
     {
-        frame.end_wallpaper();
         if dialog_open {
             app.overlays.tooltip.link.take();
             dialog::draw(app, frame);
@@ -176,7 +175,6 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
             .backdrop
             .restore(frame, frame.bounds(), &(), Color::hex(0).alpha(0.0))
     {
-        frame.end_wallpaper();
         app.hits.picker_parts.clear();
         if app.overlays.picker.property.is_some() {
             app.follow_property_picker();
@@ -246,8 +244,6 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     draw_window_controls(app, frame);
     draw_status(app, frame);
     draw_island_corners(app, frame, !covered);
-    // 以下都是浮在内容之上的面板、菜单和提示，底色保持不透明。
-    frame.end_wallpaper();
     draw_file_drop(app, frame);
     draw_tree_overflow_closing(app, frame);
     draw_tree_overflow(app, frame);
@@ -266,7 +262,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     }
 
     // 位置浮窗显示在名称旁边，有独立的动画（滑出、淡出）。
-    let bar_open = app.bars.goto_input.is_some() && !app.bars.prompt_kind.is_vim();
+    let bar_open = app.bars.goto_input.is_some();
     let property_open = app.overlays.picker.property.is_some();
     let picker_open =
         app.overlays.picker.open && app.overlays.picker.places.is_none() && !property_open;

@@ -125,11 +125,9 @@ impl App {
         {
             self.settings_show_page(SettingsPage::Appearance);
         }
-        self.reload_run_configs();
         if title_bar {
             self.sync_title_bar();
         }
-        self.vim_apply_config();
         self.relayout();
         self.request_redraw();
     }
@@ -152,20 +150,11 @@ impl App {
         self.request_redraw();
     }
 
-    /// 设置 Vim 模式下无名寄存器与系统剪贴板的同步方式。
-    pub(in crate::app) fn set_vim_clipboard(&mut self, choice: plinth_config::VimClipboard) {
-        self.config.vim_clipboard = Some(choice);
-        self.vim_apply_config();
-        self.save_config();
-        self.request_redraw();
-    }
-
     /// 设置何时显示空格和制表符。
     pub(in crate::app) fn set_render_whitespace(
         &mut self,
         choice: plinth_config::RenderWhitespace,
     ) {
-        self.vim_forget_option(Setting::RenderWhitespace);
         self.config.render_whitespace = Some(choice);
         self.save_config();
         self.request_redraw();

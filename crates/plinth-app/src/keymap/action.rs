@@ -217,8 +217,6 @@ pub enum Action {
     ThemeLight,
     ThemeDark,
     ToggleStickyScroll,
-    /// 开启或关闭 Vim 模式。
-    ToggleVimMode,
     ToggleWordWrap,
     /// 显示或隐藏编辑区右侧的缩略图。
     ToggleMinimap,
@@ -295,12 +293,6 @@ pub enum Action {
     ToggleTerminalPanel,
     /// 启用终端模块；模块关闭时列出，使内置终端可以从命令面板找到。
     EnableTerminal,
-    /// 运行当前选中的配置；运行中时重新运行。
-    RunConfiguration,
-    /// 停止当前选中的配置。
-    StopConfiguration,
-    /// 打开运行配置文件。
-    EditRunConfigurations,
     ClearTerminal,
     /// 复制终端的选区。
     TerminalCopy,
@@ -561,7 +553,6 @@ impl Action {
             ThemeLight => t!("cmd-theme-light"),
             ThemeDark => t!("cmd-theme-dark"),
             ToggleStickyScroll => t!("cmd-toggle-sticky-scroll"),
-            ToggleVimMode => t!("cmd-toggle-vim-mode"),
             ToggleWordWrap => t!("cmd-toggle-word-wrap"),
             ToggleMinimap => t!("cmd-toggle-minimap"),
             ToggleLineNumbers => t!("cmd-toggle-line-numbers"),
@@ -603,9 +594,6 @@ impl Action {
             ToggleTerminal => t!("cmd-toggle-terminal"),
             ToggleTerminalPanel => t!("cmd-toggle-terminal-panel"),
             EnableTerminal => t!("cmd-enable-terminal"),
-            RunConfiguration => t!("cmd-run-configuration"),
-            StopConfiguration => t!("cmd-stop-configuration"),
-            EditRunConfigurations => t!("cmd-edit-run-configurations"),
             ClearTerminal => t!("cmd-clear-terminal"),
             TerminalCopy => t!("cmd-terminal-copy"),
             TerminalPaste => t!("cmd-terminal-paste"),
@@ -800,7 +788,6 @@ impl Action {
             | ThemeLight
             | ThemeDark
             | ToggleStickyScroll
-            | ToggleVimMode
             | ToggleWordWrap
             | ToggleMinimap
             | ToggleLineNumbers
@@ -846,9 +833,6 @@ impl Action {
             | ToggleTerminal
             | ToggleTerminalPanel
             | EnableTerminal
-            | RunConfiguration
-            | StopConfiguration
-            | EditRunConfigurations
             | ClearTerminal
             | TerminalCopy
             | TerminalPaste
@@ -1038,9 +1022,6 @@ impl Action {
             | Action::GitRevertChange => Some(Module::Git),
             Action::ToggleTerminal
             | Action::ToggleTerminalPanel
-            | Action::RunConfiguration
-            | Action::StopConfiguration
-            | Action::EditRunConfigurations
             | Action::ClearTerminal
             | Action::TerminalCopy
             | Action::TerminalPaste
@@ -1302,7 +1283,6 @@ pub const ACTIONS: &[Action] = {
         ThemeLight,
         ThemeDark,
         ToggleStickyScroll,
-        ToggleVimMode,
         ToggleWordWrap,
         ToggleMinimap,
         ToggleLineNumbers,
@@ -1343,9 +1323,6 @@ pub const ACTIONS: &[Action] = {
         ToggleTerminal,
         ToggleTerminalPanel,
         EnableTerminal,
-        RunConfiguration,
-        StopConfiguration,
-        EditRunConfigurations,
         NewTerminal,
         ClearTerminal,
         TerminalCopy,

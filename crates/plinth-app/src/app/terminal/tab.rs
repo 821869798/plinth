@@ -170,12 +170,6 @@ pub(crate) struct TermTab {
     pub ended: Option<TabEnd>,
     /// 从菜单选的 shell 的启动命令；`None` 是默认 shell。
     pub shell: Option<String>,
-    /// 标签运行的配置；普通的 shell 标签为 `None`。
-    pub run: Option<plinth_config::RunConfig>,
-    /// 程序退出后重新运行配置。
-    pub rerun: bool,
-    /// 程序是用户停止的，不是自己退出的。
-    pub stopped: bool,
     /// 最近一次告诉辅助进程的尺寸。
     pub size: Size,
     /// 收到了一帧还没给额度。
@@ -298,9 +292,6 @@ impl TermTab {
             process: String::new(),
             ended: None,
             shell: None,
-            run: None,
-            rerun: false,
-            stopped: false,
             size,
             credit_due: false,
             history: (0, 0),
@@ -453,9 +444,6 @@ impl TermTab {
         // 伪终端断开时程序可能还在运行，关掉标签会结束它们，仍然要确认。
         if matches!(self.ended, Some(TabEnd::Exited(_))) {
             return None;
-        }
-        if let Some(run) = &self.run {
-            return Some(&run.name);
         }
         if let Some(block) = self.blocks.last().filter(|b| b.running()) {
             let text = block.text.trim();

@@ -44,12 +44,10 @@ impl App {
         let panel_visible = editor.workspace.is_some();
         // 主题以配置为准；配置中没有时参考环境变量 `PLINTH_THEME`（见 `forced_theme`）。
         let theme_choice = config.theme.unwrap_or(ThemeChoice::Auto);
-        let vim = (config.vim_enabled == Some(true)).then(Box::default);
 
         Self {
             editor,
             terminal: terminal::TerminalPanel::default(),
-            run: terminal::run::RunConfigs::default(),
             store: crate::app::settings::Store {
                 saved_config: config.clone(),
                 config_path: None,
@@ -131,7 +129,6 @@ impl App {
                 diff_fold: None,
             },
             release_notes: Default::default(),
-            wallpaper: Default::default(),
             key_path: Default::default(),
             panels: crate::app::workspace::Panels {
                 tree: Default::default(),
@@ -171,7 +168,6 @@ impl App {
             text_content_w: 0.0,
             preview_tab: None,
             clipboard: Default::default(),
-            vim,
             bars: crate::app::editor::InputBars {
                 search: Search::default(),
                 find: Default::default(),

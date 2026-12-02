@@ -113,10 +113,6 @@ impl App {
         let Some(tab) = t.tabs.get(index) else {
             return;
         };
-        if let Some(config) = tab.run.clone() {
-            self.start_run(config);
-            return;
-        }
         let (cwd, name, old, shell) =
             (tab.cwd.clone(), tab.name.clone(), tab.id, tab.shell.clone());
         // 先建新的再关旧的：关掉最后一个标签时辅助进程跟着退出（见 `close_terminal_tab_now`），
@@ -197,7 +193,7 @@ impl App {
             return;
         }
         // 要建新标签：建好以后看的是别的标签，原来那个先失去焦点（1004）。
-        let waiting = !self.terminal.want.is_empty() || !self.terminal.run_queue.is_empty();
+        let waiting = !self.terminal.want.is_empty();
         if self.terminal.error.is_none() && waiting {
             self.blur_terminal_tab();
         }
@@ -348,34 +344,6 @@ impl App {
                 t.active = active.min(t.tabs.len().saturating_sub(1));
             }
         }
-        let mut replaced = Vec::new();
-        if t.error.is_none() {
-            for start in std::mem::take(&mut t.run_queue) {
-                t.next_id = t.next_id.wrapping_add(1);
-                let id = t.next_id;
-                client.send(&ToHelper::Spawn {
-                    tab: id,
-                    program: start.launch.program,
-                    args: start.launch.args,
-                    login: start.launch.login,
-                    cwd: start.launch.cwd,
-                    env: start.env,
-                    scrollback,
-                    size,
-                    integration: None,
-                    banner: start.banner,
-                });
-                let mut tab = TermTab::new(id, size);
-                tab.slack = slack;
-                tab.name.clone_from(&start.config.name);
-                tab.run = Some(start.config);
-                t.tabs.push(tab);
-                t.active = t.tabs.len() - 1;
-                t.focus_sent = false;
-                replaced.extend(start.replaces.map(|old| (id, old)));
-            }
-        }
-        self.retire_run_tabs(replaced);
         self.drop_other_tab_state();
         self.fetch_terminal_history();
     }
@@ -657,25 +625,13 @@ impl App {
                 }
             }
             FromHelper::Exited { tab: id, code } => {
-                let mut again = None;
-                self.run_tab_exited(id, code);
                 let t = &mut self.terminal;
                 if let Some(tab) = t.by_id(id) {
                     tab.ended = Some(TabEnd::Exited(code));
-                    if std::mem::take(&mut tab.rerun) {
-                        again.clone_from(&tab.run);
-                    }
-                }
-                if let Some(config) = again {
-                    self.start_run(config);
-                    return;
                 }
                 // shell 正常退出（`exit`、⌃D）时关掉标签，不留一个等回车的空标签；异常退出的
-                // 和运行配置的标签留着，用户要看退出码和输出。
-                // 拆分出的终端也一样，只关它自己。
-                let shell = (self.terminal.tabs.iter().flat_map(TermTab::panes))
-                    .any(|tab| tab.id == id && tab.run.is_none());
-                if code == 0 && shell {
+                // 留着，用户要看退出码和输出。拆分出的终端也一样，只关它自己。
+                if code == 0 {
                     self.close_terminal_now(id);
                 }
             }

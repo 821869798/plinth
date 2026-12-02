@@ -122,7 +122,6 @@ impl App {
         self.overlays.picker.branch_rows = None;
         self.overlays.picker.folders = false;
         self.overlays.picker.languages = false;
-        self.overlays.picker.vim_list = None;
         self.overlays.picker.remote = None;
         self.overlays.picker.anchor = GitAnchor::Location;
         self.overlays.picker.open = true;

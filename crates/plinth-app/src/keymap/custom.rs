@@ -63,14 +63,6 @@ impl Custom {
         self.entries.is_empty()
     }
 
-    /// 返回命令 `action` 改过的键；没改过时返回 `None`。
-    #[cfg(test)]
-    pub fn keys(&self, action: Action) -> Option<&[Keys]> {
-        (self.entries.iter())
-            .find(|(a, _)| *a == action)
-            .map(|(_, keys)| keys.as_slice())
-    }
-
     /// 把命令 `action` 的键改为 `keys`，空表示不设快捷键。
     pub fn set(&mut self, action: Action, keys: Vec<Keys>) {
         match self.entries.iter_mut().find(|(a, _)| *a == action) {

@@ -247,17 +247,6 @@ impl App {
             return None;
         }
 
-        if self.hex_active() {
-            if let Some(at) = self.hex_byte_at(x, y) {
-                let inside = (self.editor.active().and_then(|d| d.hex.as_deref()))
-                    .is_some_and(|v| v.selection().contains(&at));
-                if !inside {
-                    self.hex_press(x, y);
-                    self.pointer.drag = Drag::None;
-                }
-            }
-            return self.editor.active().map(|d| d.id);
-        }
         let pos = self.pos_at(x.max(l.text.x), y)?;
         let doc = self.editor.active_mut()?;
         if !doc.shows_text() {
@@ -314,7 +303,6 @@ impl App {
             MenuTarget::ContentWidth => content_width_menu(),
             MenuTarget::ParagraphSpacing => paragraph_spacing_menu(),
             MenuTarget::Whitespace => whitespace_menu(),
-            MenuTarget::VimClipboard => vim_clipboard_menu(),
             MenuTarget::OpenWorktree => open_worktree_menu(),
             MenuTarget::DropFolder => (0..plinth_config::FolderDrop::ALL.len())
                 .map(|i| MenuEntry::Item(MenuCommand::DropFolder(i), true))
@@ -383,13 +371,10 @@ impl App {
                 menu
             }
             MenuTarget::Tree(path) => self.tree_menu_entries(path.as_deref()),
-            MenuTarget::Editor(id) => 'editor: {
+            MenuTarget::Editor(id) => {
                 let Some(doc) = self.editor.document(*id) else {
                     return;
                 };
-                if let Some(view) = doc.hex.as_deref() {
-                    break 'editor hex_menu(view.size() > 0);
-                }
                 let bookmarked = doc
                     .bookmarks()
                     .lines()
@@ -587,17 +572,10 @@ impl App {
                 let Some(doc) = self.editor.document(*id) else {
                     return;
                 };
-                // 十六进制视图没有文本，按文件的大小判断是不是大文件。
-                let large = doc.is_large()
-                    || (doc.hex.as_deref()).is_some_and(|v| v.size() > plinth_editor::LARGE_FILE);
-                let utf8_only = doc.hex.is_some() && large;
-                let reopen = |encoding| {
-                    doc.path.is_some()
-                        && (!large || utf8_only && encoding == plinth_editor::Encoding::Utf8)
-                };
-                let hex = doc.path.is_some() && doc.hex.is_none();
-                encoding_menu(reopen, hex, |encoding| {
-                    doc.hex.is_none() && doc.encoding.writable() && doc.can_save_with(encoding)
+                let large = doc.is_large();
+                let reopen = |encoding| doc.path.is_some() && (!large || encoding == plinth_editor::Encoding::Utf8);
+                encoding_menu(reopen, |encoding| {
+                    doc.encoding.writable() && doc.can_save_with(encoding)
                 })
             }
             MenuTarget::Language(id) => {
@@ -612,7 +590,7 @@ impl App {
             }
             MenuTarget::Keymap => {
                 let customized = !self.config.shortcuts.is_empty();
-                keymap_menu(self.settings.import_sources.len(), customized)
+                keymap_menu(customized)
             }
             &MenuTarget::Shortcut(action) => {
                 let has_keys = !self.current_keys(action).is_empty();
@@ -656,13 +634,6 @@ impl App {
             MenuTarget::TreeTools => self.tree_tools_menu(),
             MenuTarget::TabList => (0..self.editor.tab_count())
                 .map(|i| MenuEntry::Item(MenuCommand::ShowTab(i), true))
-                .collect(),
-            MenuTarget::RunConfigs => (0..self.run.list.len())
-                .map(|i| MenuEntry::Item(MenuCommand::RunSelect(i), true))
-                .chain([
-                    MenuEntry::Separator,
-                    MenuEntry::Item(MenuCommand::RunEdit, true),
-                ])
                 .collect(),
             MenuTarget::TerminalShells => (0..self.terminal_shell_list().len())
                 .map(|i| MenuEntry::Item(MenuCommand::NewTerminalShell(i), true))
@@ -751,7 +722,6 @@ impl App {
                 | MenuTarget::ContentWidth
                 | MenuTarget::ParagraphSpacing
                 | MenuTarget::Whitespace
-                | MenuTarget::VimClipboard
                 | MenuTarget::OpenWorktree
                 | MenuTarget::DropFolder
                 | MenuTarget::AutoSave
@@ -770,7 +740,6 @@ impl App {
             MenuTarget::ContentWidth => Some(Setting::ContentWidth),
             MenuTarget::ParagraphSpacing => Some(Setting::ParagraphSpacing),
             MenuTarget::Whitespace => Some(Setting::RenderWhitespace),
-            MenuTarget::VimClipboard => Some(Setting::VimClipboard),
             MenuTarget::OpenWorktree => Some(Setting::GitOpenWorktree),
             MenuTarget::DropFolder => Some(Setting::DropFolder),
             MenuTarget::AutoSave => Some(Setting::AutoSave),

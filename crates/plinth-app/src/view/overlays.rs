@@ -236,15 +236,6 @@ pub(super) fn draw_goto(app: &mut App, frame: &mut Frame<'_>) {
                     t!("workspace-goto-total", count = total),
                 )
             }
-            crate::app::PromptKind::GoToOffset => {
-                let view = app.editor.active().and_then(|d| d.hex.as_deref());
-                let size = plinth_editor::size_text(view.map_or(0, |v| v.size()));
-                (
-                    t!("hex-goto-title"),
-                    t!("hex-goto-placeholder"),
-                    t!("hex-goto-total", size = size),
-                )
-            }
             crate::app::PromptKind::Stash | crate::app::PromptKind::StashFiles(_) => (
                 t!("workspace-stash-title"),
                 t!("workspace-stash-placeholder"),
@@ -263,10 +254,6 @@ pub(super) fn draw_goto(app: &mut App, frame: &mut Frame<'_>) {
                     commit = crate::app::git::log::short(at)
                 ),
             ),
-            // Vim 模式的命令行与查找画在状态栏所在的一行，不经此处。
-            crate::app::PromptKind::VimSearch { .. } | crate::app::PromptKind::VimCommand => {
-                ("", "", String::new())
-            }
         };
         // 右侧的说明最多占一半宽度，保证输入框留有空间。
         let (size, max) = (app.fonts.ui_small, bar.w / 2.0);
@@ -384,8 +371,6 @@ pub(super) fn draw_picker(app: &mut App, frame: &mut Frame<'_>) {
         } else if app_mut.overlays.picker.remote.is_some() {
             // 目录阶段在右端显示正在浏览的主机。
             app_mut.remote_picker_host().unwrap_or_default().to_owned()
-        } else if app_mut.overlays.picker.vim_list.is_some() {
-            String::new()
         } else if app_mut.overlays.picker.languages {
             let count = plinth_syntax::languages().len();
             t!("workspace-picker-languages", count = count)
@@ -427,12 +412,6 @@ pub(super) fn draw_picker(app: &mut App, frame: &mut Frame<'_>) {
             Some(_) => t!("workspace-picker-remote-folders-placeholder"),
             None => t!("workspace-picker-remote-hosts-placeholder"),
         }
-    } else if let Some(list) = &app.overlays.picker.vim_list {
-        match list.kind {
-            plinth_vim::Listing::Registers => t!("workspace-picker-vim-registers"),
-            plinth_vim::Listing::Marks => t!("workspace-picker-vim-marks"),
-            plinth_vim::Listing::Buffers => t!("workspace-picker-vim-buffers"),
-        }
     } else {
         t!("workspace-picker-placeholder")
     };
@@ -467,10 +446,6 @@ pub(super) fn draw_picker(app: &mut App, frame: &mut Frame<'_>) {
     }
     if app.overlays.picker.remote.is_some() {
         app.hits.picker_parts = draw_remote_rows(app, frame, &parts);
-        return;
-    }
-    if app.overlays.picker.vim_list.is_some() {
-        draw_vim_rows(app, frame, &parts);
         return;
     }
     if app.overlays.picker.languages {
@@ -705,58 +680,6 @@ fn draw_remote_rows(
         }
     }
     hits
-}
-
-/// 绘制 Vim 模式的寄存器、标记或文档的列表：名字，其后是淡色的内容预览。
-fn draw_vim_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
-    let p = app.palette;
-    let list = parts.list;
-    let Some(rows) = app
-        .overlays
-        .picker
-        .vim_list
-        .as_ref()
-        .map(|shown| &shown.rows)
-    else {
-        return;
-    };
-    if app.overlays.picker.hits.is_empty() {
-        let row = Rect::new(list.x, list.y, list.w, list.h.min(PICKER_ROW));
-        let message = t!("workspace-picker-vim-empty");
-        ui_text(
-            frame,
-            app,
-            list.x + PICKER_TEXT_X,
-            row,
-            message,
-            p.text_dim,
-            list,
-        );
-        return;
-    }
-    let scroll = drawn_scroll(app.overlays.picker.scroll);
-    for i in parts.visible(scroll, app.overlays.picker.hits.len()) {
-        let Some(item) = rows.get(app.overlays.picker.hits[i]) else {
-            continue;
-        };
-        let row = parts.row(i, scroll);
-        let clip = row.intersect(list);
-        draw_pick_row(app, frame, row, i, clip);
-        let x = ui_text(
-            frame,
-            app,
-            row.x + PICKER_TEXT_X,
-            row,
-            &item.label,
-            p.text,
-            clip,
-        );
-        let room = (row.right() - 14.0 - x - 12.0).max(0.0);
-        if room > 20.0 {
-            let text = ellipsize(frame, &item.text, app.fonts.ui_small, room);
-            ui_text_small(frame, app, x + 12.0, row, &text, p.text_dim, clip);
-        }
-    }
 }
 
 /// 绘制命令面板的结果列表：命令名，其后是淡色的英文名，右侧是快捷键；最近执行过的命令

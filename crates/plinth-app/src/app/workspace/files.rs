@@ -51,8 +51,6 @@ pub enum Pick {
 pub enum PlaceholderAction {
     /// 以文本方式打开二进制文件，只读。
     OpenAsText,
-    /// 按十六进制查看文件的字节。
-    ShowHex,
     /// 读取失败时重试。
     Retry,
     /// 用系统默认应用打开。
@@ -511,7 +509,6 @@ impl App {
 
         match action {
             PlaceholderAction::ShowSource => self.toggle_preview(),
-            PlaceholderAction::ShowHex => self.show_hex(),
             PlaceholderAction::OpenAsText | PlaceholderAction::Retry => {
                 let as_text = action == PlaceholderAction::OpenAsText;
                 // 读好后由 `poll_loads` 换入标签并提示只读的原因。
@@ -734,17 +731,6 @@ impl App {
             self.start_live_editing();
             self.reset_blink();
         }
-        self.request_redraw();
-    }
-
-    /// Vim 的 `:new` 保留普通文本缓冲区，不把命令模式切换成笔记编辑。
-    pub(in crate::app) fn new_text_buffer(&mut self) {
-        if !self.prepare_writing_switch(None) {
-            return;
-        }
-        self.editor.new_untitled();
-        self.focus = Focus::Editor;
-        self.relayout();
         self.request_redraw();
     }
 
@@ -1040,7 +1026,6 @@ impl App {
                     self.flash(t!("workspace-saved", name = name));
                 }
                 self.blame_saved(id);
-                self.run_file_saved(id);
                 self.note_edit_saved(id, edited);
                 if saved_as {
                     if let Some((other, _)) = other {

@@ -700,10 +700,6 @@ impl App {
         if let MenuCommand::ShowTab(i) = command {
             return self.editor.active == Some(i);
         }
-        if let MenuCommand::RunSelect(i) = command {
-            let current = self.run.current();
-            return current.is_some_and(|c| self.run.list.get(i) == Some(c));
-        }
         if command == MenuCommand::ToggleBlame {
             return self
                 .editor
@@ -797,9 +793,8 @@ impl App {
                 MenuCommand::IndentSize(n) => doc.indent_size(tab_width) == n,
                 MenuCommand::LineEnding(eol) => doc.line_ending == eol,
                 MenuCommand::ReopenEncoding(i) | MenuCommand::SaveEncoding(i) => {
-                    doc.hex.is_none() && CHOICES.get(i).is_some_and(|(e, _)| *e == doc.encoding)
+                    CHOICES.get(i).is_some_and(|(e, _)| *e == doc.encoding)
                 }
-                MenuCommand::ReopenHex => doc.hex.is_some(),
                 MenuCommand::UseLanguage(i) => (plinth_syntax::languages().get(i))
                     .is_some_and(|l| std::ptr::eq(*l, doc.highlighter.language())),
                 MenuCommand::UsePlainText => doc.highlighter.language().id == "text",
@@ -812,10 +807,6 @@ impl App {
             MenuCommand::Whitespace(i) => {
                 plinth_config::RenderWhitespace::ALL.get(i)
                     == Some(&self.config.render_whitespace.unwrap_or_default())
-            }
-            MenuCommand::VimClipboard(i) => {
-                plinth_config::VimClipboard::ALL.get(i)
-                    == Some(&self.config.vim_clipboard.unwrap_or_default())
             }
             MenuCommand::OpenWorktree(i) => {
                 plinth_config::WorktreeOpen::ALL.get(i)

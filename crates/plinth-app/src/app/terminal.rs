@@ -13,7 +13,6 @@ mod keys;
 pub(crate) mod link;
 mod locate;
 mod pointer;
-pub(crate) mod run;
 pub(crate) mod shells;
 mod shortcuts;
 mod split;
@@ -120,8 +119,6 @@ pub(crate) enum HeaderHit {
     Position,
     /// 最大化面板，或者还原（⌘⇧↩）。
     Maximize,
-    /// 运行配置的按钮。
-    Run(run::RunButton),
     /// 查找条的一部分。
     Find(FindPart),
 }
@@ -183,8 +180,6 @@ pub(crate) struct TerminalPanel {
     shells_detected: bool,
     /// `want` 里的标签都建好以后看第几个（恢复上次的现场时）；`None` 是最后建的那个。
     want_active: Option<usize>,
-    /// 等着启动的运行配置。
-    run_queue: Vec<run::RunStart>,
     /// 新建的标签起来以后先写给它的输入（⌃⇧↩ 发代码时还没有终端）。
     pub pending_input: Option<Vec<u8>>,
     /// 辅助进程意外退出了：标签和最后一屏还留着，等用户重新启动。
@@ -474,10 +469,8 @@ impl App {
     /// 没有标签时 `None`。
     pub(super) fn terminal_session(&self) -> Option<TerminalSession> {
         let t = &self.terminal;
-        // 还没建出来的（面板收着时恢复的）也算。
-        // 运行配置的标签不恢复；拆分出的终端各记成一个标签。
-        let shells =
-            || (t.tabs.iter().flat_map(|tab| tab.split_order())).filter(|tab| tab.run.is_none());
+        // 还没建出来的（面板收着时恢复的）也算；拆分出的终端各记成一个标签。
+        let shells = || t.tabs.iter().flat_map(|tab| tab.split_order());
         let tabs: Vec<PathBuf> = shells()
             .map(|tab| bytes_path(&tab.cwd))
             .chain(t.want.iter().map(|cwd| bytes_path(cwd)))
@@ -952,7 +945,7 @@ impl App {
         // 最后一个关掉了（也没有等着建的）：辅助进程自己会退出，连接马上放掉（关掉它的
         // stdin）。之后新建的标签由下一个辅助进程建，不发给正在退出的这一个（发了也收不到，
         // 还会被当成辅助进程中止）。
-        let last = t.tabs.is_empty() && t.want.is_empty() && t.run_queue.is_empty();
+        let last = t.tabs.is_empty() && t.want.is_empty();
         if last {
             t.client = None;
             t.ready = false;
@@ -1328,9 +1321,7 @@ impl App {
     pub(super) fn recover_crashed_terminal(&mut self) {
         let t = &mut self.terminal;
         t.crashed = false;
-        let before = t.tabs.iter().take(t.active).filter(|tab| tab.run.is_some());
-        t.want_active = Some(t.active - before.count());
-        t.tabs.retain(|tab| tab.run.is_none());
+        t.want_active = Some(t.active);
         t.want_names = t.tabs.iter().map(|tab| tab.name.clone()).collect();
         t.want_shells = t.tabs.iter().map(|tab| tab.shell.clone()).collect();
         t.want_into.clear();

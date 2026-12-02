@@ -60,11 +60,6 @@ impl Navigation {
         }
     }
 
-    /// 下一次观察到光标移动时，无论远近都添加新项；模态编辑层的跳转命令执行之前调用。
-    pub(in crate::app) fn mark_jump(&mut self) {
-        self.forced = true;
-    }
-
     /// 清空全部历史。
     pub(in crate::app) fn clear(&mut self) {
         *self = Navigation::default();

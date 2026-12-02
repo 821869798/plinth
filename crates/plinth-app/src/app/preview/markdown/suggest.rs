@@ -202,13 +202,13 @@ impl App {
     /// 列表画出来了时处理不带修饰键的 ↑↓（换选中的一项）、回车和 Tab（写入）、Esc（关掉），
     /// 返回是否处理了这个键。
     ///
-    /// 输入法正在组字、Vim 不在插入模式时不接管：按键交给输入法和 Vim。
+    /// 输入法正在组字时不接管：按键交给输入法。
     pub(in crate::app) fn suggest_key(&mut self, key: &Key) -> bool {
         let m = self.pointer.modifiers;
         let modified = m.shift_key() || m.control_key() || m.alt_key() || m.super_key();
         let shown = self.hits.suggest_card.is_some();
         let composing = !self.preedit_at(Focus::Editor).is_empty();
-        if self.focus != Focus::Editor || !shown || modified || composing || !self.vim_typing() {
+        if self.focus != Focus::Editor || !shown || modified || composing {
             return false;
         }
         let suggest = &mut self.preview.markdown.suggest;

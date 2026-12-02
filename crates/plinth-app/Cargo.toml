@@ -20,7 +20,6 @@ plinth-editor.workspace = true
 plinth-preview.workspace = true
 plinth-richtext.workspace = true
 plinth-typeset.workspace = true
-plinth-vim.workspace = true
 plinth-pty.workspace = true
 plinth-i18n.workspace = true
 plinth-version.workspace = true

@@ -5,7 +5,6 @@ mod blocks;
 mod editor;
 mod find;
 mod input;
-mod run;
 mod shortcuts;
 mod tabs;
 
@@ -618,17 +617,12 @@ fn the_tab_bar_keeps_even_gaps_around_tabs_and_buttons() {
     assert_eq!(tab.x - card.x, app.terminal_view().y - tab.bottom());
     assert_eq!(tab.x - card.x, 5.0);
 
-    // 「+」、运行、最大化、切换位置、收起五个按钮间距相同，尺寸和间距与编辑区标签栏一致。
+    // 「+」、最大化、切换位置、收起四个按钮间距相同，尺寸和间距与编辑区标签栏一致。
     let new = hit(&app, terminal::HeaderHit::New);
-    let run = hit(
-        &app,
-        terminal::HeaderHit::Run(terminal::run::RunButton::Start),
-    );
     let maximize = hit(&app, terminal::HeaderHit::Maximize);
     let position = hit(&app, terminal::HeaderHit::Position);
     let hide = hit(&app, terminal::HeaderHit::Hide);
-    assert_eq!(run.x - new.right(), crate::theme::TAB_GAP);
-    assert_eq!(maximize.x - run.right(), crate::theme::TAB_GAP);
+    assert_eq!(maximize.x - new.right(), crate::theme::TAB_GAP);
     assert_eq!(position.x - maximize.right(), crate::theme::TAB_GAP);
     assert_eq!(hide.x - position.right(), crate::theme::TAB_GAP);
     assert_eq!(new.w, crate::theme::BUTTON);

@@ -152,7 +152,6 @@ impl App {
         self.overlays.picker.location_rows = None;
         self.overlays.picker.folders = false;
         self.overlays.picker.languages = false;
-        self.overlays.picker.vim_list = None;
         self.overlays.picker.remote = None;
         self.overlays.picker.notebook = notebook;
         self.overlays.picker.open = true;
@@ -199,7 +198,6 @@ impl App {
         self.overlays.picker.location_rows = None;
         self.overlays.picker.folders = false;
         self.overlays.picker.languages = false;
-        self.overlays.picker.vim_list = None;
         self.overlays.picker.remote = None;
         self.hits.picker_parts.clear();
         self.overlays.picker.fold = None;
@@ -396,12 +394,6 @@ impl App {
             self.remote_picker_refresh();
             return;
         }
-        if self.overlays.picker.vim_list.is_some() {
-            self.overlays.picker.goto = None;
-            self.drop_symbols();
-            self.vim_list_refresh();
-            return;
-        }
         if self.picker_lists_symbols() {
             self.overlays.picker.goto = None;
             self.symbols_refresh();
@@ -522,8 +514,7 @@ impl App {
             && !self.picker_lists_locations()
             && !self.overlays.picker.folders
             && !self.overlays.picker.languages
-            && self.overlays.picker.remote.is_none()
-            && self.overlays.picker.vim_list.is_none();
+            && self.overlays.picker.remote.is_none();
         if self.overlays.picker.open && files && self.overlays.picker.places.is_none() {
             let scroll = self.overlays.picker.scroll;
             self.picker_refresh();
@@ -643,10 +634,6 @@ impl App {
         }
         if self.overlays.picker.remote.is_some() {
             self.remote_picker_accept();
-            return;
-        }
-        if self.overlays.picker.vim_list.is_some() {
-            self.vim_list_accept();
             return;
         }
         if self.picker_lists_commands() {
@@ -833,8 +820,6 @@ pub struct Picker {
     pub(crate) languages: bool,
     /// 面板用于连接远端主机（选主机、浏览目录）时的内容；`Picker::hits` 是其各行的下标。
     pub(crate) remote: Option<crate::app::remote::picker::RemoteList>,
-    /// 面板列出 Vim 模式的寄存器、标记或文档时的各行；`Picker::hits` 是其中的下标。
-    pub(crate) vim_list: Option<crate::app::vim::VimList>,
     /// 分支选择器、位置选择器的展开位置。
     pub(crate) anchor: GitAnchor,
     /// ⌘P 面板上次排版时的高度，以及当时的窗口大小。
@@ -880,7 +865,6 @@ impl Default for Picker {
             folders: false,
             languages: false,
             remote: None,
-            vim_list: None,
             anchor: GitAnchor::Branch,
             height: None,
             motion: None,

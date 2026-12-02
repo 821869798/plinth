@@ -159,9 +159,6 @@ impl App {
         if !self.action_available(action) {
             return false;
         }
-        if action == Copy && self.vim_side_copy() {
-            return true;
-        }
         if let Some(done) = self.diff_edit_action(action) {
             return done;
         }
@@ -212,13 +209,6 @@ impl App {
             }
         }
 
-        // Vim 的普通与可视模式下，撤销、重做、复制、剪切、粘贴由 Vim 层按对应的命令执行。
-        let vim_keys = if self.vim.is_some() && self.focus == Focus::Editor {
-            self.vim_equivalent(action)
-        } else {
-            None
-        };
-
         match action {
             ShowCommands => self.toggle_palette(),
             QuickOpen => {
@@ -227,7 +217,6 @@ impl App {
                     && !self.picker_lists_symbols()
                     && !self.overlays.picker.folders
                     && !self.overlays.picker.languages
-                    && self.overlays.picker.vim_list.is_none()
                     && self.overlays.picker.remote.is_none()
                 {
                     self.close_picker();
@@ -323,9 +312,6 @@ impl App {
             }
             Quit => self.ask_quit(),
 
-            Undo | Redo | Cut | Copy | Paste if vim_keys.is_some() => {
-                self.vim_feed(vim_keys.unwrap_or_default());
-            }
             Undo => editing(self, Command::Undo),
             Redo => editing(self, Command::Redo),
             // 文件树中剪切选中的文件或目录：粘贴到文件树时移过去。
@@ -355,7 +341,6 @@ impl App {
                     ws.select_all();
                 }
             }
-            SelectAll if self.hex_active() => self.select_all_hex(),
             SelectAll => editing(self, Command::SelectAll),
             // 语言没有任何注释写法（纯文本、日志、CSV）：说明一声，不是没反应。
             ToggleComment
@@ -554,7 +539,6 @@ impl App {
             ThemeLight => self.set_theme_choice(ThemeChoice::Light),
             ThemeDark => self.set_theme_choice(ThemeChoice::Dark),
             ToggleStickyScroll => self.settings_toggle(crate::layout::Setting::StickyScroll),
-            ToggleVimMode => self.settings_toggle(crate::layout::Setting::VimMode),
             TogglePreview => self.toggle_preview(),
             MarkdownSourceMode => {
                 let mode = if self
@@ -652,9 +636,6 @@ impl App {
             ToggleTerminal => self.toggle_terminal(),
             ToggleTerminalPanel => self.click_terminal_button(),
             EnableTerminal => self.settings_toggle(crate::layout::Setting::TerminalModule),
-            RunConfiguration => self.run_current_config(),
-            StopConfiguration => self.stop_current_config(),
-            EditRunConfigurations => self.edit_run_configs(),
             ClearTerminal => self.clear_terminal(),
             TerminalCopy => self.terminal_copy(false),
             TerminalPaste => self.terminal_paste(),
@@ -694,13 +675,11 @@ impl App {
     /// 命令当前是否可用：属于某个模块的命令只在模块开着时可用。
     pub(in crate::app) fn action_available(&self, action: Action) -> bool {
         match action {
-            Action::RunConfiguration if self.editor.root().is_none() => return false,
             Action::AddFolder if self.writing_workspace() => return false,
             // 只有打开的目录还不是仓库时才能初始化。
             Action::GitInit if self.editor.root().is_none() || self.git.root.is_some() => {
                 return false;
             }
-            Action::StopConfiguration if !self.run_config_running() => return false,
             Action::TogglePreview if !self.preview_switch_available() => return false,
             Action::MarkdownSourceMode
                 if !self
@@ -730,7 +709,6 @@ impl App {
             {
                 return false;
             }
-            Action::EditRunConfigurations if self.editor.root().is_none() => return false,
             // 窗格的命令只在有东西可拆、可换时可用，否则同一个键执行其他命令或交给终端。
             Action::SplitRight | Action::SplitDown if self.editor.active.is_none() => {
                 return false;

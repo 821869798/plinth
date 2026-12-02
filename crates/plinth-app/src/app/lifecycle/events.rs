@@ -19,17 +19,6 @@ impl ApplicationHandler<UserEvent> for App {
         }
 
         let settings = self.settings.standalone;
-        // Only editor windows load wallpapers and restore the workspace window frame.
-        if !settings {
-            let expected = self
-                .state
-                .window
-                .map_or((DEFAULT_WIDTH, DEFAULT_HEIGHT), |w| (w.width, w.height));
-            let screen = event_loop.primary_monitor();
-            let scale = screen.map_or(1.0, |screen| screen.scale_factor() as f32);
-            self.request_wallpaper(((expected.0 as f32, expected.1 as f32), scale));
-        }
-
         let title = if settings {
             plinth_i18n::t!("settings-title")
         } else {
@@ -231,9 +220,8 @@ impl ApplicationHandler<UserEvent> for App {
                 let _ = proxy.send_event(UserEvent::OfferMoveToApplications);
             }
             self.install_system_hooks();
-            // 启动时恢复的目录在事件循环创建之前打开，此时才能开始监视、读取运行配置和恢复终端、侧栏。
+            // 启动时恢复的目录在事件循环创建之前打开，此时才能开始监视、恢复终端和侧栏。
             self.watch_folder();
-            self.load_run_configs_for_window();
             self.restore_terminal_for_window();
             self.restore_sidebar_for_window();
         }
@@ -530,7 +518,6 @@ impl App {
             UserEvent::GitCommitAndSync => self.git_commit_and_sync(),
             UserEvent::GitUndoCommit => self.undo_last_commit(),
             UserEvent::ReplaceAllConfirmed(total) => self.replace_all_confirmed(total),
-            UserEvent::RunApproved(config) => self.approved_run(*config),
             UserEvent::TerminalClose(id, whole) => self.confirmed_terminal_close(id, whole),
             UserEvent::TerminalRestart(id) => self.confirmed_terminal_restart(id),
             UserEvent::PythonEnvironment(venv, load) => {
@@ -628,7 +615,6 @@ impl App {
             }
             UserEvent::StdinRead => self.poll_stdin(),
             UserEvent::ReopenEncoding(id, encoding) => self.reopen_with_encoding(id, encoding),
-            UserEvent::ShowHex(id) => self.show_hex_now(id),
             UserEvent::ImageReady => self.poll_images(),
             UserEvent::Terminal => self.poll_terminal(),
         }
@@ -691,8 +677,6 @@ impl App {
         earliest(&mut wake, resize);
         let find = self.terminal_find_wake(now);
         earliest(&mut wake, find);
-        let mapping = self.vim_tick(now);
-        earliest(&mut wake, mapping);
         let pdf_tools = self.pdf_tools_tick(now);
         earliest(&mut wake, pdf_tools);
         // 当前标签正在读取且保留上一帧未绘制时，到期仍未读取完成则绘制「正在读取」。
@@ -757,8 +741,7 @@ impl App {
         // 光标闪烁的定时唤醒需要同时满足：窗口有焦点、窗口可见（被完全遮挡时不绘制）、焦点位于
         // 可输入位置、当前文档可以编辑文字（或光标在差异里）、没有进行中的输入法组字；图片预览和
         // 无法打开的文件不显示光标。离上次输入超过 `BLINK_STOP` 后光标停在亮着的状态。
-        // Vim 模式的普通与可视模式不接受文字输入，块状光标仍然闪烁。
-        let typing = self.takes_text() || self.vim_caret().is_some();
+        let typing = self.takes_text();
 
         let blinking = now.duration_since(self.blink.epoch) < BLINK_STOP;
 
@@ -865,7 +848,6 @@ impl App {
             self.back_up_for_quit();
         }
         self.remember_window();
-        self.vim_persist();
         self.save_session();
     }
 

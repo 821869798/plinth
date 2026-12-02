@@ -11,8 +11,6 @@ use winit::keyboard::{Key, KeyLocation, ModifiersState, NamedKey, PhysicalKey};
 
 mod action;
 mod custom;
-#[allow(clippy::disallowed_methods, reason = "只访问本机：其他编辑器的配置")]
-pub mod import;
 mod page;
 mod presets;
 mod spec;

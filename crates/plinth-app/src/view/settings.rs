@@ -66,8 +66,6 @@ pub(crate) fn draw_scrolling(app: &mut App, frame: &mut Frame<'_>) -> bool {
     // `tint` 全透明时 `restore_tinted` 原样恢复快照。
     frame.restore_tinted(&base, app.palette.scrim.alpha(0.0));
     app.settings.scroll_base = Some(base);
-    // 与完整绘制时相同，卡片不透出背景图。
-    frame.end_wallpaper();
     let layout = layout(app, frame);
     super::draw_card_frame(frame, app.palette, layout.card, RADIUS_CARD);
     draw_dialog(app, frame, &layout);
@@ -498,10 +496,6 @@ fn draw_row(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) 
                 Setting::GitOpenWorktree => {
                     let choice = app.config.git_open_worktree.unwrap_or_default();
                     (crate::layout::open_worktree_label(choice).to_owned(), false)
-                }
-                Setting::VimClipboard => {
-                    let choice = app.config.vim_clipboard.unwrap_or_default();
-                    (crate::layout::vim_clipboard_label(choice).to_owned(), false)
                 }
                 Setting::TerminalPosition => {
                     let text = if app.terminal_right() {

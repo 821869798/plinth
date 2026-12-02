@@ -62,8 +62,6 @@ pub struct SettingsState {
     pub(crate) key_edit: Option<shortcuts::KeyEdit>,
     /// 「快捷键」页中一行展开、收起的过渡：同时收起的另一行和时钟；展开的是 `key_edit` 的一行。
     pub key_slide: Option<(Option<keymap::Action>, super::animation::Clock)>,
-    /// 「导入…」菜单列出的来源，打开菜单时查找。
-    pub(crate) import_sources: Vec<crate::keymap::import::Source>,
     /// 浮层正在出现（`true`）或消失（`false`）的动画：出现时遮罩淡入，卡片整张淡入、从 95%
     /// 放大到原大；消失时整张淡出、略微缩小。
     ///
@@ -673,9 +671,6 @@ impl App {
             Setting::ConfirmClose => self.config.confirm_close == Some(true),
             Setting::RestoreFolder => self.config.restore_folder != Some(false),
             Setting::StickyScroll => self.config.sticky_scroll != Some(false),
-            Setting::VimMode => self.config.vim_enabled == Some(true),
-            Setting::VimRelativeNumber => self.config.vim_relative_number == Some(true),
-            Setting::VimYankHighlight => self.config.vim_yank_highlight != Some(0),
             Setting::WordWrap => self.config.word_wrap == Some(true),
             Setting::WholeLines => self.config.whole_lines == Some(true),
             Setting::Minimap => self.config.minimap == Some(true),
@@ -721,7 +716,6 @@ impl App {
         if self.switch_on(setting) == on {
             return;
         }
-        self.vim_forget_option(setting);
         match setting {
             Setting::CustomFontSize => {
                 self.config.markdown_custom_font_size = Some(on);
@@ -736,13 +730,6 @@ impl App {
             Setting::ConfirmClose => self.config.confirm_close = Some(on),
             Setting::RestoreFolder => self.config.restore_folder = Some(on),
             Setting::StickyScroll => self.config.sticky_scroll = Some(on),
-            Setting::VimMode => {
-                self.config.vim_enabled = Some(on);
-                self.vim_apply_config();
-            }
-            Setting::VimRelativeNumber => self.config.vim_relative_number = Some(on),
-            // 关闭记为 0 毫秒，打开恢复默认的时长。
-            Setting::VimYankHighlight => self.config.vim_yank_highlight = (!on).then_some(0),
             Setting::WordWrap => self.config.word_wrap = Some(on),
             Setting::WholeLines => self.config.whole_lines = Some(on),
             Setting::Minimap => self.config.minimap = Some(on),
@@ -820,11 +807,8 @@ impl App {
             self.apply_compact_folders();
         }
         // 关闭终端模块时辅助进程和里面的 shell 一起结束；开着时等用户按 ⌃` 再启动。
-        if setting == Setting::TerminalModule {
-            if !on {
-                self.stop_terminal();
-            }
-            self.reload_run_configs();
+        if setting == Setting::TerminalModule && !on {
+            self.stop_terminal();
         }
         self.save_config();
         self.request_redraw();
@@ -1256,10 +1240,7 @@ impl App {
     /// （`config_rev`）加一，应用层据此把新配置发给其他窗口。
     pub(super) fn save_config(&mut self) {
         self.store.config_rev += 1;
-        // `:set` 的改动只在本次运行中生效：写入时换回配置文件中的值。
-        self.vim_swap_options();
         self.write_config();
-        self.vim_swap_options();
     }
 
     /// 把配置写入配置文件。
@@ -1291,6 +1272,14 @@ impl App {
                 t!("settings-config-write-failed", error = e.to_string()),
             ),
         }
+    }
+
+    /// 设置 Markdown 预览正文的最大宽度，并写回配置。
+    pub(in crate::app) fn set_text_width(&mut self, width: plinth_config::TextWidth) {
+        self.config.markdown_content_width = None;
+        self.config.markdown_text_width = Some(width);
+        self.save_config();
+        self.request_redraw();
     }
 }
 

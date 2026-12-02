@@ -447,9 +447,8 @@ fn draw_sticky(
     }
 }
 
-/// 终端工具栏：横向模式左侧为标签，竖向模式左侧为运行配置；面板操作固定在右侧。
+/// 终端工具栏：横向模式左侧为标签；面板操作固定在右侧。
 fn draw_header(app: &mut App, frame: &mut Frame<'_>, card: Rect) {
-    app.note_stop_button();
     let p = app.palette;
     let header = Rect::new(card.x, card.y, card.w, header_height(card));
     let y = card.y + (header.h - TAB_H) / 2.0;
@@ -472,14 +471,9 @@ fn draw_header(app: &mut App, frame: &mut Frame<'_>, card: Rect) {
     let hide = Rect::new(end - BUTTONS_END - BUTTON, button_y, BUTTON, BUTTON);
     let position = Rect::new(hide.x - TAB_GAP - BUTTON, button_y, BUTTON, BUTTON);
     let maximize = Rect::new(position.x - TAB_GAP - BUTTON, button_y, BUTTON, BUTTON);
-    let run = run_buttons(app, frame, left, maximize.x - TAB_GAP, button_y);
     let vertical = app.terminal_tab_list().is_some();
     // 标签和「+」放得下的宽度。
-    let rest = if vertical {
-        maximize.x
-    } else {
-        run.map_or(maximize.x, |[menu, ..]| menu.x)
-    } - TAB_GAP;
+    let rest = maximize.x - TAB_GAP;
     // 能选的 shell 不止一个时，「+」右边是选 shell 的按钮。
     let shell_menu = app.terminal_shell_list().len() > 1;
     let room = rest - left;
@@ -549,149 +543,7 @@ fn draw_header(app: &mut App, frame: &mut Frame<'_>, card: Rect) {
     let center = (hide.x + BUTTON / 2.0, hide.y + BUTTON / 2.0);
     icons::collapse(frame, center, toward, p.text_muted, header);
     hits.push((hide, HeaderHit::Hide));
-    if let Some(run) = run {
-        draw_run_buttons(app, frame, run, header, &mut hits);
-    }
     app.hits.terminal = hits;
-}
-
-/// 配置名按钮最宽多少（逻辑像素），约容纳 8 个汉字；更长的名字截短。
-const RUN_NAME_MAX: f32 = 104.0;
-
-/// 配置名按钮中文字之外的宽度（逻辑像素）：左边距 8、下拉箭头及其边距 20。
-pub(super) const RUN_NAME_CHROME: f32 = 28.0;
-
-/// 留给标签和「+」的最小宽度（逻辑像素），约容纳两个标签；放不下配置名时只保留下拉箭头。
-const RUN_TABS_MIN: f32 = 240.0;
-
-/// 返回配置名按钮的宽度：`name` 是名字的宽度，`room` 是标签栏可用的总宽度。
-///
-/// 面板窄时只保留下拉箭头，配置名可在菜单中看到；再窄时返回 `None`，用命令面板运行。
-pub(super) fn run_menu_width(name: f32, room: f32) -> Option<f32> {
-    run_menu_space(name, room, RUN_TABS_MIN)
-}
-
-fn run_menu_space(name: f32, room: f32, title: f32) -> Option<f32> {
-    let buttons = (BUTTON + TAB_GAP) * 2.0;
-    // 向上取整：绘制时从按钮宽度减回文字宽度，浮点误差不能让放得下的名字被截短。
-    let full = name.min(RUN_NAME_MAX).ceil() + RUN_NAME_CHROME;
-    [full, BUTTON]
-        .into_iter()
-        .find(|menu| room - menu - buttons >= title)
-}
-
-/// 运行配置的按钮在标签栏上的位置（配置名，运行，停止）。
-///
-/// 还没有配置时只有运行按钮，点击后生成配置文件；没有打开目录、目录在远端主机上或太窄时没有
-/// 按钮。停止按钮只在运行时出现。竖向模式靠左排列，配置名和运行按钮位置固定；横向模式靠右排列，停止按钮出现时向左让位。
-fn run_buttons(app: &App, frame: &mut Frame<'_>, left: f32, end: f32, y: f32) -> Option<[Rect; 3]> {
-    app.editor
-        .root()
-        .filter(|root| !plinth_backend::is_remote(root))?;
-    let vertical = app.terminal_tab_list().is_some();
-    let shown = app
-        .terminal
-        .strip
-        .position
-        .share(app.config.terminal_vertical_tabs == Some(true));
-    let last = Rect::new(end - BUTTON, y, BUTTON, BUTTON);
-    let Some(config) = app.run.current() else {
-        let (title, button) = if vertical {
-            (
-                0.0,
-                Rect::new(last.x + (left - last.x) * shown, y, BUTTON, BUTTON),
-            )
-        } else {
-            (RUN_TABS_MIN, last)
-        };
-        return (end - left - BUTTON >= title).then_some([button; 3]);
-    };
-    let name = frame.measure(FontKind::Ui, app.fonts.ui, &config.name);
-    if vertical {
-        let full = run_menu_space(name, end - left, 0.0)?;
-        let stop_share = app.terminal.strip.stop_share(app.run_config_running());
-        let spare = (1.0 - stop_share) * (BUTTON + TAB_GAP);
-        let top = run_menu_width(name, end - left + spare).unwrap_or(BUTTON);
-        let width = top + (full - top) * shown;
-        let menu = Rect::new(left, y, width, BUTTON);
-        let start = Rect::new(menu.right() + TAB_GAP, y, BUTTON, BUTTON);
-        let stop = Rect::new(start.right() + TAB_GAP, y, BUTTON, BUTTON);
-        let end_x = start.right() + stop_share * (TAB_GAP + BUTTON);
-        let shift = (end - end_x).max(0.0) * (1.0 - shown);
-        return Some([menu, start, stop].map(|rect| Rect {
-            x: rect.x + shift,
-            ..rect
-        }));
-    }
-    // 停止按钮出现、消失时，运行按钮、配置名和标签跟着滑动。
-    let share = app.terminal.strip.stop_share(app.run_config_running());
-    let start = Rect::new(last.x - share * (TAB_GAP + BUTTON), y, BUTTON, BUTTON);
-    // `run_menu_width` 按运行、停止两个按钮算：没有停止按钮时多出一个的位置。
-    let spare = (1.0 - share) * (BUTTON + TAB_GAP);
-    let menu = run_menu_width(name, end - left + spare)?;
-    let menu = Rect::new(start.x - TAB_GAP - menu, y, menu, BUTTON);
-    Some([menu, start, last])
-}
-
-/// 绘制运行配置的按钮：配置名和下拉箭头，运行（运行中是重新运行），停止（运行中才有）。
-fn draw_run_buttons(
-    app: &App,
-    frame: &mut Frame<'_>,
-    [menu, start, stop]: [Rect; 3],
-    header: Rect,
-    hits: &mut Vec<(Rect, HeaderHit)>,
-) {
-    use crate::app::MenuButton;
-    use crate::app::terminal::run::RunButton;
-    let p = app.palette;
-    let hovered = |button| app.pointer.hover == Hover::TerminalHeader(HeaderHit::Run(button));
-    let center = |rect: Rect| (rect.x + BUTTON / 2.0, rect.y + BUTTON / 2.0);
-    let Some(config) = app.run.current() else {
-        let on = hovered(RunButton::Start);
-        draw_button(frame, p, start, header, on, false);
-        let color = if on { p.text } else { p.text_muted };
-        icons::play(frame, center(start), color, header);
-        hits.push((start, HeaderHit::Run(RunButton::Start)));
-        return;
-    };
-    let running = app.run_config_running();
-    let open = app.overlays.menu_button == Some(MenuButton::RunConfigs);
-
-    draw_button(frame, p, menu, header, hovered(RunButton::Menu), open);
-    let color = if open || hovered(RunButton::Menu) {
-        p.text
-    } else {
-        p.text_muted
-    };
-    let arrow = if menu.w > BUTTON {
-        let room = menu.w - RUN_NAME_CHROME;
-        let name = ellipsize(frame, &config.name, app.fonts.ui, room);
-        ui_text(frame, app, menu.x + 8.0, menu, &name, color, menu);
-        (menu.right() - 12.0, menu.y + menu.h / 2.0)
-    } else {
-        center(menu)
-    };
-    icons::chevron(frame, arrow, 8.0, icons::Direction::Down, color, menu);
-    hits.push((menu, HeaderHit::Run(RunButton::Menu)));
-
-    draw_button(frame, p, start, header, hovered(RunButton::Start), false);
-    if running {
-        icons::refresh(frame, center(start), p.git_added, header);
-    } else {
-        icons::play(frame, center(start), p.git_added, header);
-    }
-    hits.push((start, HeaderHit::Run(RunButton::Start)));
-
-    // 淡出期间不再响应点击。
-    let share = app.terminal.strip.stop_share(running);
-    frame.with_opacity(share, |frame| {
-        let on = running && hovered(RunButton::Stop);
-        draw_button(frame, p, stop, header, on, false);
-        icons::stop(frame, center(stop), p.error, header);
-    });
-    if running {
-        hits.push((stop, HeaderHit::Run(RunButton::Stop)));
-    }
 }
 
 /// 第 `i` 个终端标签：底色、名字、未查看的命令结束小点、关闭按钮，记录各处的命中区域。
@@ -785,12 +637,6 @@ fn end_note(app: &App) -> Option<(String, Color)> {
     }
     let tab = app.terminal.tab()?;
     Some(match tab.ended? {
-        TabEnd::Exited(_) if tab.run.is_some() && tab.stopped => {
-            (t!("terminal-run-stopped").to_string(), p.text_dim)
-        }
-        TabEnd::Exited(0) if tab.run.is_some() => {
-            (t!("terminal-run-finished").to_string(), p.text_dim)
-        }
         TabEnd::Exited(code) => (t!("terminal-process-exited", code = code), p.text_dim),
         TabEnd::Disconnected => (t!("terminal-disconnected").to_string(), p.error),
     })
@@ -805,11 +651,7 @@ fn draw_end_notice(app: &mut App, frame: &mut Frame<'_>, row: Rect, clip: Rect) 
     // 屏幕写满时写在最后一行上，盖住那一行。
     frame.rect_clipped(row, p.editor_bg, 0.0, clip);
     ui_text(frame, app, row.x, row, &note, color, clip);
-    // 运行配置的标签再次运行的是配置，不是打开 shell。
-    let label = match app.terminal.tab() {
-        Some(tab) if tab.run.is_some() && !app.terminal.crashed => t!("terminal-run-again"),
-        _ => t!("terminal-restart"),
-    };
+    let label = t!("terminal-restart");
     let note_w = frame.measure(FontKind::Ui, app.fonts.ui, &note);
     let label_w = frame.measure(FontKind::Ui, app.fonts.ui, label);
     let button = Rect::new(

@@ -44,19 +44,6 @@ fn search_finds_settings_on_every_page() {
     assert!(rows.contains(&Setting::LightTheme) && rows.contains(&Setting::DarkTheme));
     assert!(titles.contains(&"主题"));
 
-    // Vim 的设置项名称都带前缀：按前缀一次搜到同类的全部设置项。
-    search(&mut app, "vim");
-    let (rows, titles) = listed(&app);
-    assert_eq!(
-        rows,
-        [
-            Setting::VimMode,
-            Setting::VimClipboard,
-            Setting::VimRelativeNumber,
-            Setting::VimYankHighlight
-        ]
-    );
-    assert_eq!(titles, ["编辑器"]);
     // 已撤下的设置页也不参与搜索。
     for query in ["拼写检查", "严格模式", "SSH 远程", "Markdown 行号"] {
         search(&mut app, query);

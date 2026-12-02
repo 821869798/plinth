@@ -124,12 +124,6 @@ impl SettingsPage {
                     Setting::PreviewOnClick,
                 ]),
                 plain(vec![Setting::Outline, Setting::CompactFolders]),
-                plain(vec![
-                    Setting::VimMode,
-                    Setting::VimClipboard,
-                    Setting::VimRelativeNumber,
-                    Setting::VimYankHighlight,
-                ]),
             ],
             SettingsPage::Terminal => {
                 let mut behavior =
@@ -278,14 +272,6 @@ pub enum Setting {
     RestoreFolder,
     /// 粘滞滚动：滚动时在编辑区顶部钉住当前所在的函数、类和标题。
     StickyScroll,
-    /// Vim 模式。
-    VimMode,
-    /// Vim 模式下无名寄存器与系统剪贴板的同步方式。
-    VimClipboard,
-    /// Vim 模式下的相对行号。
-    VimRelativeNumber,
-    /// Vim 模式下复制之后高亮被复制的范围。
-    VimYankHighlight,
     /// 自动换行。
     WordWrap,
     /// 超长行显示全部内容（`wholeLines`）。
@@ -433,10 +419,6 @@ impl Setting {
             | Setting::CompactFolders
             | Setting::PreviewOnClick
             | Setting::StickyScroll
-            | Setting::VimMode
-            | Setting::VimClipboard
-            | Setting::VimRelativeNumber
-            | Setting::VimYankHighlight
             | Setting::WordWrap
             | Setting::WholeLines
             | Setting::Minimap
@@ -502,10 +484,6 @@ impl Setting {
             Setting::RestoreFolder => t!("settings-restore-folder"),
             Setting::DropFolder => t!("settings-drop-folder"),
             Setting::StickyScroll => t!("settings-sticky-scroll"),
-            Setting::VimMode => t!("settings-vim-mode"),
-            Setting::VimClipboard => t!("settings-vim-clipboard"),
-            Setting::VimRelativeNumber => t!("settings-vim-relative-number"),
-            Setting::VimYankHighlight => t!("settings-vim-yank-highlight"),
             Setting::WordWrap => t!("settings-word-wrap"),
             Setting::WholeLines => t!("settings-whole-lines"),
             Setting::Minimap => t!("settings-minimap"),
@@ -561,10 +539,6 @@ impl Setting {
             Setting::RestoreFolder => Some(t!("settings-restore-folder-desc")),
             Setting::DropFolder => Some(t!("settings-drop-folder-desc")),
             Setting::StickyScroll => Some(t!("settings-sticky-scroll-desc")),
-            Setting::VimMode => Some(t!("settings-vim-mode-desc")),
-            Setting::VimClipboard => Some(t!("settings-vim-clipboard-desc")),
-            Setting::VimRelativeNumber => Some(t!("settings-vim-relative-number-desc")),
-            Setting::VimYankHighlight => Some(t!("settings-vim-yank-highlight-desc")),
             Setting::WordWrap => Some(t!("settings-word-wrap-desc")),
             Setting::WholeLines => Some(t!("settings-whole-lines-desc")),
             Setting::Outline => Some(t!("settings-outline-desc")),
@@ -617,9 +591,6 @@ impl Setting {
             | Setting::CompactFolders
             | Setting::PreviewOnClick
             | Setting::StickyScroll
-            | Setting::VimMode
-            | Setting::VimRelativeNumber
-            | Setting::VimYankHighlight
             | Setting::WordWrap
             | Setting::WholeLines
             | Setting::Minimap
@@ -652,7 +623,6 @@ impl Setting {
             | Setting::ContentWidth
             | Setting::ParagraphSpacing
             | Setting::RenderWhitespace
-            | Setting::VimClipboard
             | Setting::TerminalPosition
             | Setting::TerminalTabPosition
             | Setting::TerminalOptionAsMeta
@@ -740,16 +710,6 @@ pub fn open_worktree_label(choice: plinth_config::WorktreeOpen) -> &'static str 
         Ask => t!("settings-git-open-worktree-ask"),
         NewWindow => t!("settings-git-open-worktree-new"),
         CurrentWindow => t!("settings-git-open-worktree-current"),
-    }
-}
-
-/// 返回「Vim 剪贴板」设置中选项 `choice` 的名字。
-pub fn vim_clipboard_label(choice: plinth_config::VimClipboard) -> &'static str {
-    use plinth_config::VimClipboard::{Always, Register, Yank};
-    match choice {
-        Register => t!("settings-vim-clipboard-register"),
-        Yank => t!("settings-vim-clipboard-yank"),
-        Always => t!("settings-vim-clipboard-always"),
     }
 }
 

@@ -21,7 +21,6 @@ impl App {
             Setting::ContentWidth => MenuTarget::ContentWidth,
             Setting::ParagraphSpacing => MenuTarget::ParagraphSpacing,
             Setting::RenderWhitespace => MenuTarget::Whitespace,
-            Setting::VimClipboard => MenuTarget::VimClipboard,
             Setting::GitOpenWorktree => MenuTarget::OpenWorktree,
             Setting::DropFolder => MenuTarget::DropFolder,
             Setting::AutoSave => MenuTarget::AutoSave,
