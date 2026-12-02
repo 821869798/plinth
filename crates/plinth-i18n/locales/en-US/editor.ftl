@@ -184,7 +184,6 @@ editor-paste-copied-items = { $count ->
         [one] Copied { $count } item
        *[other] Copied { $count } items
     }
-editor-paste-cut-copied-across-hosts = Items can’t be moved between hosts, so they were copied
 editor-paste-cut-item = Cut “{ $name }”
 editor-paste-cut-items = { $count ->
         [one] Cut { $count } item

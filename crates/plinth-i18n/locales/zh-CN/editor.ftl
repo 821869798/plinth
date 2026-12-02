@@ -160,7 +160,6 @@ editor-selection-copied = 已复制所选内容
 editor-selection-too-large-to-copy = 选区超过 { $size } MB，无法复制
 editor-paste-copied-item = 已复制「{ $name }」
 editor-paste-copied-items = 已复制 { $count } 项
-editor-paste-cut-copied-across-hosts = 不同主机之间不能移动，已改为复制
 editor-paste-cut-item = 已剪切「{ $name }」
 editor-paste-cut-items = 已剪切 { $count } 项
 editor-paste-copy-failed = 无法复制「{ $name }」：{ $error }
