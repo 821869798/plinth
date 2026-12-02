@@ -16,7 +16,6 @@ fn docx_files_open_as_a_reading_view() {
     assert!(doc.readonly);
     assert_eq!(app.preview.markdown.area, app.layout.editor);
     assert!(app.preview.markdown.failed.is_none());
-    assert_eq!(app.hits.markdown_toc_tops.len(), 2);
     // 图片按文档所在目录解析出路径，但不读磁盘：磁盘上没有这个文件。
     let opened = doc.path.clone().unwrap();
     let logo = opened.parent().unwrap().join("word/media/logo.svg");

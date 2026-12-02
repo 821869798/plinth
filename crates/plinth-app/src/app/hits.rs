@@ -88,14 +88,6 @@ pub struct Hits {
     pub(crate) suggest_card: Option<Rect>,
     /// 上一帧绘制的链接地址补全列表的各行：位置和行号。
     pub(crate) suggest: Vec<(Rect, usize)>,
-    /// 上一帧绘制的标题指示条和标题列表的可点击位置，见 `view::markdown` 的 `draw_toc`。
-    pub(crate) markdown_toc: Vec<(
-        plinth_render::Rect,
-        crate::app::preview::markdown::TocTarget,
-    )>,
-    /// 上一帧标题指示条列出的各标题在内容里的高度（逻辑像素），与 [`TocTarget::Heading`] 的
-    /// 序号对应；点击标题时滚动到该处。
-    pub(crate) markdown_toc_tops: Vec<f32>,
     /// PDF 预览缩略图栏中各页的位置，以及点击后正文滚动到的位置（逻辑像素）。
     pub(crate) pdf_thumbs: Vec<(Rect, f32)>,
     /// PDF 预览右下角工具栏上各按钮的位置。
@@ -148,8 +140,6 @@ impl Hits {
             markdown_copy,
             markdown_expand,
             markdown_table_bar,
-            markdown_toc,
-            markdown_toc_tops,
             suggest_card,
             suggest,
             selection_card,
@@ -195,8 +185,6 @@ impl Hits {
         *markdown_copy = None;
         *markdown_expand = None;
         *markdown_table_bar = None;
-        markdown_toc.clear();
-        markdown_toc_tops.clear();
         pdf_thumbs.clear();
         pdf_tools.clear();
         install_links.clear();

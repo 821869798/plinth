@@ -238,7 +238,29 @@ impl App {
         }
 
         let writing = self.writing_workspace();
-        if writing {
+        let multi_tab = writing && self.editor.documents.len() > 1;
+        let pristine_untitled = if multi_tab {
+            let canonical = plinth_editor::canonical_path(path);
+            let already_open = self
+                .editor
+                .documents
+                .iter()
+                .any(|doc| doc.path.as_ref() == Some(&canonical));
+            (!already_open)
+                .then(|| {
+                    self.editor.active.filter(|&i| {
+                        let doc = &self.editor.documents[i];
+                        doc.path.is_none()
+                            && !doc.is_dirty()
+                            && doc.text().rope().is_some_and(|r| r.len_chars() == 0)
+                            && doc.reading.is_none()
+                    })
+                })
+                .flatten()
+        } else {
+            None
+        };
+        if writing && !multi_tab {
             self.remember_workspace_visit();
             let canonical = plinth_editor::canonical_path(path);
             let keep = self
@@ -253,17 +275,25 @@ impl App {
             self.preview_tab = None;
         }
         let preview = preview && !writing;
-        let replace = self.preview_index();
-        if replace.is_none() {
+        let replace = if pristine_untitled.is_some() {
+            pristine_untitled
+        } else {
+            self.preview_index()
+        };
+        if !preview && pristine_untitled.is_none() && replace.is_none() {
             self.preview_tab = None;
         }
-        if !writing {
+        if !writing || multi_tab {
             self.auto_save_active();
         }
         let count = self.editor.tab_count();
         let index = self.editor.open_tab(path);
         let id = self.editor.documents[index].id;
-        if !preview {
+        if let Some(old) = pristine_untitled
+            && self.editor.tab_count() > count
+        {
+            self.replace_preview_tab(old, index);
+        } else if !preview {
             // 以其他方式打开预览标签中的文件时，该标签成为普通标签。
             if self.preview_tab == Some(id) {
                 self.preview_tab = None;
@@ -349,6 +379,7 @@ impl App {
     /// `⌘P` 的文件表只更新 `from` 和 `to` 这两项；全局搜索结果重新搜索。
     pub(in crate::app) fn paths_moved(&mut self, from: &Path, to: &Path) {
         self.editor.moved(from, to);
+        self.invalidate_flat_notes();
         let relocate = |path: &mut PathBuf| {
             if let Ok(rest) = path.strip_prefix(from) {
                 *path = if rest.as_os_str().is_empty() {
@@ -642,6 +673,20 @@ impl App {
         self.editor.new_untitled_note();
         self.focus = Focus::Editor;
         self.relayout();
+        if self.markdown_live() {
+            self.start_live_editing();
+            self.reset_blink();
+        }
+        self.request_redraw();
+    }
+
+    /// 新建标签页（保留已有标签页，不关闭当前文档），切入多标签模式并聚焦新笔记。
+    pub(in crate::app) fn new_tab(&mut self) {
+        self.auto_save_active();
+        self.editor.new_untitled_note();
+        self.focus = Focus::Editor;
+        self.relayout();
+        self.prepare_previews_after_switch(None);
         if self.markdown_live() {
             self.start_live_editing();
             self.reset_blink();
@@ -1156,6 +1201,7 @@ impl App {
             if self.library_shown() {
                 self.refresh_library();
             }
+            self.invalidate_flat_notes();
             if let Some(ws) = self.editor.workspace.as_mut() {
                 ws.refresh();
             }

@@ -441,6 +441,7 @@ impl App {
         if self.popup().is_some() {
             self.overlays.context_menu = None;
             self.overlays.menu_button = None;
+            self.sync_sidebar_footer();
             self.refresh_pointer_hover();
             self.request_redraw();
         }
@@ -461,6 +462,7 @@ impl App {
         }
         self.overlays.context_menu = None;
         self.overlays.menu_button = None;
+        self.sync_sidebar_footer();
         self.request_redraw();
     }
 

@@ -3,7 +3,6 @@
 use plinth_editor::PreviewMode;
 
 use crate::app::input::context_menu::MenuCommand;
-use crate::app::preview::markdown::TocTarget;
 use crate::app::preview::markdown::laid::{MAX_WIDTH, WIDE_WIDTH};
 use crate::layout::Setting;
 
@@ -48,7 +47,7 @@ fn the_text_width_has_three_levels() {
     };
     choose(&mut app, 1);
     assert_eq!(app.config.markdown_text_width, Some(TextWidth::Wide));
-    // 文档有标题列表：正文左侧为标题指示条和原文行号留出位置，右侧留白仍为 32 逻辑像素。
+    // 已移除主区目录导航：不再在左侧为指示条预留列宽，左右各自保留 32 逻辑像素留白。
     let room = |app: &App| {
         let left = app
             .preview
@@ -64,7 +63,7 @@ fn the_text_width_has_three_levels() {
     assert!(app.menu_checked(MenuCommand::TextWidth(1)));
     choose(&mut app, 2);
     assert_eq!(text_width(&app), room(&app));
-    assert!(room(&app) < (area.w - 64.0).floor());
+    assert_eq!(room(&app), (area.w - 64.0).floor());
     choose(&mut app, 0);
     assert_eq!(text_width(&app), MAX_WIDTH);
     let _ = std::fs::remove_dir_all(&dir);
@@ -94,73 +93,6 @@ fn shoot_writing_page() {
         shoot(&mut app, &format!("writing-page-{name}"));
     }
     std::fs::remove_dir_all(dir).unwrap();
-}
-
-/// 点标题列表右上角的图钉后，鼠标离开列表也一直展开，状态随窗口状态保存；再点一次取消。
-/// 左侧留白不足以容纳钉住的列表时，正文右移并变窄，让出一列；
-/// 预览宽度不足以让出时（分栏），列表显示为指示条。
-#[test]
-fn the_heading_list_can_be_pinned_open() {
-    let (mut app, dir) = notes("md-pin", PreviewMode::Preview);
-    app.toggle_sidebar();
-    settle(&mut app);
-    let find = |app: &App, target| {
-        (app.hits.markdown_toc.iter())
-            .find(|(_, t)| *t == target)
-            .map(|h| h.0)
-    };
-    let bars = find(&app, TocTarget::Bars).unwrap();
-    rest_on_toc(&mut app, bars.x + 10.0, bars.y + 10.0);
-    paint(&mut app);
-    let pin = find(&app, TocTarget::Pin).unwrap();
-    click(&mut app, (pin.x + pin.w / 2.0, pin.y + pin.h / 2.0));
-    assert!(app.state.markdown_toc_pinned);
-
-    // 鼠标移到正文上：列表仍然展开。
-    let area = app.preview.markdown.area;
-    app.on_mouse_move(area.x + area.w / 2.0, area.y + area.h / 2.0);
-    paint(&mut app);
-    assert!(find(&app, TocTarget::Heading(0)).is_some());
-
-    // 正文较宽或铺满时左侧留白不足：正文让出一列，列表保持展开，二者不重叠，正文右边缘不变。
-    for width in [
-        plinth_config::TextWidth::Wide,
-        plinth_config::TextWidth::Full,
-    ] {
-        app.set_text_width(width);
-        settle(&mut app);
-        let laid = app.preview.markdown.layout.as_ref().unwrap();
-        let (left, body) = (laid.column_bounds().0, laid.key.width);
-        let row = find(&app, TocTarget::Heading(0)).expect("钉住的列表仍然展开");
-        assert!(row.right() <= left, "{width:?}: {row:?} {left}");
-        assert!(left - area.x >= 180.0 + 12.0, "{width:?}: {left}");
-        assert!(left + body <= area.right() - 32.0 + 0.5, "{width:?}");
-        // 取消钉住后正文恢复居中，有空间时恢复原来的宽度。
-        app.state.markdown_toc_pinned = false;
-        settle(&mut app);
-        let laid = app.preview.markdown.layout.as_ref().unwrap();
-        assert!(
-            laid.column_bounds().0 < left && laid.key.width >= body,
-            "{width:?}"
-        );
-        app.state.markdown_toc_pinned = true;
-        settle(&mut app);
-    }
-    // 分栏时让出一列后正文宽度不足：不让出，列表显示为指示条。
-    app.set_preview_mode(PreviewMode::Split);
-    settle(&mut app);
-    assert!(find(&app, TocTarget::Heading(0)).is_none());
-    app.set_preview_mode(PreviewMode::Preview);
-    app.set_text_width(plinth_config::TextWidth::Standard);
-    settle(&mut app);
-
-    let pin = find(&app, TocTarget::Pin).unwrap();
-    click(&mut app, (pin.x + pin.w / 2.0, pin.y + pin.h / 2.0));
-    assert!(!app.state.markdown_toc_pinned);
-    app.on_mouse_move(area.x + area.w / 2.0, area.y + area.h / 2.0);
-    paint(&mut app);
-    assert!(find(&app, TocTarget::Heading(0)).is_none());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 可编辑的预览按原文编行号：从原文一行的开头排起的显示行写该行的行号，空行和代码块的围栏
@@ -221,7 +153,6 @@ fn shoot_preview_options() {
     let (mut app, dir) = notes("md-options-shot", PreviewMode::Preview);
     app.settings_toggle(Setting::MarkdownLineNumbers);
     app.toggle_sidebar();
-    app.state.markdown_toc_pinned = true;
     settle(&mut app);
     shoot(&mut app, "md-options-live");
     app.set_preview_mode(PreviewMode::Split);
@@ -275,93 +206,6 @@ fn the_preview_follows_the_chosen_language() {
     );
     app.use_language(language("svg"));
     assert_eq!(kind(&app), Some(PreviewKind::Svg));
-
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// 标题多到列表放不下时只列出一段：滚轮在列表上时逐行移动列表，不滚动正文；正文滚到另一节后
-/// 列表回到当前所在的一节。
-#[test]
-fn a_heading_list_too_long_for_the_view_scrolls_by_the_wheel() {
-    let dir = sample_folder("md-toc-scroll");
-    let path = dir.join("book.md");
-    let text: String = (0..120)
-        .map(|i| format!("## Chapter {i}\n\nText of chapter {i}.\n\n"))
-        .collect();
-    std::fs::write(&path, text).unwrap();
-    let mut app = app_with(&path, false);
-    paint(&mut app);
-    app.set_preview_mode(PreviewMode::Preview);
-    settle(&mut app);
-    let find = |app: &App, target| {
-        (app.hits.markdown_toc.iter())
-            .find(|(_, t)| *t == target)
-            .map(|h| h.0)
-    };
-    let listed = |app: &App| {
-        let rows = app.hits.markdown_toc.iter().filter_map(|(_, t)| match t {
-            TocTarget::Heading(i) => Some(*i),
-            _ => None,
-        });
-        rows.collect::<Vec<_>>()
-    };
-    let bars = find(&app, TocTarget::Bars).unwrap();
-    rest_on_toc(&mut app, bars.x + 10.0, bars.y + 10.0);
-    paint(&mut app);
-    let first = listed(&app);
-    assert!(first.len() < 120 && first[0] == 0, "{first:?}");
-
-    // 滚轮在列表上：列表下移三行，正文不动。
-    let row = find(&app, TocTarget::Heading(2)).unwrap();
-    app.on_mouse_move(row.x + 30.0, row.y + row.h / 2.0);
-    // 滚轮位移是物理像素。
-    let scale = app.frame.renderer.as_ref().unwrap().scale_factor();
-    let wheel = |app: &mut App, dy: f64| {
-        let dy = dy * f64::from(scale);
-        app.on_wheel(MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, dy)));
-        paint(app);
-    };
-    wheel(&mut app, -3.0 * f64::from(row.h));
-    assert_eq!(listed(&app)[0], 3);
-    assert_eq!(app.preview.markdown.scroll(), 0.0);
-    shoot(&mut app, "md-toc-scroll");
-
-    // 滚到尽头为止：最后一行是最后一个标题。
-    wheel(&mut app, -1.0e5);
-    assert_eq!(listed(&app).last(), Some(&119));
-    wheel(&mut app, 1.0e5);
-    assert_eq!(listed(&app), first);
-
-    // 滚动条和其他区域的一样：鼠标在列表右边缘时显示，按住滑块拖到底列到最后一个标题，
-    // 拖动期间列表不收起。
-    let track = app.preview.markdown.toc.track_rect();
-    let x = track.right() - 4.0;
-    app.on_mouse_move(x, track.y + track.h / 2.0);
-    paint(&mut app);
-    assert_eq!(
-        app.scrollbar_shown(crate::app::ScrollArea::MarkdownToc),
-        1.0
-    );
-    app.on_mouse_move(x, track.y + track.h * 0.1);
-    app.on_mouse_down(MouseButton::Left);
-    app.on_mouse_move(x, track.bottom() + 40.0);
-    paint(&mut app);
-    assert_eq!(listed(&app).last(), Some(&119));
-    app.on_mouse_move(x, track.bottom() - 4.0);
-    app.on_mouse_up(MouseButton::Left);
-    app.on_mouse_move(row.x + 30.0, row.y + row.h / 2.0);
-    paint(&mut app);
-    assert_eq!(listed(&app).last(), Some(&119));
-    wheel(&mut app, 1.0e5);
-
-    // 点列表里的标题跳到那一节，列表回到以它为中心的位置。
-    wheel(&mut app, -40.0 * f64::from(row.h));
-    let far = listed(&app)[5];
-    let at = find(&app, TocTarget::Heading(far)).unwrap();
-    click(&mut app, (at.x + 30.0, at.y + at.h / 2.0));
-    settle(&mut app);
-    assert!(app.preview.markdown.scroll() > 0.0);
-    assert_eq!(app.preview.markdown.toc.shift_rows(), 0);
 
     let _ = std::fs::remove_dir_all(&dir);
 }

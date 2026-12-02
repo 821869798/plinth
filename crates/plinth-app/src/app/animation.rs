@@ -40,17 +40,9 @@ const REVEAL_FROM: f32 = 0.7;
 ///
 /// 取自调参：该淡入仅用于缓和内容的突然替换，因此短于视图切换的动画。
 pub(super) const DETAILS_FADE: Duration = Duration::from_millis(120);
-/// Markdown 预览的标题列表展开的时长，取 [`TREE_ANIMATION`]。
+/// 在 Markdown 预览中点击锚点后，正文中该目标底色淡出的时长。
 ///
-/// 展开时卡片从指示条处展开并淡入，横线从指示条移到各行；收起时相反，时长相同。
-pub(super) const TOC_FADE: Duration = TREE_ANIMATION;
-/// Markdown 预览的标题列表钉住、取消钉住的过渡时长，取 [`TREE_ANIMATION`]。
-///
-/// 列表在指示条处与正文左侧之间滑动，卡片的底色和边框随之淡出、淡入。
-pub(super) const TOC_PIN: Duration = TREE_ANIMATION;
-/// 在 Markdown 预览的标题列表中点击标题后，正文中该标题底色淡出的时长。
-///
-/// 取自调参：取 1.2 秒时，滚动结束后仍能看清被标出的标题，底色也不会长时间停留。
+/// 取自调参：取 1.2 秒时，滚动结束后仍能看清被标出的目标，底色也不会长时间停留。
 pub(super) const TOC_FLASH: Duration = Duration::from_millis(1200);
 /// 切换侧栏视图时，视图切换中选中段滑到新位置的时长，取 [`TAB_SLIDE`]。
 pub(super) const VIEW_SLIDE: Duration = TAB_SLIDE;
@@ -347,6 +339,7 @@ impl App {
         }
 
         settle(&mut self.panels.sidebar.motion, |m| m.clock);
+        settle(&mut self.panels.sidebar.footer_fade, |f| f.1);
         settle(&mut self.panels.tree.motion, |m| m.clock);
         self.panels.tree.labels.settle();
         self.panels.global.names.settle();
@@ -437,6 +430,7 @@ impl App {
     /// 是否有动画正在进行，包括滚动条的淡入、淡出和变色。
     pub(crate) fn animating(&self) -> bool {
         self.panels.sidebar.motion.is_some()
+            || self.panels.sidebar.footer_fade.is_some()
             || self.panels.tree.motion.is_some()
             || (self
                 .hits

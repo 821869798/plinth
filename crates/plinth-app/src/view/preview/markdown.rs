@@ -18,7 +18,6 @@ use crate::theme::Palette;
 
 mod caret;
 mod line_numbers;
-mod outline;
 mod resize;
 mod selection;
 mod table;
@@ -27,11 +26,9 @@ mod viewer;
 
 use caret::draw_live_caret;
 use line_numbers::{draw_source_numbers, number_room};
-use outline::{
-    TOC_FLASH_RADIUS, TOC_PINNED_BODY, TOC_PINNED_COLUMN, TOC_PINNED_EDGE, TOC_ROOM, draw_toc,
-    has_outline,
-};
 use table::{draw_table_fades, draw_table_scrollbar, table_toolbar};
+
+const TOC_FLASH_RADIUS: f32 = 3.0;
 
 use plinth_typeset::Item;
 pub(in crate::view) use viewer::draw_diagram_view;
@@ -450,21 +447,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     let widest = app.markdown_content_width();
     let width = (area.w - pad * 2.0).clamp(1.0, widest).floor();
     let left = (area.x + (area.w - width) / 2.0).round();
-    // 有标题列表时正文左侧为指示条留出位置，留白不足时正文右移并变窄。钉住的列表占一列，
-    // 同样由正文让出；让出后正文窄于 `TOC_PINNED_BODY` 时只保留指示条的位置。
-    let gutter = number_room(app, frame);
-    let narrowed = |to: f32| (area.right() - pad - to).floor();
-    let outline = has_outline(&parsed);
-    let bars = area.x + TOC_ROOM + gutter;
-    let pushed = area.x + TOC_PINNED_EDGE + TOC_PINNED_COLUMN + gutter;
-    let pinned = app.state.markdown_toc_pinned && narrowed(pushed) >= TOC_PINNED_BODY;
-    let (left, width) = match (outline, pinned) {
-        (true, true) if left < pushed => (pushed, width.min(narrowed(pushed))),
-        (true, _) if left < bars => (bars, width.min(narrowed(bars)).max(1.0)),
-        _ => (left, width),
-    };
-    // 钉住状态变化时正文按新宽度排版，左边缘从原位置过渡到新位置，与标题列表的过渡同步。
-    let left = app.preview.markdown.toc.body_left(left);
+    let _ = number_room(app, frame);
     let base = app.markdown_base_size();
     let (images_version, loaded) = app.preview.markdown.images.begin_layout();
     let key = Key {
@@ -1418,7 +1401,6 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     draw_source_numbers(app, frame, area);
     draw_broken_links(app, frame, area);
     toolbar::draw_selection_toolbar(app, frame, area);
-    draw_toc(app, frame, area, pad);
 
     // 和编辑区的滚动条一样：平时隐藏，滚动、悬停时显示，可以拖动。
     let owner = app.editor.active().map_or(0, |doc| doc.id.0);

@@ -191,7 +191,7 @@ impl App {
             ScrollTarget::Tree => {
                 self.scroll_pane_by(target, sy);
                 // 斜向滚动只取主方向，竖直滚动时不同时产生左右位移。
-                if sx != 0.0 && (sy == 0.0 || sx.abs() > sy.abs()) {
+                if !self.sidebar_flat_list() && sx != 0.0 && (sy == 0.0 || sx.abs() > sy.abs()) {
                     let max_x = self.tree_max_scroll_x();
                     self.panels.tree.scroll_x = (self.panels.tree.scroll_x - sx).clamp(0.0, max_x);
                 }
@@ -208,7 +208,7 @@ impl App {
             ScrollTarget::Markdown => {
                 // 横向滚动落在比正文宽的表格上时滚动该表格，其余按竖直方向滚动预览。
                 let table = sx != 0.0 && self.scroll_markdown_table(x, y, sx);
-                if !table && !self.scroll_toc((x, y), dy) {
+                if !table {
                     self.scroll_pane_by(target, dy);
                 }
             }
@@ -320,7 +320,11 @@ impl App {
             ScrollTarget::Tabs => Some(self.tabs.scroll),
             ScrollTarget::Outline => Some(self.panels.outline.scroll),
             ScrollTarget::Results => Some(self.panels.global.scroll),
-            ScrollTarget::Tree => Some(self.panels.tree.scroll),
+            ScrollTarget::Tree => Some(if self.sidebar_flat_list() {
+                self.panels.sidebar.flat_notes.scroll
+            } else {
+                self.panels.tree.scroll
+            }),
             ScrollTarget::Library if self.library_shown() => Some(self.library.scroll),
             ScrollTarget::Markdown => self
                 .preview
@@ -344,8 +348,12 @@ impl App {
             ScrollTarget::Outline => self.outline_max_scroll(),
             ScrollTarget::Results => self.results_max_scroll(),
             ScrollTarget::Tree => {
-                let rows = self.editor.workspace.as_ref().map_or(0, |w| w.rows().len());
-                self.tree_max_scroll(rows)
+                if self.sidebar_flat_list() {
+                    self.flat_notes_max_scroll()
+                } else {
+                    let rows = self.editor.workspace.as_ref().map_or(0, |w| w.rows().len());
+                    self.tree_max_scroll(rows)
+                }
             }
             ScrollTarget::Library if self.library_shown() => {
                 let grid = crate::app::workspace::library::Grid::new(
@@ -382,7 +390,13 @@ impl App {
             ScrollTarget::Tabs => self.tabs.scroll = scroll,
             ScrollTarget::Outline => self.panels.outline.scroll = scroll,
             ScrollTarget::Results => self.panels.global.scroll = scroll,
-            ScrollTarget::Tree => self.panels.tree.scroll = scroll,
+            ScrollTarget::Tree => {
+                if self.sidebar_flat_list() {
+                    self.panels.sidebar.flat_notes.scroll = scroll;
+                } else {
+                    self.panels.tree.scroll = scroll;
+                }
+            }
             ScrollTarget::Library => self.library.scroll = scroll,
             ScrollTarget::Markdown => self.preview.markdown.set_scroll(scroll),
             ScrollTarget::Pdf => self.preview.pdf.scroll = scroll,

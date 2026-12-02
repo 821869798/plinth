@@ -681,7 +681,6 @@ fn resizing_picks_the_clicked_image_when_an_earlier_one_fails() {
 
 #[test]
 fn headings_remain_visible_and_navigable() {
-    use crate::app::preview::markdown::TocTarget;
     let text = format!(
         "# 总\n\n见[子](#子)\n\n## 节\n\n### 子\n\n内容\n\n## 后\n\n{}",
         "尾段。\n\n".repeat(45)
@@ -689,7 +688,6 @@ fn headings_remain_visible_and_navigable() {
     let (mut app, dir) = live_doc("md-heading-navigation", &text);
     let top = app.preview.markdown.anchor_top("子").unwrap();
     assert_eq!(app.check_markdown_link("#子"), None);
-    assert_eq!(app.hits.markdown_toc_tops.len(), 4);
     let (_, heading_y) = point_of(&app, 0);
     let left = app
         .preview
@@ -711,9 +709,18 @@ fn headings_remain_visible_and_navigable() {
     assert!((app.preview.markdown.scroll() - top).abs() < 1.0);
     app.preview.markdown.scroll_to(0.0);
     paint(&mut app);
-    app.press_toc(TocTarget::Heading(2));
-    app.settle_glide_of(crate::app::ScrollTarget::Markdown);
-    assert!((app.preview.markdown.scroll() - top).abs() < 1.0);
+    app.show_outline();
+    paint(&mut app);
+    let row = app
+        .hits
+        .outline
+        .iter()
+        .find(|(_, target)| *target == crate::app::OutlineTarget::Row(2))
+        .unwrap()
+        .0;
+    super::click(&mut app, (row.x + row.w / 2.0, row.y + row.h / 2.0));
+    let doc = app.editor.active().unwrap();
+    assert_eq!(doc.text().line_of(doc.selection.head), 6);
     std::fs::remove_dir_all(dir).unwrap();
 }
 

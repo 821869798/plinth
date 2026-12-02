@@ -88,6 +88,17 @@ impl App {
         let document = tab.or_else(|| self.editor.active().filter(|_| title));
         let target = if let Some(doc) = document {
             MenuTarget::Tab(doc.id)
+        } else if self.sidebar_flat_list()
+            && self.panels.sidebar.visible
+            && self.layout.tree.contains(x, y)
+            && self.editor.workspace.is_some()
+        {
+            self.focus = Focus::Tree;
+            let path = self
+                .flat_row_at(y)
+                .and_then(|i| self.panels.sidebar.flat_notes.items.get(i))
+                .map(|item| item.path.clone());
+            MenuTarget::Tree(path)
         } else if self.panels.sidebar.visible
             && self.layout.sidebar.contains(x, y)
             && self
@@ -99,6 +110,17 @@ impl App {
             }
             self.focus = Focus::Tree;
             MenuTarget::Tree(None)
+        } else if self.sidebar_flat_list()
+            && self.panels.sidebar.visible
+            && self.layout.tree.contains(x, y)
+            && self.editor.workspace.is_some()
+        {
+            self.focus = Focus::Tree;
+            let path = self
+                .flat_row_at(y)
+                .and_then(|i| self.panels.sidebar.flat_notes.items.get(i))
+                .map(|item| item.path.clone());
+            MenuTarget::Tree(path)
         } else if self.panels.sidebar.visible
             && self.panels.sidebar.view == SidebarView::Files
             && (self.layout.tree.contains(x, y) || self.in_tree_overflow(x, y))
@@ -602,6 +624,7 @@ impl App {
             entries: entries.clone(),
             popup: None,
         });
+        self.sync_sidebar_footer();
         self.set_hover(Hover::None);
 
         // 没有系统菜单（macOS 以外的平台，以及没有窗口的测试中）：在窗口里画出来，由应用自己

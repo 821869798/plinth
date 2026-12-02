@@ -43,6 +43,9 @@ impl App {
     /// 处理鼠标移动到窗口坐标 (`x`, `y`)（逻辑像素）：更新悬停、指针样式和进行中的拖动。
     pub(in crate::app) fn on_mouse_move(&mut self, x: f32, y: f32) {
         self.pointer.mouse = (x, y);
+        self.panels.sidebar.hovered =
+            self.panels.sidebar.visible && self.layout.sidebar.contains(x, y);
+        self.sync_sidebar_footer();
         self.update_scrollbar_hover(x, y);
         self.track_pdf_tools(x, y);
 
@@ -240,6 +243,20 @@ impl App {
                         self.panels.tree.scroll_x =
                             scroll_for_thumb(tree.x, tree.w, thumb.w, x, grab, max);
                     }
+                } else if self.sidebar_flat_list() {
+                    let content = self.panels.sidebar.flat_notes.content_height();
+                    if let Some(thumb) =
+                        scrollbar_thumb(tree, self.panels.sidebar.flat_notes.scroll, content)
+                    {
+                        self.panels.sidebar.flat_notes.scroll = scroll_for_thumb(
+                            tree.y,
+                            tree.h,
+                            thumb.h,
+                            y,
+                            grab,
+                            self.flat_notes_max_scroll(),
+                        );
+                    }
                 } else {
                     let rows = self.editor.workspace.as_ref().map_or(0, |w| w.rows().len());
                     let content = self.tree_content_height(rows);
@@ -322,10 +339,6 @@ impl App {
                 bar: Scrollbar::MarkdownTable,
                 grab,
             } => self.drag_markdown_table_scrollbar(x, grab),
-            Drag::Scrollbar {
-                bar: Scrollbar::MarkdownToc,
-                grab,
-            } => self.drag_toc_scrollbar(y, grab),
             Drag::Scrollbar {
                 bar: bar @ (Scrollbar::Table | Scrollbar::TableHorizontal),
                 grab,

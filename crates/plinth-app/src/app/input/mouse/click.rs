@@ -257,12 +257,11 @@ impl App {
             Target::SidebarButton => self.toggle_sidebar(),
             Target::Library(target) => self.press_library(target),
             Target::Json(target) => self.click_json(target, x, y),
-            Target::NewTab => self.new_file(),
+            Target::NewTab => self.new_tab(),
             Target::TabList => self.open_tab_list_menu(),
             Target::Preview(mode) => self.choose_preview_mode(mode),
             Target::Browser => self.open_in_browser(),
             Target::MarkdownLink(link) => self.open_markdown_link(link),
-            Target::MarkdownToc(target) => self.press_toc(target),
             Target::MarkdownText(_) => self.click_markdown(x, y, native_click_count),
             Target::ImageHandle => {
                 if let Some(image) = self.image_handle_at(x, y) {

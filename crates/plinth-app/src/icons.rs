@@ -523,6 +523,39 @@ pub fn list_view(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip
     frame.stroke(&lines, RING_STROKE, color, clip);
 }
 
+/// 绘制「大纲视图」图标，约 12×10：三道代表标题层级的横线，后两行按层级向右缩进。
+pub fn outline_view(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
+    let lines = [
+        Stroke::Line(cx - 5.5, cy - 4.0, cx + 5.5, cy - 4.0),
+        Stroke::Line(cx - 2.5, cy, cx + 5.5, cy),
+        Stroke::Line(cx - 2.5, cy + 4.0, cx + 3.0, cy + 4.0),
+    ];
+    frame.stroke(&lines, RING_STROKE, color, clip);
+}
+
+/// 绘制「平铺列表视图」图标，约 13×12：圆角边框内三道水平笔记摘要线（参考图三右下角切换按钮）。
+pub fn flat_list(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
+    let box_shapes = rounded_outline(cx - 6.0, cy - 5.5, 12.0, 11.0, 2.0);
+    let inner = [
+        Stroke::Line(cx - 3.25, cy - 2.5, cx + 3.25, cy - 2.5),
+        Stroke::Line(cx - 3.25, cy, cx + 3.25, cy),
+        Stroke::Line(cx - 3.25, cy + 2.5, cx + 1.5, cy + 2.5),
+    ];
+    frame.stroke(&box_shapes, RING_STROKE, color, clip);
+    frame.stroke(&inner, RING_STROKE, color, clip);
+}
+
+/// 绘制「文件树视图」图标，约 12×11：左侧纵线与两条缩进分支，表示层级目录树。
+pub fn file_tree(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
+    let shapes = [
+        Stroke::Line(cx - 5.5, cy - 4.5, cx + 5.5, cy - 4.5),
+        Stroke::Line(cx - 3.5, cy - 4.5, cx - 3.5, cy + 4.5),
+        Stroke::Line(cx - 3.5, cy, cx + 5.5, cy),
+        Stroke::Line(cx - 3.5, cy + 4.5, cx + 3.5, cy + 4.5),
+    ];
+    frame.stroke(&shapes, RING_STROKE, color, clip);
+}
+
 /// 绘制「更多操作」图标，12×2：横排三个圆点，相邻圆心间距 4.5 逻辑像素，点径 2 逻辑像素。
 pub fn more(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
     // 零长度的线段描边后呈圆点，直径等于笔宽。
@@ -712,16 +745,6 @@ pub fn bookmark(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip:
         0.0,
         clip,
     );
-}
-
-/// 绘制图钉图标，9×12：圆头、横向的托和向下的针。
-///
-/// 用于钉住 Markdown 预览左侧的标题列表。
-pub fn pin(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
-    let head = Rect::new(cx - 2.5, cy - 6.0, 5.0, 5.0);
-    frame.rect_corners(head, color, [1.5, 1.5, 0.0, 0.0], clip);
-    frame.rect_clipped(Rect::new(cx - 4.5, cy - 1.0, 9.0, 1.5), color, 0.75, clip);
-    frame.rect_clipped(Rect::new(cx - 0.6, cy + 0.5, 1.2, 5.5), color, 0.6, clip);
 }
 
 /// 绘制「全屏」图标，约 12×12 逻辑像素：从中心分别指向右上角和左下角的两个箭头。

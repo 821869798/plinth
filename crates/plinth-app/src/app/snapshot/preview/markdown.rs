@@ -373,92 +373,19 @@ fn markdown_images_render_one_size_at_a_time() {
     assert_eq!(drawing, &[(100, 50)]);
 }
 
-/// 预览左侧有标题指示条，每个标题一条；鼠标停留满延时后标题列表在原处展开，点击一项滚动到该标题。
-/// 分栏时正文同样为指示条留出位置。
+/// 移除主区目录导航后，带标题的 Markdown 预览正文水平居中排版，不再向左侧预留指示条列宽。
 #[test]
-fn the_preview_shows_a_heading_indicator() {
-    use crate::app::preview::markdown::TocTarget;
-
-    let (mut app, dir) = readme("md-toc", false, PreviewMode::Preview);
-    assert_eq!(app.hits.markdown_toc_tops.len(), 2);
-    let find = |app: &App, target| {
-        app.hits
-            .markdown_toc
-            .iter()
-            .find(|(_, t)| *t == target)
-            .map(|h| h.0)
-    };
-    let bars = find(&app, TocTarget::Bars).unwrap();
-    assert!(find(&app, TocTarget::Heading(0)).is_none());
-
-    // 鼠标刚进入指示条时列表不展开，停留满延时后展开。
-    app.on_mouse_move(bars.x + 20.0, bars.y + 10.0);
-    paint(&mut app);
-    assert!(matches!(app.pointer.hover, Hover::MarkdownToc(_)));
-    assert!(find(&app, TocTarget::Heading(0)).is_none());
-    rest_on_toc(&mut app, bars.x + 20.0, bars.y + 10.0);
-    paint(&mut app);
-    assert!(matches!(app.pointer.hover, Hover::MarkdownToc(_)));
-    // 展开时第一行的横线落在指示条第一条的位置上（尚未滚动到任何标题），横线不跳动。指示条的
-    // 范围比第一条高出 8，第一条粗 2。
-    let first = find(&app, TocTarget::Heading(0)).unwrap();
-    assert_eq!(first.y + first.h / 2.0, bars.y + 8.0 + 1.0);
-    // 列表覆盖指示条展开；鼠标停在列表里两行之间的空白处时列表不收起。
-    let row = find(&app, TocTarget::Heading(1)).unwrap();
-    let card = app.hits.markdown_toc.iter().rev().nth(1).unwrap().0;
-    assert!(card.contains(bars.x + 20.0, bars.y + 10.0));
-    app.on_mouse_move(card.x + 1.0, row.y);
-    paint(&mut app);
-    assert!(find(&app, TocTarget::Heading(1)).is_some());
-
-    click(&mut app, (row.x + 20.0, row.y + row.h / 2.0));
-    let max = (app.preview.markdown.height - app.preview.markdown.area.h).max(0.0);
-    assert_eq!(
-        app.preview.markdown.scroll(),
-        app.hits.markdown_toc_tops[1].min(max)
-    );
-    paint(&mut app);
-    assert_eq!(app.preview.markdown.toc.current_heading(), Some(1));
-
-    // 指示条位于正文和原文行号的左侧，不与二者重叠，也不超出预览区域。
-    let left = app
-        .preview
-        .markdown
-        .layout
-        .as_ref()
-        .unwrap()
-        .column_bounds()
-        .0;
+fn the_preview_centers_prose_without_a_main_area_toc() {
+    let (app, dir) = readme("md-no-toc", false, PreviewMode::Preview);
     let area = app.preview.markdown.area;
-    // 列表展开着时卡片也记作 `Bars`，指示条本身总是最后一项。
-    let bars = app.hits.markdown_toc.last().unwrap().0;
+    let laid = app.preview.markdown.layout.as_ref().unwrap();
+    let (left, right) = laid.column_bounds();
+    let margin_left = left - area.x;
+    let margin_right = area.right() - right;
     assert!(
-        bars.right() <= left - 8.0 && bars.x >= area.x,
-        "{bars:?} {left}"
+        (margin_left - margin_right).abs() <= 2.0,
+        "prose should remain horizontally centered without main-area TOC: left={margin_left}, right={margin_right}"
     );
-
-    // 点击开头的标题后滚动到底：文末的标题无法滚动到顶部，当前所在的一节取屏幕里最后一个标题。
-    app.press_toc(TocTarget::Heading(0));
-    paint(&mut app);
-    assert_eq!(app.preview.markdown.toc.current_heading(), Some(0));
-    app.scroll_markdown_to(max);
-    paint(&mut app);
-    assert_eq!(app.preview.markdown.toc.current_heading(), Some(1));
-
-    // 分栏时预览较窄：正文同样为指示条留出位置，二者不重叠。
-    app.set_preview_mode(PreviewMode::Split);
-    settle(&mut app);
-    let left = app
-        .preview
-        .markdown
-        .layout
-        .as_ref()
-        .unwrap()
-        .column_bounds()
-        .0;
-    let area = app.preview.markdown.area;
-    let bars = app.hits.markdown_toc.last().expect("分栏时也有指示条").0;
-    assert!(bars.right() <= left && bars.x >= area.x, "{bars:?} {left}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -717,61 +644,6 @@ fn down_after_a_trailing_code_block_or_formula_adds_a_paragraph() {
         assert_eq!(with_caret(&app), format!("{source}\n\n|"));
         std::fs::remove_dir_all(dir).unwrap();
     }
-}
-
-/// 滚动预览时，悬停展开的标题列表和钉住的列表位置不变。
-#[test]
-fn the_heading_list_stays_put_while_the_preview_scrolls() {
-    use crate::app::preview::markdown::TocTarget;
-
-    let dir = sample_folder("md-toc-still");
-    let path = dir.join("LONG.md");
-    let text: String = (1..=8)
-        .map(|i| format!("## 第 {i} 节\n\n{}\n\n", "正文。\n\n".repeat(30)))
-        .collect();
-    std::fs::write(&path, text).unwrap();
-    let mut app = app_with(&path, false);
-    paint(&mut app);
-    app.set_preview_mode(PreviewMode::Preview);
-    settle(&mut app);
-    // 列表展开时，卡片是最宽的 `Bars` 区域。
-    let card = |app: &App| {
-        (app.hits.markdown_toc.iter())
-            .filter(|(_, t)| *t == TocTarget::Bars)
-            .map(|(rect, _)| *rect)
-            .max_by(|a, b| a.w.total_cmp(&b.w))
-            .unwrap()
-    };
-    let scroll_to = |app: &mut App, heading: usize| {
-        let top = app.hits.markdown_toc_tops[heading];
-        app.scroll_markdown_to(top);
-        paint(app);
-        assert_eq!(app.preview.markdown.toc.current_heading(), Some(heading));
-    };
-
-    let bars = card(&app);
-    rest_on_toc(&mut app, bars.x + 10.0, bars.y + 10.0);
-    paint(&mut app);
-    let opened = card(&app);
-    assert!(opened.w > bars.w);
-    for heading in [3, 6, 1] {
-        scroll_to(&mut app, heading);
-        assert_eq!(card(&app), opened, "{heading}");
-    }
-    // 收起后再次展开：位置按当时所在的一节重新确定。
-    let area = app.preview.markdown.area;
-    app.on_mouse_move(area.x + area.w / 2.0, area.y + area.h / 2.0);
-    paint(&mut app);
-    assert_eq!(app.preview.markdown.toc.floating_top(), None);
-
-    app.state.markdown_toc_pinned = true;
-    settle(&mut app);
-    let docked = card(&app);
-    for heading in [5, 0, 7] {
-        scroll_to(&mut app, heading);
-        assert_eq!(card(&app), docked, "{heading}");
-    }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 将真实场景样本 `testdata/markdown/epidemic-modeling/` 连同本地图片只读复制到隔离临时目录。

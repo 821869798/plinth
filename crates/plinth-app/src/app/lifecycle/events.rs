@@ -646,14 +646,6 @@ impl App {
         let copying = self.copy_tick(now);
         earliest(&mut wake, copying);
 
-        // 鼠标在标题指示条上停留满 `TOC_HOVER_DELAY`：展开标题列表。
-        let fade_clock = self.clock(animation::TOC_FADE);
-        let (revealed, toc_wake) = self.preview.markdown.toc.poll_reveal(now, || fade_clock);
-        if revealed {
-            self.request_redraw();
-        }
-        earliest(&mut wake, toc_wake);
-
         let tooltip_at = self
             .overlays
             .tooltip

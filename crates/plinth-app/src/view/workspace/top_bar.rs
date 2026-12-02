@@ -18,17 +18,51 @@ pub(in crate::view) fn draw_top_bar(app: &mut App, frame: &mut Frame<'_>) {
 }
 
 fn draw_workspace_history(app: &mut App, frame: &mut Frame<'_>) {
+    let bar = app.layout.tabs;
+    let p = app.palette;
+    let button_y = bar.y + (bar.h - BUTTON) / 2.0;
+
+    // 单文档 / 主页模式下在顶栏右侧提供「+ 新建标签页」按钮；点击后立即切换到多标签栏。
+    let new_tab = if bar.w >= BUTTON + 8.0 {
+        let label = plinth_i18n::t!("workspace-notebook-new-tab");
+        let label_w = frame.measure(FontKind::Ui, app.fonts.ui, label);
+        let pill_w = (10.0 + 9.0 + 6.0 + label_w + 10.0).ceil();
+        let rect = if bar.w >= pill_w + BUTTON * 2.0 + 24.0 {
+            Rect::new(bar.right() - pill_w, button_y, pill_w, BUTTON)
+        } else {
+            Rect::new(bar.right() - BUTTON, button_y, BUTTON, BUTTON)
+        };
+        let hovered = app.pointer.hover == Hover::NewTab;
+        let fill = if hovered { p.hover } else { p.hover.alpha(0.6) };
+        frame.rect_clipped(rect, fill, RADIUS_ROW, bar);
+        frame.stroke(
+            &icons::rounded_outline(rect.x + 0.5, rect.y + 0.5, rect.w - 1.0, rect.h - 1.0, RADIUS_ROW),
+            1.0,
+            p.border.alpha(0.45),
+            bar,
+        );
+        let color = if hovered { p.text } else { p.text_muted };
+        if rect.w > BUTTON + 4.0 {
+            icons::plus(frame, (rect.x + 14.5, center(rect).1), 9.0, color, bar);
+            ui_text(frame, app, rect.x + 25.0, rect, label, color, bar);
+        } else {
+            icons::plus(frame, center(rect), 9.0, color, bar);
+        }
+        app.tabs.new_tab = rect.intersect(bar);
+        rect
+    } else {
+        Rect::default()
+    };
+
     if app.editor.active().is_none() && !app.library_shown() {
         return;
     }
-    let bar = app.layout.tabs;
-    let p = app.palette;
     let mut x = bar.x + 4.0;
     for (forward, direction) in [
         (false, icons::Direction::Left),
         (true, icons::Direction::Right),
     ] {
-        let button = Rect::new(x, bar.y + (bar.h - BUTTON) / 2.0, BUTTON, BUTTON);
+        let button = Rect::new(x, button_y, BUTTON, BUTTON);
         let enabled = app.can_step_workspace_path(forward);
         let hovered = enabled && app.pointer.hover == Hover::WorkspaceHistory(forward);
         draw_button(frame, p, button, bar, hovered, false);
@@ -59,7 +93,12 @@ fn draw_workspace_history(app: &mut App, frame: &mut Frame<'_>) {
     let text_x = icon_x + icons::FILE_WIDTH + 7.0;
     let dirty = doc.is_dirty();
     let dot_space = if dirty { 10.0 } else { 0.0 };
-    let room = bar.right() - text_x - 8.0 - dot_space;
+    let right_limit = if new_tab.w > 0.0 {
+        new_tab.x - 10.0
+    } else {
+        bar.right() - 8.0
+    };
+    let room = right_limit - text_x - dot_space;
     if room <= 0.0 {
         return;
     }

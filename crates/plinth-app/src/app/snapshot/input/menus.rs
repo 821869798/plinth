@@ -179,6 +179,8 @@ fn notebook_sidebar_context_menu_creates_markdown_and_only_offers_available_past
             })
             .collect::<Vec<_>>()
     };
+    app.on_mouse_move(app.layout.sidebar.x + 24.0, app.layout.sidebar.y + 80.0);
+    paint(&mut app);
     let heading = app.notebook_folder_heading().unwrap();
     right_click(&mut app, (heading.x + 12.0, heading.y + heading.h / 2.0));
     assert_eq!(

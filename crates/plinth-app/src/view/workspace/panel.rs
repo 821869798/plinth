@@ -868,11 +868,32 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
                     nav.search,
                     with_key(t!("cmd-find-in-files"), Some(Action::FindInFiles)),
                 )),
+                OutlineToggle => {
+                    let key = if app.panels.sidebar.view == SidebarView::Outline {
+                        with_key(t!("cmd-show-files"), Some(Action::ShowFiles))
+                    } else {
+                        with_key(t!("workspace-outline-title"), Some(Action::ShowOutline))
+                    };
+                    Some((nav.outline, key))
+                }
                 BackToFiles => Some((
                     nav.back,
                     with_key(t!("cmd-show-files"), Some(Action::ShowFiles)),
                 )),
                 TreeMenu => Some((nav.tree_menu, t!("workspace-notebook-tree-menu").to_owned())),
+                ViewModeToggle => {
+                    let label = if app.panels.sidebar.file_mode
+                        == crate::app::workspace::SidebarFileMode::FlatList
+                    {
+                        t!("workspace-notebook-tree-view")
+                    } else {
+                        t!("workspace-notebook-flat-list")
+                    };
+                    Some((nav.view_mode, label.to_owned()))
+                }
+                FolderMenu => app
+                    .library_root()
+                    .map(|root| (nav.folder_menu, plinth_editor::display_name(root).into_owned())),
                 _ => None,
             }
         }
@@ -950,14 +971,6 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
         Hover::Status(item @ crate::app::StatusItem::Settings) => {
             let rect = app.hits.status.iter().find(|(_, i)| *i == item)?.0;
             Some((rect, with_key(t!("cmd-settings"), Some(Action::Settings))))
-        }
-        Hover::MarkdownToc(target @ crate::app::preview::markdown::TocTarget::Pin) => {
-            let rect = app.hits.markdown_toc.iter().find(|(_, t)| *t == target)?.0;
-            let label = match app.state.markdown_toc_pinned {
-                true => t!("preview-markdown-toc-unpin"),
-                false => t!("preview-markdown-toc-pin"),
-            };
-            Some((rect, label.to_owned()))
         }
         Hover::Outline(target @ OutlineTarget::FoldAll) => {
             let rect = app.hits.outline.iter().find(|(_, t)| *t == target)?.0;

@@ -57,6 +57,8 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         let rect = if l == 0 {
             let anchor_y_offset = if popup.at_checked {
                 checked_offset(&popup.levels[0].rows).unwrap_or(0.0)
+            } else if workspace && popup.at.1 > window.h * 0.5 {
+                content
             } else {
                 0.0
             };

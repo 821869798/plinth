@@ -399,8 +399,6 @@ pub enum Hover {
     MarkdownLinkText(usize),
     /// 可编辑的 Markdown 预览中图片的把手。
     ImageHandle,
-    /// Markdown 预览左侧的标题指示条或展开的标题列表。
-    MarkdownToc(crate::app::preview::markdown::TocTarget),
     /// PDF 预览右下角工具栏上的按钮。
     PdfTool(crate::app::preview::pdf::PdfTool),
     Search(SearchButton),
@@ -480,8 +478,14 @@ impl Hover {
                 | Hover::Preview(_)
                 | Hover::Browser
                 | Hover::ViewTab(_)
+                | Hover::NotebookNav(
+                    workspace::notebook::SidebarTarget::Search
+                        | workspace::notebook::SidebarTarget::OutlineToggle
+                        | workspace::notebook::SidebarTarget::TreeMenu
+                        | workspace::notebook::SidebarTarget::ViewModeToggle
+                        | workspace::notebook::SidebarTarget::BackToFiles
+                )
                 | Hover::Outline(OutlineTarget::FoldAll)
-                | Hover::MarkdownToc(preview::markdown::TocTarget::Pin)
                 | Hover::MarkdownLink(_)
                 | Hover::MarkdownLinkText(_)
                 | Hover::Search(_)
@@ -912,22 +916,6 @@ impl App {
             return;
         }
 
-        // 鼠标进入标题指示条时开始计时，满 `TOC_HOVER_DELAY` 后由 `tick` 展开标题列表；
-        // 在指示条与列表之间移动不重新计时。
-        let toc = |h: Hover| {
-            matches!(
-                h,
-                Hover::MarkdownToc(_) | Hover::Scrollbar(Scrollbar::MarkdownToc)
-            )
-        };
-        if toc(hover) != toc(self.pointer.hover) {
-            // 鼠标离开时收起已展开的列表。
-            let clock = self.clock(animation::TOC_FADE);
-            self.preview
-                .markdown
-                .toc
-                .on_hover_change(toc(hover), || clock);
-        }
         if hover != self.pointer.hover {
             self.leave_tooltip();
         }
@@ -937,9 +925,7 @@ impl App {
             && picker_only(hover)
             && picker_only(self.pointer.hover)
             && !hover.has_tooltip()
-            && !self.pointer.hover.has_tooltip()
-            && !toc(hover)
-            && !toc(self.pointer.hover);
+            && !self.pointer.hover.has_tooltip();
         self.pointer.hover = hover;
         self.overlays.tooltip.since = hover.has_tooltip().then(Instant::now);
         self.overlays.tooltip.shown = false;

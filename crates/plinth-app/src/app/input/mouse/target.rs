@@ -68,6 +68,7 @@ impl App {
         let mut client = vec![
             l.sidebar_button,
             nav.search,
+            nav.outline,
             nav.tree_menu,
             self.hits.document_title,
             self.tabs.new_tab,
@@ -248,7 +249,6 @@ impl App {
             Target::MarkdownLink(link) => Hover::MarkdownLink(link),
             Target::Suggest(row) => Hover::Suggest(row),
             Target::SelectionTool(tool) => Hover::SelectionTool(tool),
-            Target::MarkdownToc(target) => Hover::MarkdownToc(target),
             Target::MarkdownText(Some(link)) => Hover::MarkdownLinkText(link),
             Target::ImageHandle => Hover::ImageHandle,
             Target::MarkdownText(None) | Target::PdfThumb(_) | Target::Picture => Hover::None,
@@ -421,16 +421,11 @@ impl App {
         if let Some((index, on_close)) = self.tab_at(x, y) {
             return Target::Tab(index, on_close);
         }
-        // 展开的行覆盖文件树的滚动条，鼠标进入滚动条时该行不收起；展开的标题列表覆盖宽表格的
-        // 水平滚动条，鼠标经过该滚动条时列表同样不收起。下方判定标题列表时沿用此处的命中结果。
-        let toc = (self.preview.markdown.area.contains(x, y))
-            .then(|| hit(&self.hits.markdown_toc, x, y))
-            .flatten();
-        let over_toc = toc.is_some();
-        if let Some((bar, grab)) = self.scrollbar_at(x, y).filter(|(bar, _)| {
-            !(over_row && *bar == Scrollbar::Tree
-                || over_toc && *bar == Scrollbar::MarkdownTable)
-        }) {
+        // 展开的行覆盖文件树的滚动条，鼠标进入滚动条时该行不收起。
+        if let Some((bar, grab)) = self
+            .scrollbar_at(x, y)
+            .filter(|(bar, _)| !(over_row && *bar == Scrollbar::Tree))
+        {
             return Target::Scrollbar(bar, grab);
         }
         if l.minimap.contains(x, y) {
@@ -524,10 +519,6 @@ impl App {
         {
             return Target::Gutter;
         }
-        // 标题指示条和展开的标题列表覆盖在预览文字之上，先于文字判断。
-        if let Some(target) = toc {
-            return Target::MarkdownToc(target);
-        }
         // 图片的把手优先于图片上的链接。
         if self.image_handle_at(x, y).is_some() {
             return Target::ImageHandle;
@@ -606,6 +597,16 @@ impl App {
 
         let tree = self.layout.tree;
         if self.panels.sidebar.visible && tree.contains(x, y) {
+            if self.sidebar_flat_list() {
+                let content = self.panels.sidebar.flat_notes.content_height();
+                if x >= tree.right() - SCROLLBAR_HIT
+                    && let Some(thumb) =
+                        scrollbar_thumb(tree, self.panels.sidebar.flat_notes.scroll, content)
+                {
+                    return Some((Scrollbar::Tree, grab(y, thumb.y, thumb.h)));
+                }
+                return None;
+            }
             let rows = self.editor.workspace.as_ref().map_or(0, |w| w.rows().len());
             let content = self.tree_content_height(rows);
 
@@ -641,13 +642,6 @@ impl App {
 
         // 预览（分栏时位于右侧，仅预览时占满编辑区）先于编辑区判断，仅预览时两者重叠。
         let preview = self.preview.markdown.area;
-        // 标题列表覆盖在预览之上，先于预览判断；图钉按钮所在的位置不属于滚动条。
-        let pin = crate::app::preview::markdown::TocTarget::Pin;
-        if hit(&self.hits.markdown_toc, x, y) != Some(pin)
-            && let Some(grab) = self.preview.markdown.toc.scrollbar_hit(x, y, SCROLLBAR_HIT)
-        {
-            return Some((Scrollbar::MarkdownToc, grab));
-        }
         if preview.contains(x, y) {
             // 比正文宽的表格的水平滚动条：位于表格显示区域的底边。
             if let Some(bar) = self.hits.markdown_table_bar
@@ -912,10 +906,6 @@ impl App {
                 | Hover::MarkdownLink(_)
                 | Hover::PickerPart(crate::app::PickerPart::PropertyCalendar(_))
                 | Hover::Library(_)
-                | Hover::MarkdownToc(
-                    crate::app::preview::markdown::TocTarget::Heading(_)
-                        | crate::app::preview::markdown::TocTarget::Pin
-                )
         ) || self.terminal.link.is_some()
         {
             // 终端中命令块的色带和吸顶的命令行同样可点击。
@@ -1112,7 +1102,6 @@ pub(super) enum Target {
     Suggest(usize),
     /// 格式工具栏中的按钮。
     SelectionTool(crate::app::preview::markdown::toolbar::Tool),
-    MarkdownToc(crate::app::preview::markdown::TocTarget),
     /// Markdown 预览中可以选择文字的区域；参数为鼠标下的链接（可编辑的预览中单击链接放置
     /// 光标，不打开它）。
     MarkdownText(Option<usize>),

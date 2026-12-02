@@ -49,7 +49,6 @@ mod writing;
 pub(crate) use laid::{Fading, LiveLeaf, Moves};
 use plinth_richtext::LiveState;
 pub(crate) use plinth_richtext::paragraph_lines;
-pub(crate) use scroll::TocListLayout;
 pub(crate) use viewer::{DiagramLaid, DiagramTool, DiagramView, MAX_ZOOM, MIN_ZOOM};
 
 /// docx、EPUB 包中的图片：Markdown 中引用的地址和图片文件的内容。
@@ -93,17 +92,6 @@ const SIZES: usize = 4;
 const RECENT_DOC_STATES: usize = 64;
 /// 切换文档后保留最近几篇笔记的排版缓存（Mermaid、公式、代码块等），切回时首帧复用。
 const RECENT_MEMOS: usize = 3;
-
-/// 预览左侧的标题指示条上可以指向的位置。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TocTarget {
-    /// 指示条本身：鼠标停在上面时展开标题列表。
-    Bars,
-    /// 标题列表里的一项，值为 [`MarkdownPreview::toc_tops`] 的序号：点击后滚动到该标题。
-    Heading(usize),
-    /// 标题列表右上角的图钉：钉住后列表一直展开，再点一次取消。
-    Pin,
-}
 
 /// 当前标签的 Markdown 预览。
 /// 可横向滚动的表格的滚动条，见 [`MarkdownPreview::table_bar`]。
@@ -171,8 +159,6 @@ pub(crate) struct MarkdownPreview {
     /// 最近一次横向滚动的表格：（顶层块序号，块中表格的序号），见 `view::markdown` 的
     /// `Laid::hscroll`。
     pub last_table: Option<(usize, usize)>,
-    /// 左侧标题指示条与展开目录的状态机。
-    pub(crate) toc: scroll::TocPanel,
     /// 分帧排版的状态。
     catch_up: scroll::CatchUp,
     /// 跳转到的脚注或脚注引用在正文中的底色：范围（上边缘和高度，相对内容顶部，逻辑像素）与
@@ -326,7 +312,6 @@ impl Default for MarkdownPreview {
             toggled: HashSet::new(),
             toggled_now: None,
             pending_anchor: None,
-            toc: scroll::TocPanel::default(),
             catch_up: scroll::CatchUp::default(),
             anchor_flash: None,
             diagram: None,

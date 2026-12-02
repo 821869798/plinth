@@ -50,19 +50,32 @@ pub(in crate::view) fn draw_sidebar(app: &mut App, frame: &mut Frame<'_>) {
     }
 
     if app.panels.sidebar.view == SidebarView::Outline {
+        super::notebook::draw_top_tools(app, frame);
         outline::draw_outline(app, frame);
-        super::notebook::draw_back_button(app, frame);
+        super::notebook::draw_footer(app, frame);
         return;
     }
     if app.writing_workspace() {
-        super::notebook::draw_navigation(app, frame);
-    } else {
-        draw_project_header(app, frame);
-        super::library::draw_home_button(app, frame);
+        if app.library_root().is_none() {
+            super::notebook::draw_empty_sidebar(app, frame);
+            return;
+        }
+        super::notebook::draw_top_tools(app, frame);
+        if app.layout.tree.h > 0.0 {
+            if app.sidebar_flat_list() {
+                super::flat_list::draw_flat_list(app, frame);
+            } else {
+                draw_tree(app, frame);
+                super::notebook::draw_folder_actions(app, frame);
+            }
+        }
+        super::notebook::draw_footer(app, frame);
+        return;
     }
+    draw_project_header(app, frame);
+    super::library::draw_home_button(app, frame);
     if app.layout.tree.h > 0.0 {
         draw_tree(app, frame);
-        super::notebook::draw_folder_actions(app, frame);
     }
     outline::draw_outline(app, frame);
 }

@@ -1023,7 +1023,12 @@ impl App {
     }
 
     pub(crate) fn tree_content_height(&self, rows: usize) -> f32 {
-        (rows as f32 + 1.0) * self.tree_row_height()
+        let base = (rows as f32 + 1.0) * self.tree_row_height();
+        if self.notebook_sidebar() {
+            base + super::notebook::FOOTER
+        } else {
+            base
+        }
     }
 
     pub(crate) fn tree_row_height(&self) -> f32 {

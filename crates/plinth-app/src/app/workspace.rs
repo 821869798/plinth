@@ -13,6 +13,7 @@ pub(super) mod compare;
 pub(super) mod copying;
 pub(super) mod file_drop;
 pub(super) mod files;
+pub(crate) mod flat_list;
 pub(super) mod folders;
 pub(super) mod global;
 pub(super) mod history;
@@ -34,6 +35,14 @@ pub(super) mod tree_drag;
 pub(super) mod tree_label;
 pub(super) mod watch;
 
+/// 侧栏文件区域的展示模式：层级目录树或按时间排序的平铺笔记列表。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum SidebarFileMode {
+    #[default]
+    Tree,
+    FlatList,
+}
+
 /// 侧栏的界面状态：宽度、是否显示、当前视图，以及显示隐藏和切换视图的过渡。
 pub struct Sidebar {
     pub(in crate::app) width: f32,
@@ -42,9 +51,17 @@ pub struct Sidebar {
     pub(in crate::app) motion: Option<SidebarMotion>,
     /// 侧栏当前显示文件树还是全局搜索。
     pub(crate) view: SidebarView,
+    /// 写作侧栏文件区域当前显示文件树还是平铺笔记列表。
+    pub(crate) file_mode: SidebarFileMode,
     /// 切换侧栏视图时，视图切换器中选中的一段从上一个视图滑入：记录上一个视图和动画时钟。
     pub(crate) view_slide: Option<(SidebarView, crate::app::animation::Clock)>,
     pub(crate) navigation: notebook::Navigation,
+    pub(crate) flat_notes: flat_list::FlatNotes,
+    /// 指针当前是否悬停在侧栏区域内（用于控制底部工作区切换栏的显隐）。
+    pub(crate) hovered: bool,
+    /// 侧栏底部工作区切换浮栏当前的目标可见态与淡入淡出过渡 `(起点, 时钟)`。
+    pub(crate) footer_shown: bool,
+    pub(crate) footer_fade: Option<(f32, crate::app::animation::Clock)>,
     pub(in crate::app) show_hidden_files: bool,
     pub(in crate::app) reverse_name_order: bool,
     /// Explicit compatibility mode for the original Plinth UI tests.
@@ -59,8 +76,13 @@ impl Default for Sidebar {
             visible: false,
             motion: None,
             view: SidebarView::Files,
+            file_mode: SidebarFileMode::Tree,
             view_slide: None,
             navigation: notebook::Navigation::default(),
+            flat_notes: flat_list::FlatNotes::default(),
+            hovered: false,
+            footer_shown: false,
+            footer_fade: None,
             show_hidden_files: false,
             reverse_name_order: false,
             #[cfg(test)]
