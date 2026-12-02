@@ -193,40 +193,9 @@ pub struct Config {
     pub keymap: Option<String>,
     /// 改过的快捷键：命令名 → 按键写法的数组，空数组表示不设快捷键。
     pub shortcuts: BTreeMap<String, Vec<String>>,
-    /// 是否启用 Git 模块（文件状态、分支、变更视图），默认为否。
-    pub git_enabled: Option<bool>,
-    /// 发布、推送或同步分支前是否先确认目标远程仓库，默认为是。
-    ///
-    /// 提示框上勾选「不再询问」后写成 `false`，可在设置中重新打开。
-    pub git_confirm_push: Option<bool>,
-    /// 是否允许把通过验证的 HTTP(S) 密码保存在系统的凭据存储中，默认为是；关闭时清除已保存的。
-    pub git_remember_credentials: Option<bool>,
-    /// 联网的命令（`git`、检查更新、网络图片）是否跟随系统的代理设置，默认为是；环境里已有代理
-    /// 变量或 `git` 自己配置了代理时以它们为准。
+    /// 联网的命令（检查更新、网络图片）是否跟随系统的代理设置，默认为是；环境里已有代理变量
+    /// 时以它们为准。
     pub system_proxy: Option<bool>,
-    /// 是否在光标所在行的末尾淡淡地显示最后修改这一行的作者、时间和提交说明，默认为是。
-    pub git_inline_blame: Option<bool>,
-    /// 是否定时在后台获取远程仓库的更新，默认为否：获取会连接远程，需要认证的远程可能每次都
-    /// 要求操作。
-    pub git_auto_fetch: Option<bool>,
-    /// 提交视图是否显示暂存区：分出「已暂存的更改」一组，各项的状态取自暂存区；默认为否，
-    /// 用勾选决定提交的内容。
-    pub git_staging_area: Option<bool>,
-    /// 在打开的目录下查找仓库的层数，默认见 [`Config::REPOSITORY_SCAN_DEPTH`]，可用范围见
-    /// [`Config::REPOSITORY_SCAN_DEPTH_RANGE`]。
-    pub repository_scan_depth: Option<usize>,
-    /// 新建工作树的存放目录，按仓库分开：`<目录>/<仓库名>/<分支名>`。
-    ///
-    /// 开头的 `~/` 指仓库所在系统（本机或 WSL 发行版）中用户的主目录，相对路径相对于主工作树。
-    /// 未设置，或者该目录与仓库不在同一系统中时，存放在仓库旁边的 `<仓库名>.worktrees` 中。
-    pub git_worktree_root: Option<String>,
-    /// `git` 程序：完整路径，或在 `PATH` 里查找的程序名；未设置时在 `PATH` 里找 `git`。只用于
-    /// 本机的仓库。
-    pub git_path: Option<String>,
-    /// 点击工作树时在哪个窗口打开它，默认每次询问。
-    pub git_open_worktree: Option<WorktreeOpen>,
-    /// 新建工作树时复制过去的被忽略的文件（gitignore 写法的 glob，如 `.env*`），默认不复制。
-    pub git_worktree_copy: Vec<String>,
     /// 保存时先格式化，默认为否。
     pub format_on_save: Option<bool>,
     /// 保存时不格式化的语言（语言的 id）；手动格式化（`⇧⌥F`）仍然生效。
@@ -265,13 +234,6 @@ impl Config {
     ///
     /// 超出范围的值在读入时忽略并报告；上下限为经验值。
     pub const TAB_WIDTH_RANGE: std::ops::RangeInclusive<f32> = 1.0..=16.0;
-    /// 查找仓库的默认层数：覆盖「目录 / 分组 / 项目」这样的常见结构；扫描在后台进行，有目录项总数
-    /// 的上限，较深的层数不会拖慢界面。
-    pub const REPOSITORY_SCAN_DEPTH: usize = 3;
-    /// 查找仓库层数的合法范围。
-    ///
-    /// 超出范围的值在读入时忽略并报告。
-    pub const REPOSITORY_SCAN_DEPTH_RANGE: std::ops::RangeInclusive<f32> = 1.0..=8.0;
     /// 终端回滚缓冲行数的合法范围。
     ///
     /// 超出范围的值在读入时忽略并报告；上限 1000000 行为经验值，避免回滚缓冲占用过多内存。
@@ -463,7 +425,6 @@ impl Config {
         ("markdown", Self::MARKDOWN),
         ("update", Self::UPDATE),
         ("terminal", Self::TERMINAL),
-        ("git", Self::GIT),
         ("network", Self::NETWORK),
         ("keyboard", Self::KEYBOARD),
         ("format", Self::FORMAT),
@@ -856,107 +817,8 @@ impl Config {
         },
     ];
 
-    /// `git` 一节。
-    const GIT: &[Field<Self>] = &[
-        bool_field!("enabled", git_enabled),
-        bool_field!("confirmPush", git_confirm_push),
-        bool_field!("rememberCredentials", git_remember_credentials),
-        bool_field!("inlineBlame", git_inline_blame),
-        bool_field!("autoFetch", git_auto_fetch),
-        bool_field!("stagingArea", git_staging_area),
-        Field {
-            key: "repositoryScanDepth",
-            read: |config, value, name, problems| {
-                let label = t!("config-label-repository-scan-depth");
-                let range = Config::REPOSITORY_SCAN_DEPTH_RANGE;
-                config.repository_scan_depth = read_number(value, name, range, label, problems)
-                    .filter(|v| {
-                        let whole = v.fract() == 0.0;
-                        if !whole {
-                            let value = v.to_string();
-                            problems.push(t!("config-not-integer", name = name, value = value));
-                        }
-                        whole
-                    })
-                    .map(|v| v as usize)
-            },
-            write: |config| {
-                config
-                    .repository_scan_depth
-                    .map(|depth| Json::Number(depth as f64))
-            },
-        },
-        string_field!("path", git_path),
-        string_field!("worktreeRoot", git_worktree_root),
-        Field {
-            key: "openWorktree",
-            read: |config, value, name, problems| {
-                config.git_open_worktree = match value.as_str() {
-                    Some("ask") => Some(WorktreeOpen::Ask),
-                    Some("newWindow") => Some(WorktreeOpen::NewWindow),
-                    Some("currentWindow") => Some(WorktreeOpen::CurrentWindow),
-                    _ => {
-                        problems.push(t!("config-open-worktree-invalid", name = name));
-                        None
-                    }
-                };
-            },
-            write: |config| {
-                let value = match config.git_open_worktree? {
-                    WorktreeOpen::Ask => "ask",
-                    WorktreeOpen::NewWindow => "newWindow",
-                    WorktreeOpen::CurrentWindow => "currentWindow",
-                };
-                Some(Json::String(value.into()))
-            },
-        },
-        Field {
-            key: "worktreeCopy",
-            read: |config, value, name, problems| {
-                let Some(items) = value.as_array() else {
-                    problems.push(t!("config-not-array", name = name));
-                    return;
-                };
-                for item in items {
-                    match item.as_str() {
-                        Some(glob) if !glob.trim().is_empty() => {
-                            config.git_worktree_copy.push(glob.to_owned());
-                        }
-                        _ => problems.push(t!("config-item-not-non-empty-string", name = name)),
-                    }
-                }
-            },
-            write: |config| {
-                let globs = &config.git_worktree_copy;
-                (!globs.is_empty())
-                    .then(|| Json::Array(globs.iter().cloned().map(Json::String).collect()))
-            },
-        },
-    ];
-
     /// `network` 一节。
     const NETWORK: &[Field<Self>] = &[bool_field!("systemProxy", system_proxy)];
-
-    /// 挪过位置的设置：（旧的节，旧的键，新的节，新的键）。旧的位置照样读入，写回时只写新的位置。
-    const MOVED: &[(&str, &str, &str, &str)] = &[("git", "systemProxy", "network", "systemProxy")];
-
-    /// 节 `name` 中的 `key` 挪去的位置的那一项。
-    fn moved_to(name: &str, key: &str) -> Option<&'static Field<Self>> {
-        let &(_, _, section, key) = Self::MOVED.iter().find(|m| (m.0, m.1) == (name, key))?;
-        let &(_, fields) = Self::SECTIONS.iter().find(|&&(n, _)| n == section)?;
-        Self::find(fields, key)
-    }
-
-    /// 原文件 `root` 中，挪到节 `name` 的 `key` 那一项在旧位置上的值。
-    fn moved_from<'a>(root: &'a BTreeMap<String, Json>, name: &str, key: &str) -> Option<&'a Json> {
-        let &(section, old, ..) = Self::MOVED.iter().find(|m| (m.2, m.3) == (name, key))?;
-        root.get(section)?.as_object()?.get(old)
-    }
-
-    /// 节 `name` 中的 `key` 是否已经挪走（见 [`Config::MOVED`]）。
-    fn is_moved(name: &str, key: &str) -> bool {
-        Self::MOVED.iter().any(|m| (m.0, m.1) == (name, key))
-    }
 
     /// `keyboard` 一节：键位方案和改过的快捷键；命令名和按键写法由应用检查。
     const KEYBOARD: &[Field<Self>] = &[
@@ -1076,7 +938,7 @@ impl Config {
             return;
         };
         for (key, value) in values {
-            match Self::find(fields, key).or_else(|| Self::moved_to(name, key)) {
+            match Self::find(fields, key) {
                 Some(field) => (field.read)(config, value, &format!("{name}.{key}"), problems),
                 None => problems.push(t!("config-unknown-key", key = format!("{name}.{key}"))),
             }

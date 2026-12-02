@@ -301,25 +301,14 @@ fn round_trips_through_json() {
         terminal_right: Some(true),
         terminal_vertical_tabs: Some(true),
         terminal_application_priority: Some(true),
-        git_enabled: Some(true),
-        git_confirm_push: Some(false),
         drop_folder: Some(FolderDrop::Add),
-        git_remember_credentials: Some(false),
         system_proxy: Some(false),
-        git_inline_blame: Some(false),
-        git_auto_fetch: Some(true),
-        git_staging_area: Some(true),
-        repository_scan_depth: Some(4),
-        git_worktree_root: Some("~/worktrees".to_string()),
-        git_open_worktree: Some(WorktreeOpen::NewWindow),
-        git_path: Some("C:\\Tools\\wslgit.exe".to_string()),
         keymap: Some("vscode".to_owned()),
         shortcuts: [
             ("quickOpen".to_owned(), vec!["cmd+p".to_owned()]),
             ("format".to_owned(), Vec::new()),
         ]
         .into(),
-        git_worktree_copy: vec![".env*".to_string(), "config/local.toml".to_string()],
         format_on_save: Some(false),
         format_on_save_exclude: vec!["markdown".to_string(), "yaml".to_string()],
         format_commands: BTreeMap::from([(
@@ -391,7 +380,7 @@ fn save_to_round_trips_and_creates_the_directory() {
 fn to_json_writes_sections_in_a_fixed_order() {
     let config = Config {
         theme: Some(ThemeChoice::Auto),
-        git_enabled: Some(true),
+        system_proxy: Some(false),
         editor_size: Some(13.0),
         editor_font: Some("Menlo".to_string()),
         format_commands: BTreeMap::from([("json".to_string(), "jq .".to_string())]),
@@ -399,53 +388,11 @@ fn to_json_writes_sections_in_a_fixed_order() {
     };
     assert_eq!(
         config.to_json(),
-        "{\n  \"editor\": {\n    \"font\": \"Menlo\",\n    \"size\": 13\n  },\n  \"git\": {\n    \
-             \"enabled\": true\n  },\n  \"format\": {\n    \"commands\": {\n      \"json\": \
+        "{\n  \"editor\": {\n    \"font\": \"Menlo\",\n    \"size\": 13\n  },\n  \"network\": {\n    \
+             \"systemProxy\": false\n  },\n  \"format\": {\n    \"commands\": {\n      \"json\": \
              \"jq .\"\n    }\n  },\n  \"theme\": \"auto\"\n}\n"
     );
     assert_eq!(Config::default().to_json(), "{}\n");
-}
-
-/// 挪过位置的设置：旧的位置照样读入，写回时只写新的位置。
-#[test]
-fn moved_settings_are_read_from_the_old_place_and_written_to_the_new_one() {
-    let (config, problems) = Config::parse(r#"{"git":{"systemProxy":false,"enabled":true}}"#);
-    assert!(problems.is_empty(), "{problems:?}");
-    assert_eq!(config.system_proxy, Some(false));
-    // 两处都写了时以新的位置为准。
-    let both = r#"{"git":{"systemProxy":false},"network":{"systemProxy":true}}"#;
-    assert_eq!(Config::parse(both).0.system_proxy, Some(true));
-
-    let dir = std::env::temp_dir().join(format!("plinth-config-moved-{}", std::process::id()));
-    let path = dir.join("config.json");
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let old = r#"{"git":{"systemProxy":false,"enabled":true}}"#;
-    std::fs::write(&path, old).unwrap();
-    // 改了别的项：这一项搬到新的位置，值不变。
-    let edited = Config {
-        tab_width: Some(2),
-        ..config.clone()
-    };
-    edited.save_to(&path, &config).unwrap();
-    let text = std::fs::read_to_string(&path).unwrap();
-    assert_eq!(
-        Json::parse_jsonc(&text).unwrap().0,
-        Json::parse_jsonc(
-            r#"{"editor":{"tabWidth":2},"git":{"enabled":true},"network":{"systemProxy":false}}"#
-        )
-        .unwrap()
-        .0
-    );
-    // 改了这一项本身。
-    let base = Config::load_from(&path).0;
-    let on = Config {
-        system_proxy: Some(true),
-        ..base.clone()
-    };
-    on.save_to(&path, &base).unwrap();
-    assert_eq!(Config::load_from(&path).0.system_proxy, Some(true));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -611,21 +558,4 @@ fn config_path_lands_in_the_platform_directory() {
     if cfg!(target_os = "macos") {
         assert!(path.to_string_lossy().contains("Application Support"));
     }
-}
-
-#[test]
-fn open_worktree_reads_its_three_values_and_rejects_others() {
-    for (text, expected) in [
-        ("ask", WorktreeOpen::Ask),
-        ("newWindow", WorktreeOpen::NewWindow),
-        ("currentWindow", WorktreeOpen::CurrentWindow),
-    ] {
-        let json = format!(r#"{{ "git": {{ "openWorktree": "{text}" }} }}"#);
-        let (config, problems) = Config::parse(&json);
-        assert_eq!(config.git_open_worktree, Some(expected));
-        assert!(problems.is_empty(), "{problems:?}");
-    }
-    let (config, problems) = Config::parse(r#"{ "git": { "openWorktree": "tab" } }"#);
-    assert_eq!(config.git_open_worktree, None);
-    assert_eq!(problems.len(), 1);
 }

@@ -11,8 +11,6 @@ use std::time::{Duration, Instant};
 
 use plinth_i18n::t;
 
-/// 供 git askpass 辅助进程连接的本地端点环境变量名。
-pub const ASKPASS_ENDPOINT: &str = "PLINTH_GIT_ASKPASS";
 /// 标准输出、标准错误各自允许收集的最大字节数（64 MiB，经验值）。
 ///
 /// 任一路超过该值即视为失败（[`RunError::TooLarge`]）并终止进程组，防止失控的程序耗尽内存。
@@ -330,9 +328,6 @@ fn kill_group(pid: u32) {
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
     let _ = command.status();
 }
-
-mod stream;
-pub(crate) use stream::{Stream, StreamError};
 
 #[cfg(all(test, unix))]
 mod tests;

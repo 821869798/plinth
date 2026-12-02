@@ -27,8 +27,6 @@ pub enum TabSurface<'a> {
     JsonPreview,
     /// 并排或单栏差异视图。
     Diff,
-    /// Git 日志视图。
-    Log,
     /// 正在后台读取中的占位标签。
     Loading,
     /// 无法作为文本打开的文件说明页。
@@ -76,9 +74,6 @@ impl Document {
         if self.diff.is_some() {
             return TabSurface::Diff;
         }
-        if self.log.is_some() {
-            return TabSurface::Log;
-        }
         if self.pending {
             return TabSurface::Loading;
         }
@@ -96,7 +91,7 @@ impl Document {
         }
     }
 
-    /// 是否在编辑区显示文本：不是差异、日志、阅读标签或无法打开的文件，且没有只显示预览。
+    /// 是否在编辑区显示文本：不是差异、阅读标签或无法打开的文件，且没有只显示预览。
     ///
     /// 光标、查找、折叠等只对文本有意义。
     pub fn shows_text(&self) -> bool {
@@ -106,7 +101,6 @@ impl Document {
             && !self.rendered
             && !self.json_preview
             && self.diff.is_none()
-            && self.log.is_none()
             && self.reading.is_none()
     }
 

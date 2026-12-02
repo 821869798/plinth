@@ -69,23 +69,6 @@ impl FolderDrop {
     pub const ALL: [Self; 3] = [Self::Ask, Self::Add, Self::Open];
 }
 
-/// 点击工作树时在哪个窗口打开它。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum WorktreeOpen {
-    /// 每次询问。
-    #[default]
-    Ask,
-    /// 在新窗口中打开，当前窗口不变。
-    NewWindow,
-    /// 在当前窗口中打开，替换当前打开的目录。
-    CurrentWindow,
-}
-
-impl WorktreeOpen {
-    /// 全部取值，按设置菜单中的顺序排列。
-    pub const ALL: [Self; 3] = [Self::Ask, Self::NewWindow, Self::CurrentWindow];
-}
-
 /// 何时显示空格和制表符。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RenderWhitespace {

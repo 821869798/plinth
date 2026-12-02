@@ -24,120 +24,6 @@ fn wait_for(watcher: &Watcher, woken: &mpsc::Receiver<()>, want: &[&Path]) -> Ve
 }
 
 #[test]
-fn only_repository_state_files_count_as_git_changes() {
-    let root = Path::new("/r");
-    for yes in [
-        ".git/HEAD",
-        ".git/index",
-        ".git/packed-refs",
-        ".git/refs/heads/main",
-        ".git/worktrees/feat/HEAD",
-        ".git/worktrees/feat/index",
-    ] {
-        assert!(git_state(&root.join(yes)), "{yes}");
-    }
-    for no in [
-        ".git/index.lock",
-        ".git/refs/heads/main.lock",
-        ".git/objects/ab/cdef",
-        ".git/HEAD/x",
-        ".git/worktrees/feat/index.lock",
-        ".git/worktrees/feat/logs/HEAD",
-        "src/HEAD",
-    ] {
-        assert!(!git_state(&root.join(no)), "{no}");
-    }
-}
-
-/// 公共 Git 目录在打开的目录之外时（附属工作树）：提交、分支的变化也要报告，那里的其他文件不算
-/// 打开的目录里的变化。
-#[test]
-fn a_git_directory_outside_the_folder_is_watched() {
-    let dir = scratch("linked");
-    let git = dir.join("main/.git");
-    fs::create_dir_all(git.join("refs/heads")).unwrap();
-    fs::create_dir_all(git.join("objects")).unwrap();
-    fs::create_dir_all(git.join("worktrees/feat")).unwrap();
-    let linked = dir.join("feat");
-    fs::create_dir_all(&linked).unwrap();
-
-    let (sender, woken) = mpsc::channel();
-    let mut watcher = Watcher::start(&linked, move || {
-        let _ = sender.send(());
-    })
-    .unwrap();
-    watcher.watch_git_dir(Some(&git));
-    fs::write(linked.join("ready.txt"), "x").unwrap();
-    wait_for(&watcher, &woken, &[&linked.join("ready.txt")]);
-    while woken.recv_timeout(Duration::from_millis(300)).is_ok() {
-        watcher.take();
-    }
-
-    fs::write(git.join("objects/pack"), "x").unwrap();
-    fs::write(git.join("refs/heads/main"), "x").unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let mut changes = watcher.take();
-    while !changes.git && Instant::now() < deadline {
-        let _ = woken.recv_timeout(Duration::from_millis(200));
-        let next = watcher.take();
-        changes.git |= next.git;
-        changes.paths.extend(next.paths);
-    }
-    assert!(changes.git);
-    assert!(changes.paths.is_empty(), "{:?}", changes.paths);
-
-    // 打开的目录里的 `.git` 本来就在监视之内，不另外监视。
-    watcher.watch_git_dir(Some(&linked.join(".git")));
-    assert!(watcher.pending.lock().unwrap().git_dir.is_none());
-
-    let _ = fs::remove_dir_all(&dir);
-}
-
-/// 监视线程一边送通知、界面线程一边改监视的目录时不会互相等待：系统监视器处理改动时要等监视线程
-/// 回复，而监视线程送通知时要拿累积变化的锁，改动期间不能拿着这把锁。
-#[test]
-fn changing_the_git_directory_while_events_arrive_does_not_deadlock() {
-    let dir = scratch("watch-deadlock");
-    let (folder, git) = (dir.join("folder"), dir.join("main/.git"));
-    fs::create_dir_all(&folder).unwrap();
-    fs::create_dir_all(git.join("refs")).unwrap();
-    let mut watcher = Watcher::start(&folder, || {}).unwrap();
-
-    let writing = Arc::new(std::sync::atomic::AtomicBool::new(true));
-    let writer = {
-        let (writing, folder) = (Arc::clone(&writing), folder.clone());
-        std::thread::spawn(move || {
-            let mut i = 0u32;
-            while writing.load(std::sync::atomic::Ordering::Relaxed) {
-                let _ = fs::write(folder.join(format!("{}.txt", i % 8)), "x");
-                i += 1;
-            }
-        })
-    };
-    let (done, finished) = mpsc::channel();
-    let git_dir = git.clone();
-    std::thread::spawn(move || {
-        // 重启系统监视的耗时因系统而异（实测单轮从不足 1 毫秒到约 0.4 秒），轮数和时间都设上限：
-        // 死锁发生在某一轮之内，表现为这个线程不再结束，与总轮数无关。
-        let until = Instant::now() + Duration::from_secs(5);
-        for _ in 0..200 {
-            watcher.watch_git_dir(Some(&git_dir));
-            watcher.watch_git_dir(None);
-            if Instant::now() >= until {
-                break;
-            }
-        }
-        let _ = done.send(());
-    });
-    let result = finished.recv_timeout(Duration::from_secs(30));
-    writing.store(false, std::sync::atomic::Ordering::Relaxed);
-    let _ = writer.join();
-    assert!(result.is_ok(), "改监视的目录时卡住了");
-
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
 fn changes_inside_the_folder_are_reported() {
     let dir = scratch("events");
     fs::create_dir_all(dir.join(".git")).unwrap();
@@ -216,7 +102,6 @@ fn too_many_changes_become_a_rescan() {
     // 修改各一次），除此之外不留下任何内容。
     let rest = watcher.take();
     assert!(!rest.rescan);
-    assert!(!rest.git);
     assert!(
         rest.paths.iter().all(|p| p.ends_with("one.txt")),
         "{:?}",

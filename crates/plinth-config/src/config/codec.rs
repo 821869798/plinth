@@ -82,19 +82,12 @@ impl Config {
                 continue;
             }
             let old = old.and_then(Json::as_object);
-            // 没有修改、新位置上也没有的项沿用旧位置上的值。
-            let moved = |field: &Field<Self>| {
-                let root = root.filter(|_| !changed(field))?;
-                Self::moved_from(root, name, field.key).cloned()
-            };
             let mut items: Vec<(&str, Json)> = fields
                 .iter()
-                .filter_map(|field| Some((field.key, value(field, old).or_else(|| moved(field))?)))
+                .filter_map(|field| Some((field.key, value(field, old)?)))
                 .collect();
             if let Some(old) = old {
-                let unknown = old.iter().filter(|(key, _)| {
-                    Self::find(fields, key).is_none() && !Self::is_moved(name, key)
-                });
+                let unknown = old.iter().filter(|(key, _)| Self::find(fields, key).is_none());
                 items.extend(unknown.map(|(key, value)| (key.as_str(), value.clone())));
             }
             if !items.is_empty() {

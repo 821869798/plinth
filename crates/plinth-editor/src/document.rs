@@ -484,10 +484,6 @@ pub struct Document {
     ///
     /// 此类文档只读，没有对应的文件。
     pub diff: Option<Box<DiffView>>,
-    /// 编辑区显示 Git 日志而不是文本，日志由 `LogView` 管理。
-    ///
-    /// 只读、没有对应的文件。
-    pub log: Option<Box<crate::git::log::LogView>>,
     /// 切换到预览之前的 `readonly`：SVG 的预览期间强制只读，切回源代码时恢复该值。
     readonly_before_preview: bool,
     /// 分栏预览（`PreviewMode::Split`）：文本仍然显示，右侧的预览由界面管理。
@@ -610,7 +606,6 @@ impl Document {
             picture: None,
             table: None,
             diff: None,
-            log: None,
             readonly_before_preview: false,
             split: false,
             rendered: false,
@@ -708,17 +703,6 @@ impl Document {
         document.title = Some(title.to_owned());
         document.readonly = true;
         document.diff = Some(Box::new(view));
-        document
-    }
-
-    /// 创建 Git 日志的标签，标签上显示 `title`。
-    ///
-    /// 没有文本，只读。
-    pub fn log(id: DocumentId, title: &str, view: crate::git::log::LogView) -> Self {
-        let mut document = Document::from_text(id, "");
-        document.title = Some(title.to_owned());
-        document.readonly = true;
-        document.log = Some(Box::new(view));
         document
     }
 
@@ -1343,11 +1327,8 @@ impl Document {
             self.picture = Some(PictureState::Loading);
         }
     }
-    /// 返回文档的显示行数；差异标签是对齐以后的行数，日志标签是提交数。
+    /// 返回文档的显示行数；差异标签是对齐以后的行数。
     pub fn row_count(&self) -> usize {
-        if let Some(view) = &self.log {
-            return view.row_count();
-        }
         match &self.diff {
             // 末尾删掉一大段时左侧比右侧长，滚动范围取较长的一侧（见 `DiffView::scroll_rows`）。
             Some(view) => view.scroll_rows().max(1),

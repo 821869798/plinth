@@ -13,7 +13,7 @@ mod version;
 
 pub use config::{
     AutoSave, Backup, Config, FolderDrop, OptionAsMeta, RenderWhitespace, Saved, TextWidth,
-    ThemeChoice, WorktreeOpen, config_path,
+    ThemeChoice, config_path,
 };
 pub use font::{FontRequest, font_list, resolve_font, resolve_font_list};
 pub use json::Json;

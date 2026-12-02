@@ -116,11 +116,6 @@ fn copy_tree(
     Ok(())
 }
 
-/// 把 `from` 复制为 `to`：目录逐项递归复制，符号链接复制链接本身。
-pub(crate) fn copy_entry(from: &Path, to: &Path) -> io::Result<()> {
-    copy_item(from, to, copy_symlink, &Copying::default())
-}
-
 /// 把符号链接 `from` 复制为指向同一目标的符号链接 `to`。
 #[cfg(unix)]
 pub(crate) fn copy_symlink(from: &Path, to: &Path) -> io::Result<()> {

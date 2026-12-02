@@ -29,17 +29,12 @@ pub struct Changes {
     ///
     /// 为 `true` 时 `paths` 不完整（此后的路径不再记录），调用方应当整个重新扫描，不依赖 `paths`。
     pub rescan: bool,
-    /// 某个 `.git` 里的 `HEAD`、`index`、`packed-refs` 或 `refs/` 是否变了：提交、暂存、
-    /// 切换分支等操作，Git 模块据此刷新。
-    ///
-    /// 这些路径不在 `paths` 里。
-    pub git: bool,
 }
 
 impl Changes {
-    /// 是否没有任何变化：没有路径，`.git` 没变，也不需要重新扫描。
+    /// 是否没有任何变化：没有路径，也不需要重新扫描。
     pub fn is_empty(&self) -> bool {
-        self.paths.is_empty() && !self.rescan && !self.git
+        self.paths.is_empty() && !self.rescan
     }
 }
 
@@ -47,11 +42,8 @@ impl Changes {
 struct Pending {
     paths: HashSet<PathBuf>,
     rescan: bool,
-    git: bool,
     /// 是否超出了系统允许的监视数量且尚未告知用户。
     limit: bool,
-    /// 在打开的目录之外另外监视的公共 Git 目录。
-    git_dir: Option<PathBuf>,
     /// 收集到第一条变化后是否已唤醒过界面线程；在 [`Watcher::take`] 取走之前不再重复唤醒。
     woken: bool,
 }
@@ -59,13 +51,11 @@ struct Pending {
 impl Pending {
     /// 记录发生变化的路径 `paths`（`base` 是打开的目录）。
     fn add_paths(&mut self, base: &Path, paths: impl IntoIterator<Item = PathBuf>) {
-        // 已经要重新扫描时不再记录路径（反正用不上），只看 `.git` 是否变化。
+        if self.rescan {
+            return;
+        }
         for path in paths {
-            if git_state(&path) {
-                self.git = true;
-            } else if (self.git_dir.as_ref()).is_some_and(|dir| path.starts_with(dir)) {
-                // 公共 Git 目录里的其他文件不是打开的目录里的东西。
-            } else if !self.rescan && !hidden(base, &path) {
+            if !hidden(base, &path) {
                 self.paths.insert(path);
             }
         }
@@ -77,7 +67,7 @@ impl Pending {
 
     /// 是否该唤醒界面线程：有内容且这一批还没有唤醒过；返回 `true` 时记为已唤醒。
     fn wake_due(&mut self) -> bool {
-        let due = !self.woken && (self.rescan || self.git || self.limit || !self.paths.is_empty());
+        let due = !self.woken && (self.rescan || self.limit || !self.paths.is_empty());
         self.woken |= due;
         due
     }
@@ -89,7 +79,7 @@ impl Pending {
 pub struct Watcher {
     root: PathBuf,
     pending: Arc<Mutex<Pending>>,
-    inner: RecommendedWatcher,
+    _inner: RecommendedWatcher,
 }
 
 impl Watcher {
@@ -124,7 +114,7 @@ impl Watcher {
         Ok(Watcher {
             root: root.to_path_buf(),
             pending,
-            inner,
+            _inner: inner,
         })
     }
 
@@ -139,30 +129,6 @@ impl Watcher {
         std::mem::take(&mut pending.limit)
     }
 
-    /// 让监视跟上当前仓库的公共 Git 目录 `dir`：不在打开的目录里时（附属工作树、打开的是仓库的
-    /// 子目录）另外监视它，提交、分支这些状态都记在那里。监视不了时打开的目录照常监视。
-    pub fn watch_git_dir(&mut self, dir: Option<&Path>) {
-        let dir = dir.filter(|dir| !dir.starts_with(&self.root));
-        // 系统监视器改动时要等监视线程回复，而监视线程送通知时要拿这把锁：改动之前先放开，否则两边
-        // 互相等待。
-        let old = {
-            let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
-            if pending.git_dir.as_deref() == dir {
-                return;
-            }
-            std::mem::replace(&mut pending.git_dir, dir.map(Path::to_path_buf))
-        };
-        if let Some(old) = old {
-            let _ = self.inner.unwatch(&old);
-        }
-        if let Some(dir) = dir
-            && self.inner.watch(dir, RecursiveMode::Recursive).is_err()
-        {
-            let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
-            pending.git_dir = None;
-        }
-    }
-
     /// 返回被监视的根目录。
     pub fn root(&self) -> &Path {
         &self.root
@@ -174,33 +140,8 @@ impl Watcher {
         let mut paths: Vec<PathBuf> = pending.paths.drain().collect();
         paths.sort();
         let rescan = std::mem::take(&mut pending.rescan);
-        let git = std::mem::take(&mut pending.git);
         pending.woken = false;
-        Changes { paths, rescan, git }
-    }
-}
-
-/// `path` 是不是某个 `.git` 目录（打开的目录里可能有多个仓库）里记录仓库状态的文件：`HEAD`、
-/// `index`、`packed-refs`、`refs/` 下的文件，以及 `worktrees/<名字>/` 下各工作树自己的 `HEAD`、
-/// `index`。
-///
-/// `index.lock` 这类临时文件不算，操作完成时正式的文件会再变一次。
-fn git_state(path: &Path) -> bool {
-    let Some(git_dir) = path.ancestors().find(|dir| dir.ends_with(".git")) else {
-        return false;
-    };
-    let Ok(relative) = path.strip_prefix(git_dir) else {
-        return false;
-    };
-    let mut parts = relative.components().map(|c| c.as_os_str());
-    match parts.next().and_then(|c| c.to_str()) {
-        Some("HEAD" | "index" | "packed-refs") => parts.next().is_none(),
-        Some("worktrees") => {
-            let file = parts.nth(1).and_then(|c| c.to_str());
-            matches!(file, Some("HEAD" | "index")) && parts.next().is_none()
-        }
-        Some("refs") => !relative.to_string_lossy().ends_with(".lock"),
-        _ => false,
+        Changes { paths, rescan }
     }
 }
 
