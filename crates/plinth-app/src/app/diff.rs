@@ -25,7 +25,6 @@ use plinth_editor::diff_view::{Compared, DiffView, LEFT, RIGHT, ReadSelection, S
 use plinth_editor::{DocumentId, FoldCommand};
 use plinth_i18n::t;
 use plinth_render::Rect;
-use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
 use super::animation::{Clock, FOLD_ANIMATION};

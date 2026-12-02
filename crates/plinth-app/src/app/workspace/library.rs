@@ -1043,20 +1043,32 @@ fn folder_preview(root: &Path, folder: &Path, show_hidden: bool) -> Option<Folde
     reason = "笔记库只浏览本机目录，按字节上限读取缩略页"
 )]
 fn read_page(root: &Path, path: &Path) -> Option<Vec<PreviewLine>> {
-    let metadata = std::fs::symlink_metadata(path).ok()?;
-    if !metadata.is_file()
-        || crate::system::is_dataless(&metadata)
-        || !plinth_config::files::canonicalize(path).is_ok_and(|path| path.starts_with(root))
+    #[cfg(target_arch = "wasm32")]
     {
-        return None;
+        let meta = plinth_backend::fs::symlink_metadata(path).ok()?;
+        if !meta.is_file() || !plinth_config::files::canonicalize(path).is_ok_and(|p| p.starts_with(root)) {
+            return None;
+        }
+        let text = plinth_backend::fs::read_to_string(path).ok()?;
+        return Some(preview_lines(&text));
     }
-    let mut bytes = Vec::new();
-    File::open(path)
-        .ok()?
-        .take(PREVIEW_BYTES)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    Some(preview_lines(&String::from_utf8_lossy(&bytes)))
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let metadata = std::fs::symlink_metadata(path).ok()?;
+        if !metadata.is_file()
+            || crate::system::is_dataless(&metadata)
+            || !plinth_config::files::canonicalize(path).is_ok_and(|path| path.starts_with(root))
+        {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        File::open(path)
+            .ok()?
+            .take(PREVIEW_BYTES)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        Some(preview_lines(&String::from_utf8_lossy(&bytes)))
+    }
 }
 
 pub(crate) fn preview_lines(text: &str) -> Vec<PreviewLine> {

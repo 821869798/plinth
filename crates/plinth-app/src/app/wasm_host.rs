@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use plinth_config::{Config, ThemeChoice};
-use plinth_editor::{Editor, PreviewKind, PreviewMode};
+use plinth_editor::{DocumentId, Editor, PreviewKind, PreviewMode};
 use plinth_i18n::{Locale, LocaleChoice};
 use plinth_render::Renderer;
 use web_time::Instant;
@@ -21,6 +21,7 @@ use crate::layout::SettingsPage;
 pub struct WebApp {
     app: App,
     rgba: Vec<u8>,
+    last_active_doc: Option<DocumentId>,
 }
 
 impl WebApp {
@@ -77,6 +78,7 @@ impl WebApp {
                 doc.set_preview_mode(PreviewMode::Preview);
             }
         }
+        let initial_doc_id = app.editor.active().map(|d| d.id);
         app.relayout();
         app.request_redraw();
         app.redraw();
@@ -84,7 +86,23 @@ impl WebApp {
         Ok(Self {
             app,
             rgba: Vec::new(),
+            last_active_doc: initial_doc_id,
         })
+    }
+
+    fn sync_new_markdown_preview(&mut self) {
+        let current = self.app.editor.active().map(|d| d.id);
+        if current == self.last_active_doc {
+            return;
+        }
+        self.last_active_doc = current;
+        if let Some(doc) = self.app.editor.active()
+            && doc.reading.is_none()
+            && doc.preview_kind() == Some(PreviewKind::Markdown)
+            && doc.preview_mode() != PreviewMode::Preview
+        {
+            self.app.set_preview_mode(PreviewMode::Preview);
+        }
     }
 
     /// 调整画布逻辑尺寸与设备像素比，并触发重新排版与重绘。
@@ -102,6 +120,7 @@ impl WebApp {
 
     /// 立即绘制当前帧并返回 RGBA8 像素切片（长度 = `pixel_width * pixel_height * 4`）。
     pub fn paint_rgba(&mut self) -> &[u8] {
+        self.sync_new_markdown_preview();
         self.app.redraw();
         if let Some(renderer) = &self.app.frame.renderer
             && let Some(image) = renderer.image()

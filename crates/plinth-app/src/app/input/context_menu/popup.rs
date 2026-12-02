@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use winit::event::{KeyEvent, MouseButton};
+use winit::event::MouseButton;
 use winit::keyboard::{Key, NamedKey};
 
 use plinth_i18n::t;

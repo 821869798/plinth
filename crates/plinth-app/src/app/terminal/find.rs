@@ -10,7 +10,6 @@
 
 use web_time::{Duration, Instant};
 
-use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
 use plinth_editor::TextSearch;

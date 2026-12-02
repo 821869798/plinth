@@ -2,7 +2,7 @@
 
 use web_time::{Duration, Instant};
 
-use winit::event::{ElementState, KeyEvent};
+use winit::event::ElementState;
 use winit::keyboard::{Key, NamedKey};
 
 use super::*;
@@ -21,11 +21,6 @@ pub(crate) struct Taps {
 }
 
 impl App {
-    /// 记录按键事件 `event` 中单按的修饰键；连按两下时执行键位表中对应的命令。
-    pub(in crate::app) fn track_tap(&mut self, event: &KeyEvent) {
-        self.track_tap_key(event.state, &event.logical_key, event.repeat);
-    }
-
     /// 按状态与逻辑键记录单按的修饰键；连按两下时执行键位表中对应的命令。
     pub(in crate::app) fn track_tap_key(
         &mut self,
