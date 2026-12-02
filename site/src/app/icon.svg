@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <title>Plinth</title>
+  <rect x="52" y="52" width="920" height="920" rx="222" fill="#F6F5F1"/>
+  <path d="M 332 232 L 420 294 C 456 280 568 280 604 294 L 692 232 C 708 220 730 232 730 254 L 724 484 C 724 644 632 746 512 746 C 392 746 300 644 300 484 L 294 254 C 294 232 316 220 332 232 Z" fill="#16181D"/>
+  <circle cx="432" cy="408" r="68" fill="#F6F5F1"/>
+  <circle cx="592" cy="408" r="68" fill="#F6F5F1"/>
+  <circle cx="432" cy="408" r="32" fill="#16181D"/>
+  <circle cx="592" cy="408" r="32" fill="#16181D"/>
+  <path d="M 512 442 L 542 478 L 512 520 L 482 478 Z" fill="#E29A2B"/>
+  <rect x="312" y="766" width="400" height="36" rx="18" fill="#16181D"/>
+</svg>

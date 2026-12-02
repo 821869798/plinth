@@ -1,0 +1,17 @@
+/target/
+/fixtures/quiet-md/
+samples/
+.DS_Store
+release/out/
+/docs/*
+!/docs/public/
+.idea/
+.plinth/
+/references/
+site/node_modules/
+site/.next/
+site/out/
+site/tsconfig.tsbuildinfo
+site/.vercel/
+site/AGENTS.md
+site/.env*
