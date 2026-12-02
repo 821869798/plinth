@@ -5,6 +5,7 @@ samples/
 release/out/
 /docs/*
 !/docs/public/
+!/docs/ai-attribution.md
 .idea/
 .plinth/
 /references/
