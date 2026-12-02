@@ -10,6 +10,7 @@ homepage.workspace = true
 
 [dependencies]
 ropey.workspace = true
+web-time.workspace = true
 plinth-core.workspace = true
 plinth-preview.workspace = true
 plinth-render.workspace = true

@@ -668,6 +668,7 @@ impl Document {
                 bookmarks: &mut self.bookmarks,
                 whole: &mut self.whole,
                 marks: &mut self.marks,
+                attribution: &mut self.attribution,
                 parked: &mut self.parked,
             });
             typing &= transaction.kind == EditKind::Typing;
@@ -732,6 +733,7 @@ impl Document {
                 bookmarks: &mut self.bookmarks,
                 whole: &mut self.whole,
                 marks: &mut self.marks,
+                attribution: &mut self.attribution,
                 parked: &mut self.parked,
             };
             let result = if command == Command::Undo {

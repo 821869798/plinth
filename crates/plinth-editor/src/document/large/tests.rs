@@ -405,7 +405,7 @@ fn writing_out_fails_when_the_original_changed_meanwhile() {
     let (large, path) = open("changed-meanwhile", b"0123456789\n");
     let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
     std::io::Write::write_all(&mut &file, b"abcdefghij\n").unwrap();
-    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    let later = web_time::SystemTime::now() + std::time::Duration::from_secs(5);
     file.set_modified(later).unwrap();
     assert!(large.original_changed());
     let error = large.write_to(&mut Vec::new()).unwrap_err();
@@ -548,7 +548,7 @@ fn positions_inside_long_lines_are_indexed() {
 #[test]
 #[ignore]
 fn measure_large_file_editing() {
-    use std::time::Instant;
+    use web_time::Instant;
 
     use plinth_core::{Lines, Selection};
 

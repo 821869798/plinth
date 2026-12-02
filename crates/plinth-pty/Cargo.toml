@@ -17,6 +17,9 @@ plinth-emoji.workspace = true
 plinth-version.workspace = true
 unicode-width.workspace = true
 vte.workspace = true
+web-time.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 libc.workspace = true
 
 # Windows 上的伪终端（ConPTY）、进程和作业对象。

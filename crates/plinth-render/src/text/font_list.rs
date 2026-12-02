@@ -52,7 +52,13 @@ impl FontSpec {
     /// 返回 `None` 时调用方退回内置候选。
     pub(crate) fn resolve(&self) -> Option<FontFile> {
         match self {
-            FontSpec::Path(path) => path.is_file().then(|| FontFile::first(path.clone())),
+            FontSpec::Path(path) => {
+                if super::face::web_font_data(path).is_some() || path.is_file() {
+                    Some(FontFile::first(path.clone()))
+                } else {
+                    None
+                }
+            }
             FontSpec::Name(name) => resolve_name(name.trim()),
         }
     }
@@ -145,8 +151,27 @@ fn file_is_monospace(file: &FontFile) -> bool {
     select(&data, file.postscript.as_deref()).is_some_and(|selected| is_monospace(&selected.font))
 }
 
+#[cfg(target_arch = "wasm32")]
+fn list() -> Vec<FontFamily> {
+    [
+        ("Inter", false, "web-font://ui"),
+        ("JetBrains Mono", true, "web-font://mono"),
+    ]
+    .into_iter()
+    .filter_map(|(name, monospace, path)| {
+        let p = std::path::Path::new(path);
+        super::face::web_font_data(p)?;
+        Some(FontFamily {
+            name: name.to_owned(),
+            monospace,
+            file: FontFile::first(p),
+        })
+    })
+    .collect()
+}
+
 /// 返回字体目录下各字体文件中的字族。
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
 fn list() -> Vec<FontFamily> {
     let paths = super::font_path::font_index().iter().map(|(_, path)| path);
     scan(paths)

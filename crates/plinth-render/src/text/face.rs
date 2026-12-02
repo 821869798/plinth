@@ -3,10 +3,12 @@
 //! 负责按需映射或读取字体文件（[`load`]），在字体集合中按 PostScript 名选择字体或命名实例
 //! （[`select`]），以及按字重偏移打开单个 [`Face`]。
 
+use std::collections::BTreeMap;
+#[cfg(not(target_arch = "wasm32"))]
 use std::fs::{File, Metadata};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
-use std::time::SystemTime;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use web_time::SystemTime;
 
 use swash::{CacheKey, FontRef, StringId};
 
@@ -267,6 +269,18 @@ fn sibling(file: &FontFile, font: &FontRef, shift: f32) -> Option<(FontFile, f32
     let (stretch, own, style) = font.attributes().parts();
     let own = f32::from(own.0);
     let wanted = own + shift;
+    if let Some(s) = file.path.to_str() {
+        let bold_path = match s {
+            "web-font://ui" if shift >= MIN_BOLD_GAIN => Some("web-font://ui-bold"),
+            "web-font://mono" if shift >= MIN_BOLD_GAIN => Some("web-font://mono-bold"),
+            _ => None,
+        };
+        if let Some(p) = bold_path
+            && web_font_data(Path::new(p)).is_some()
+        {
+            return Some((FontFile::first(p), 300.0));
+        }
+    }
     let prefix = name_prefix(&file.path)?;
     let mut best: Option<(FontFile, f32)> = None;
     for entry in std::fs::read_dir(file.path.parent()?).ok()?.flatten() {
@@ -523,14 +537,70 @@ pub(crate) fn postscript_name(font: &FontRef) -> Option<String> {
     Some(name.chars().collect())
 }
 
+/// 浏览器（`wasm32`）环境中预注册的字体槽位。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum WebFontRole {
+    /// 界面及正文常规字体。
+    Ui,
+    /// 界面及正文粗体。
+    UiBold,
+    /// 界面及正文斜体。
+    UiItalic,
+    /// 等宽常规字体。
+    Mono,
+    /// 等宽粗体。
+    MonoBold,
+    /// 等宽斜体。
+    MonoItalic,
+    /// 中日韩后备字体。
+    FallbackCjk,
+    /// 数学公式字体。
+    Math,
+}
+
+impl WebFontRole {
+    pub(crate) const fn virtual_path(self) -> &'static str {
+        match self {
+            WebFontRole::Ui => "web-font://ui",
+            WebFontRole::UiBold => "web-font://ui-bold",
+            WebFontRole::UiItalic => "web-font://ui-italic",
+            WebFontRole::Mono => "web-font://mono",
+            WebFontRole::MonoBold => "web-font://mono-bold",
+            WebFontRole::MonoItalic => "web-font://mono-italic",
+            WebFontRole::FallbackCjk => "web-font://cjk",
+            WebFontRole::Math => "web-font://math",
+        }
+    }
+}
+
+static WEB_FONTS: OnceLock<Mutex<BTreeMap<&'static str, Arc<FontData>>>> = OnceLock::new();
+
+/// 向渲染器注册一份已加载到内存中的 Web 字体字节，供虚拟路径 `web-font://*` 使用。
+pub fn register_web_font(role: WebFontRole, bytes: Vec<u8>) {
+    let map = WEB_FONTS.get_or_init(|| Mutex::new(BTreeMap::new()));
+    let mut guard = map.lock().unwrap_or_else(PoisonError::into_inner);
+    guard.insert(role.virtual_path(), Arc::new(FontData::Owned(bytes)));
+}
+
+pub(crate) fn web_font_data(path: &Path) -> Option<Arc<FontData>> {
+    let key = path.to_str()?;
+    if !key.starts_with("web-font://") {
+        return None;
+    }
+    let map = WEB_FONTS.get()?;
+    let guard = map.lock().unwrap_or_else(PoisonError::into_inner);
+    guard.get(key).cloned()
+}
+
 /// 字体文件的内容：当前用户无法修改的文件映射进内存，其余的读进内存，见 [`load`]。
 pub(crate) enum FontData {
     /// 映射的文件。
+    #[cfg(not(target_arch = "wasm32"))]
     Mapped(memmap2::Mmap),
     /// 读进内存的文件内容。
     ///
     /// Windows 上被映射的文件其他进程无法修改，因此总是映射，不使用该变体。
-    #[cfg_attr(not(unix), allow(dead_code))]
+    #[cfg_attr(not(any(unix, target_arch = "wasm32")), allow(dead_code))]
     Owned(Vec<u8>),
 }
 
@@ -539,6 +609,7 @@ impl std::ops::Deref for FontData {
 
     fn deref(&self) -> &[u8] {
         match self {
+            #[cfg(not(target_arch = "wasm32"))]
             FontData::Mapped(map) => map,
             FontData::Owned(bytes) => bytes,
         }
@@ -547,6 +618,7 @@ impl std::ops::Deref for FontData {
 
 /// 一份字体文件内容的来源：路径、长度和修改时间都相同时是同一份内容。
 #[derive(PartialEq)]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(super) struct Source {
     pub(super) path: PathBuf,
     /// 文件的长度（字节）。
@@ -558,6 +630,7 @@ pub(super) struct Source {
 /// 进程中正在使用的字体文件内容：同一个文件只保留一份，各字重、各字号和各窗口共用。
 ///
 /// 只持有弱引用：最后一个使用者释放后内容随之释放，留下的空项在下一次载入时清除。
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(super) static LOADED: Mutex<Vec<(Source, Weak<FontData>)>> = Mutex::new(Vec::new());
 
 /// 返回字体文件 `path` 的内容；无法读取时返回 `None`。
@@ -568,34 +641,45 @@ pub(super) static LOADED: Mutex<Vec<(Source, Weak<FontData>)>> = Mutex::new(Vec:
 /// 无法修改的文件（见 [`is_modifiable`]），与其他进程共用系统的页缓存，只有访问过的页占用
 /// 内存；当前用户可以修改的字体可能在使用中被替换或截断，读进内存。
 pub(crate) fn load(path: &Path) -> Option<Arc<FontData>> {
-    let file = File::open(path).ok()?;
-    let metadata = file.metadata().ok()?;
-    let source = Source {
-        path: path.to_owned(),
-        len: metadata.len(),
-        modified: metadata.modified().ok(),
-    };
-    let lock = || LOADED.lock().unwrap_or_else(PoisonError::into_inner);
-    let in_use = |loaded: &[(Source, Weak<FontData>)]| {
-        let (_, data) = loaded.iter().find(|(known, _)| *known == source)?;
-        data.upgrade()
-    };
-    if let Some(data) = in_use(&lock()) {
+    if let Some(data) = web_font_data(path) {
         return Some(data);
     }
-    // 读取时不持有锁：读一个大文件期间，其他线程仍可以载入别的字体。
-    let data = Arc::new(read(&file, &metadata)?);
-    let mut loaded = lock();
-    loaded.retain(|(_, data)| data.strong_count() > 0);
-    // 读取期间另一个线程载入了同一个文件：改用已登记的那一份。
-    if let Some(data) = in_use(&loaded) {
-        return Some(data);
+    #[cfg(target_arch = "wasm32")]
+    {
+        None
     }
-    loaded.push((source, Arc::downgrade(&data)));
-    Some(data)
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let file = File::open(path).ok()?;
+        let metadata = file.metadata().ok()?;
+        let source = Source {
+            path: path.to_owned(),
+            len: metadata.len(),
+            modified: metadata.modified().ok(),
+        };
+        let lock = || LOADED.lock().unwrap_or_else(PoisonError::into_inner);
+        let in_use = |loaded: &[(Source, Weak<FontData>)]| {
+            let (_, data) = loaded.iter().find(|(known, _)| *known == source)?;
+            data.upgrade()
+        };
+        if let Some(data) = in_use(&lock()) {
+            return Some(data);
+        }
+        // 读取时不持有锁：读一个大文件期间，其他线程仍可以载入别的字体。
+        let data = Arc::new(read(&file, &metadata)?);
+        let mut loaded = lock();
+        loaded.retain(|(_, data)| data.strong_count() > 0);
+        // 读取期间另一个线程载入了同一个文件：改用已登记的那一份。
+        if let Some(data) = in_use(&loaded) {
+            return Some(data);
+        }
+        loaded.push((source, Arc::downgrade(&data)));
+        Some(data)
+    }
 }
 
 /// 读取或映射 `file` 的内容，`metadata` 是该文件的信息；失败时返回 `None`。
+#[cfg(not(target_arch = "wasm32"))]
 fn read(file: &File, metadata: &Metadata) -> Option<FontData> {
     #[cfg(unix)]
     if modifiable(metadata) {
@@ -635,6 +719,7 @@ pub(super) fn is_modifiable(owner: u32, mode: u32, user: u32) -> bool {
 }
 
 /// 把 `file` 以只读方式映射进内存；映射失败时返回 `None`。
+#[cfg(not(target_arch = "wasm32"))]
 #[allow(unsafe_code)]
 fn map(file: &File) -> Option<memmap2::Mmap> {
     // SAFETY: `file` 是调用方持有的有效文件句柄，映射为只读。映射期间文件内容必须保持不变：

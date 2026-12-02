@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use std::io::{self, Write};
 #[cfg(unix)]
 use std::os::fd::{AsRawFd, OwnedFd};
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use plinth_pty::Terminal;
 use plinth_pty::protocol::{

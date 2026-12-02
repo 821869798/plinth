@@ -548,6 +548,9 @@ fn first_opened(files: &[FontFile], shift: i16) -> Option<(Face, FontFile)> {
 /// `X[wght].ttf` → `X-Italic[wght].ttf`，`consola.ttf` → `consolai.ttf`，`.ttc` 集合中
 /// `Menlo-Regular` → `Menlo-Italic`。都没有时才按字族名向系统查询（macOS 上一次约几毫秒）。
 fn italic_candidates(file: &FontFile, face: &Face) -> Vec<FontFile> {
+    if file.path.to_str() == Some("web-font://mono") {
+        return vec![FontFile::first("web-font://mono-italic")];
+    }
     let mut out = Vec::new();
     let path = &file.path;
     let (Some(stem), Some(ext)) = (
@@ -611,6 +614,7 @@ fn family_name(font: &FontRef) -> Option<String> {
 ///
 /// 通过 `fc-match` 命令查询，不链接 fontconfig 库。没有 `fc-match`、查询失败或给出的文件不存在
 /// 时返回 `None`。
+#[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
 fn fontconfig(pattern: &str) -> Option<FontFile> {
     let output = std::process::Command::new("fc-match")
         .args(["--format", "%{file}\n%{postscriptname}", pattern])
@@ -634,6 +638,7 @@ fn fontconfig(pattern: &str) -> Option<FontFile> {
 /// `fc-match -s` 的结果按用户的偏好排序，排在最前的不一定含有查询的语言的文字：用户把不含
 /// 汉字的字体强制绑定到 `sans-serif` 时，它在 `lang=zh-cn` 的查询中同样排第一。没有 `fc-match`
 /// 或查询失败时返回空列表。
+#[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
 fn fontconfig_sorted(pattern: &str) -> Vec<FontFile> {
     let output = std::process::Command::new("fc-match")
         .args([
@@ -654,6 +659,7 @@ fn fontconfig_sorted(pattern: &str) -> Vec<FontFile> {
 
 /// 解析 [`fontconfig_sorted`] 的输出：每个字体两行，依次是文件路径和 PostScript 名；只保留存在的
 /// 文件。
+#[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
 fn parse_sorted_fonts(text: &str) -> Vec<FontFile> {
     let lines: Vec<&str> = text.split('\n').collect();
     lines
@@ -710,10 +716,13 @@ impl Choices {
     ///
     /// 都不含 `probe` 时返回第一个能打开的字体，都打不开时返回 `None`。`shift` 是字重的偏移。
     fn open(&self, shift: i16) -> Option<(Face, FontFile)> {
+        #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
         let asked = self
             .query
             .as_deref()
             .map_or_else(Vec::new, fontconfig_sorted);
+        #[cfg(not(all(unix, not(target_os = "macos"), not(target_arch = "wasm32"))))]
+        let asked: Vec<FontFile> = Vec::new();
         let mut first = None;
         let faces = asked.iter().chain(&self.files);
         for (face, file) in
@@ -754,7 +763,20 @@ impl Candidates {
         let paths = |list: &[&str]| -> Vec<FontFile> {
             list.iter().copied().map(FontFile::first).collect()
         };
-        if cfg!(target_os = "macos") {
+        if cfg!(target_arch = "wasm32") {
+            let paths = |list: &[&str]| -> Vec<FontFile> {
+                list.iter().copied().map(FontFile::first).collect()
+            };
+            mono.extend(paths(&["web-font://mono"]));
+            ui_paths.extend(paths(&["web-font://ui"]));
+            Candidates {
+                mono,
+                ui: ui_paths,
+                math: paths(&["web-font://math"]),
+                fallbacks: vec![Choices::files(paths(&["web-font://cjk"]))],
+                emoji: usize::MAX,
+            }
+        } else if cfg!(target_os = "macos") {
             mono.extend(user_fonts("JetBrainsMono-Regular.ttf"));
             mono.extend(user_fonts("JetBrainsMono[wght].ttf"));
             mono.extend(paths(&[
@@ -826,26 +848,26 @@ impl Candidates {
                 emoji: 2,
             }
         } else {
-            // Linux 先查询 fontconfig：它记录了发行版安装字体的位置，也按用户设置的偏好选择；没有
-            // fontconfig 的精简系统再试后面这些常见的位置。等宽字体和界面字体启动时就要用到，因此
-            // 同时查询（各约几毫秒），中文和 emoji 的后备字体到第一次用到时再查。应用指定了语言时，
-            // 等宽字体和界面字体也按该语言选，因为 fontconfig 默认按系统语言选。
-            let language = app_language().map_or_else(String::new, |lang| format!(":lang={lang}"));
-            let (asked_mono, asked_ui) = std::thread::scope(|scope| {
-                let ui = scope.spawn(|| fontconfig(&format!("sans-serif{language}")));
-                (
-                    fontconfig(&format!("monospace{language}")),
-                    ui.join().ok().flatten(),
-                )
-            });
-            mono.extend(asked_mono);
+            #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
+            {
+                let language =
+                    app_language().map_or_else(String::new, |lang| format!(":lang={lang}"));
+                let (asked_mono, asked_ui) = std::thread::scope(|scope| {
+                    let ui = scope.spawn(|| fontconfig(&format!("sans-serif{language}")));
+                    (
+                        fontconfig(&format!("monospace{language}")),
+                        ui.join().ok().flatten(),
+                    )
+                });
+                mono.extend(asked_mono);
+                ui_paths.extend(asked_ui);
+            }
             mono.extend(paths(&[
                 "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
                 "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
                 "/usr/share/fonts/liberation/LiberationMono-Regular.ttf",
             ]));
-            ui_paths.extend(asked_ui);
             ui_paths.extend(paths(&[
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                 "/usr/share/fonts/TTF/DejaVuSans.ttf",

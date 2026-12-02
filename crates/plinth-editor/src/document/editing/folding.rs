@@ -709,6 +709,8 @@ pub(crate) struct Tracked<'a> {
     pub whole: &'a mut WholeLines,
     /// 需要随修改移动的模态编辑层的标记与修改列表。
     pub marks: &'a mut Marks,
+    /// 需要随修改同步平移、拆分的 AI 归属区间表。
+    pub attribution: &'a mut plinth_core::attribution::AttributionMap,
     /// 需要随修改移动的、其他窗格里的视图状态。
     pub parked: &'a mut super::Parked,
 }
@@ -735,9 +737,12 @@ impl EditBuffer for Tracked<'_> {
             let end = (start + removed).min(self.text.end_pos());
             (self.text.line_of(start), self.text.line_of(end))
         });
+        let inserted_chars = inserted.chars().count();
         if !self.marks.is_empty() {
-            self.marks
-                .edit(&*self.text, start, removed, inserted.chars().count());
+            self.marks.edit(&*self.text, start, removed, inserted_chars);
+        }
+        if !self.attribution.is_empty() {
+            self.attribution.apply_edit(start, removed, inserted_chars);
         }
         let parked_lines = (!self.parked.is_empty()).then(|| {
             let first = self.text.line_of(start);
@@ -777,7 +782,12 @@ impl EditBuffer for Tracked<'_> {
     fn replace_each(&mut self, changes: &[(usize, usize, &str)]) {
         let marked = !self.bookmarks.is_empty() || !self.whole.lines.is_empty();
         let parked = !self.parked.is_empty();
-        if self.folds.is_empty() && self.folds.wrap.is_none() && !marked && !parked {
+        if self.folds.is_empty()
+            && self.folds.wrap.is_none()
+            && !marked
+            && !parked
+            && self.attribution.is_empty()
+        {
             // 整批修改不逐处调整列索引，全部丢弃。
             self.whole.forget();
             self.text.replace_each(changes);

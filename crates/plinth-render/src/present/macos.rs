@@ -5,7 +5,7 @@
 
 #![allow(unsafe_code)] // IOSurface 的裸指针和 Objective-C 消息发送
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};

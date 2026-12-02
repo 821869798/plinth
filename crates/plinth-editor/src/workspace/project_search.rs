@@ -23,14 +23,28 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError, atomic::Ordering::Relaxed};
+#[cfg(not(target_arch = "wasm32"))]
 use std::thread;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
+#[cfg(not(target_arch = "wasm32"))]
 use ignore::WalkState;
+#[cfg(not(target_arch = "wasm32"))]
 use ignore::overrides::{Override, OverrideBuilder};
 use memchr::{memchr_iter, memchr2_iter};
 use plinth_core::Lines;
 use ropey::Rope;
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum WalkState {
+    Continue,
+    Quit,
+}
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone, Default)]
+pub(super) struct Override;
 
 use crate::document::editing::search::{
     Matcher, Options, Pattern, Search, count_chars, joined, unescape,
@@ -38,7 +52,10 @@ use crate::document::editing::search::{
 use crate::document::encoding::{UTF8_BOM, decode, utf16_text};
 use crate::document::large::{LINE_CAP, visible_len};
 use crate::document::{BINARY_SNIFF, Document, OPEN_LIMIT, looks_binary};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::workspace::tree::{is_listed_file, natural_cmp, walker, walker_with_ignored};
+#[cfg(target_arch = "wasm32")]
+use crate::workspace::tree::natural_cmp;
 use crate::{DocumentId, LARGE_FILE};
 
 /// 最多记录的匹配数（处）；达到后停止搜索，并提示结果不全。
@@ -578,7 +595,14 @@ fn path_cmp(a: &str, b: &str) -> Ordering {
 ///
 /// 某个 glob 语法有误时，返回带「包含」或「排除」前缀的说明。
 fn globs(root: &Path, include: &str, exclude: &str) -> Result<Override, String> {
-    let mut builder = OverrideBuilder::new(root);
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (root, include, exclude);
+        Ok(Override)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let mut builder = OverrideBuilder::new(root);
 
     for (text, prefix, include) in [(include, "", true), (exclude, "!", false)] {
         for pattern in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
@@ -602,9 +626,10 @@ fn globs(root: &Path, include: &str, exclude: &str) -> Result<Override, String> 
                 })?;
             }
         }
-    }
+        }
 
-    builder.build().map_err(|e| e.to_string())
+        builder.build().map_err(|e| e.to_string())
+    }
 }
 
 #[cfg(test)]

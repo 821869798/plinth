@@ -7,17 +7,29 @@
 //! 收发各用一个带锁的队列而不用 `std::sync::mpsc`：通道每种元素类型都要带上一整套实现，本模块的
 //! 用法简单，自己实现的代码更少。
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::collections::VecDeque;
-use std::io::{self, Read, Write};
+use std::io;
+#[cfg(not(target_arch = "wasm32"))]
+use std::io::{Read, Write};
 use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
 use std::process::{Command, Stdio};
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+#[cfg(not(target_arch = "wasm32"))]
 use std::thread;
 
-use crate::protocol::{Decoder, FromHelper, Message, ToHelper};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::protocol::Decoder;
+use crate::protocol::{FromHelper, ToHelper};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::protocol::Message;
 
 /// 待写给辅助进程的字节。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct Outbox {
     /// 待写的字节。
@@ -27,6 +39,7 @@ struct Outbox {
 }
 
 /// 收到的消息。
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct Inbox {
     /// 收到的消息，先进先出。
@@ -35,6 +48,7 @@ struct Inbox {
     closed: bool,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -42,11 +56,16 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// 和一个辅助进程的连接。
 ///
 /// 丢弃连接时关闭辅助进程的 stdin，辅助进程挂断所有终端后退出。
+#[cfg(not(target_arch = "wasm32"))]
 pub struct Client {
     outbox: Arc<(Mutex<Outbox>, Condvar)>,
     inbox: Arc<Mutex<Inbox>>,
     woken: Arc<AtomicBool>,
 }
+
+/// 浏览器（`wasm32`）占位连接：无本地伪终端。
+#[cfg(target_arch = "wasm32")]
+pub struct Client;
 
 /// [`Client::poll`] 的结果。
 #[derive(Debug)]
@@ -59,6 +78,27 @@ pub enum Poll {
     Closed,
 }
 
+#[cfg(target_arch = "wasm32")]
+impl Client {
+    /// 网页端不支持打开本机伪终端，始终返回 [`io::ErrorKind::Unsupported`]。
+    ///
+    /// # Errors
+    ///
+    /// 总是返回 `Unsupported`。
+    pub fn start(_program: &Path, _wake: impl Fn() + Send + 'static) -> io::Result<Client> {
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    }
+
+    /// 网页端占位：不发送消息。
+    pub fn send(&self, _message: &ToHelper) {}
+
+    /// 网页端占位：始终视为已断开。
+    pub fn poll(&self) -> Poll {
+        Poll::Closed
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 impl Client {
     /// 启动 `program`（辅助进程 `plinth-pty`），收到消息时在读线程里调用 `wake`。
     ///
@@ -144,6 +184,7 @@ impl Client {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Drop for Client {
     fn drop(&mut self) {
         // 写线程写完剩下的字节就退出，辅助进程的 stdin 随之关闭，挂断终端后退出，读线程回收它。
@@ -156,6 +197,7 @@ impl Drop for Client {
 /// 写线程：有字节就整批写出去。
 ///
 /// 连接已经关闭，或者写不进去（辅助进程不在了）时返回。
+#[cfg(not(target_arch = "wasm32"))]
 fn write_messages(mut stdin: impl Write, outbox: &(Mutex<Outbox>, Condvar)) {
     let (outbox, ready) = outbox;
     loop {
@@ -183,6 +225,7 @@ fn write_messages(mut stdin: impl Write, outbox: &(Mutex<Outbox>, Condvar)) {
 /// 读线程：把辅助进程发来的字节拼成消息放进队列，每批唤醒一次事件循环。
 ///
 /// 辅助进程退出、数据不对时返回。
+#[cfg(not(target_arch = "wasm32"))]
 fn read_messages(mut stdout: impl Read, inbox: &Mutex<Inbox>, woken: &AtomicBool, wake: &dyn Fn()) {
     let mut decoder = Decoder::default();
     // 一次读 64 KiB：辅助进程一轮发的消息通常远小于它，读的次数少。

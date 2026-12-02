@@ -691,12 +691,12 @@ mod composite_bench {
         };
         let area = IRect::new(0, 0, w as i32, h as i32);
         let (area, layer) = c.copy(area);
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         for _ in 0..10 {
             c.blend_layer(area, &layer, 0.6, 0.97, 24.0);
         }
         println!("缩放合成 {:?}", start.elapsed() / 10);
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         for _ in 0..10 {
             c.blend_layer(area, &layer, 0.6, 1.0, 24.0);
         }
@@ -711,7 +711,7 @@ mod composite_bench {
         };
         let rarea = IRect::new(0, 0, rw as i32, rh as i32);
         let (rarea, rlayer) = rc.copy(rarea);
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         for _ in 0..10 {
             rc.blend_layer_at(
                 rarea,
@@ -725,7 +725,7 @@ mod composite_bench {
             );
         }
         println!("Retina 1800x2160 不透明缩放 {:?}", start.elapsed() / 10);
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         for _ in 0..10 {
             rc.blend_layer_at(
                 rarea,

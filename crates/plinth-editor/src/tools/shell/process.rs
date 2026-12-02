@@ -1,13 +1,22 @@
 //! 运行外部程序：写入标准输入，同时收集标准输出和标准错误；超时或取消时连同它启动的子进程
 //! 一起终止。
 
-use std::io::{self, Read, Write};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::io;
+#[cfg(not(target_arch = "wasm32"))]
+use std::io::{Read, Write};
+use std::process::{Command, ExitStatus};
+#[cfg(not(target_arch = "wasm32"))]
+use std::process::{Child, Stdio};
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, PoisonError};
+#[cfg(not(target_arch = "wasm32"))]
 use std::thread;
-use std::time::{Duration, Instant};
+use web_time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
+use web_time::Instant;
 
 use plinth_i18n::t;
 
@@ -21,6 +30,7 @@ const GRACE: Duration = Duration::from_millis(200);
 const SPAWN_TRIES: u32 = 5;
 
 /// 程序的运行结果：退出状态和捕获的输出。
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 #[derive(Debug)]
 pub(crate) struct Output {
     /// 程序的退出状态。
@@ -108,6 +118,7 @@ impl Cancel {
 ///
 /// 程序文件刚写完时，同时启动的另一个进程可能在 exec 之前仍继承着它的可写描述符。这种占用
 /// 只持续片刻，不能当作程序无法运行。
+#[cfg(not(target_arch = "wasm32"))]
 fn spawn(command: &mut Command) -> std::io::Result<Child> {
     /// Unix 上 `ETXTBSY` 的错误码。
     const TEXT_BUSY: i32 = 26;
@@ -144,13 +155,32 @@ pub(crate) fn run(
 pub(crate) type Watch = Arc<dyn Fn(&[u8]) + Send + Sync>;
 
 /// 和 [`run`] 相同，另外把运行途中读到的输出随时交给 `watch`。
-pub(crate) fn run_watched(
-    command: &mut Command,
-    input: Vec<u8>,
-    timeout: Duration,
-    cancel: &Cancel,
-    watch: Option<Watch>,
-) -> Result<Output, RunError> {
+    pub(crate) fn run_watched(
+        command: &mut Command,
+        input: Vec<u8>,
+        timeout: Duration,
+        cancel: &Cancel,
+        watch: Option<Watch>,
+    ) -> Result<Output, RunError> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (command, input, timeout, cancel, watch);
+            return Err(RunError::Spawn(io::Error::from(io::ErrorKind::Unsupported)));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            run_watched_native(command, input, timeout, cancel, watch)
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn run_watched_native(
+        command: &mut Command,
+        input: Vec<u8>,
+        timeout: Duration,
+        cancel: &Cancel,
+        watch: Option<Watch>,
+    ) -> Result<Output, RunError> {
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(command, 0);
     // Windows 上图形程序启动命令行工具时，默认会弹出控制台窗口；`CREATE_NO_WINDOW`（0x0800_0000）
@@ -273,6 +303,7 @@ pub(crate) fn run_watched(
 /// 读取管道直到关闭，最多读 [`MAX_OUTPUT`] 字节，返回已读到的内容；每读到一段先交给 `watch`。
 ///
 /// 超过上限时设置 `too_large` 并终止进程组 `pid`。
+#[cfg(not(target_arch = "wasm32"))]
 fn read_capped(
     mut pipe: impl Read,
     pid: u32,
@@ -316,8 +347,11 @@ fn kill_group(pid: u32) {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+fn kill_group(_pid: u32) {}
+
 /// 用 `taskkill /T /F` 终止进程 `pid` 及其启动的全部子进程。
-#[cfg(not(unix))]
+#[cfg(all(not(unix), not(target_arch = "wasm32")))]
 fn kill_group(pid: u32) {
     let mut command = Command::new("taskkill");
     command

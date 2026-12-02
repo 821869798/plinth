@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::{Command, DocumentId};
-use std::time::Instant;
+use web_time::Instant;
 
 /// 在临时文档上重复插入，打印每次插入的平均耗时（毫秒）。
 ///

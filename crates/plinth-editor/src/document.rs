@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
+use plinth_core::attribution::{AttributionMap, Contributor};
 use plinth_core::edit::{EditKind, Transaction};
 use plinth_core::selection::merge;
 use plinth_core::text::{Aligned, CellLayout, ColumnWidths, Columns};
@@ -54,6 +55,7 @@ pub use preview::TabSurface;
 mod tests;
 
 use disk::load;
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use plinth_config::files::sync_dir;
 
 /// 打开文件失败的原因。
@@ -516,6 +518,10 @@ pub struct Document {
     pub(crate) bookmarks: Bookmarks,
     /// 模态编辑层的标记与修改列表；文本变化时随之移动。
     pub(crate) marks: Marks,
+    /// 文档的 AI / 外部来源归属区间（`char` 偏移）；随每次编辑实时平移与拆分。
+    pub attribution: AttributionMap,
+    /// 归属元数据是否发生了尚未持久化到 `.plinth/attribution/` 的改动。
+    pub attribution_dirty: bool,
     /// 其他窗格里这个文档的视图状态；文本变化时随之移动。
     pub(crate) parked: Parked,
     /// CSV、TSV 按列对齐时每一列的起始位置，按（版本、Tab 宽度）缓存。
@@ -621,6 +627,8 @@ impl Document {
             folds: Folds::default(),
             bookmarks: Bookmarks::default(),
             marks: Marks::default(),
+            attribution: AttributionMap::default(),
+            attribution_dirty: false,
             parked: Parked::default(),
             columns: None,
             column_widths: None,
@@ -1215,6 +1223,7 @@ impl Document {
             bookmarks: &mut self.bookmarks,
             whole: &mut self.whole,
             marks: &mut self.marks,
+            attribution: &mut self.attribution,
             parked: &mut self.parked,
         });
         self.selection = transaction.after.clamped(self.text.end_pos());
@@ -1437,6 +1446,32 @@ impl Document {
         transaction.extra_after = others(&mapped, after);
         self.apply(transaction);
         true
+    }
+
+    /// 用从磁盘加载的归属映射表替换文档当前记录，并重置未保存标记。
+    pub fn set_attribution(&mut self, map: AttributionMap) {
+        self.attribution = map;
+        self.attribution_dirty = false;
+    }
+
+    /// 将字符区间 `range` 标记为指定贡献者，并标为待持久化。
+    pub fn mark_attribution(&mut self, range: Range<usize>, contributor: Contributor) {
+        if range.start >= range.end {
+            return;
+        }
+        let text = self.text.rope().map(|rope| rope.to_string());
+        self.attribution
+            .mark_range(range, contributor, None, None, text.as_deref());
+        self.attribution_dirty = true;
+    }
+
+    /// 清除字符区间 `range` 内的归属标记（恢复为人类撰写），并标为待持久化。
+    pub fn clear_attribution(&mut self, range: Range<usize>) {
+        if range.start >= range.end || self.attribution.is_empty() {
+            return;
+        }
+        self.attribution.clear_range(range);
+        self.attribution_dirty = true;
     }
 }
 

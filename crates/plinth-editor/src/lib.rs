@@ -22,6 +22,14 @@ mod workspace;
 #[cfg(test)]
 mod test_util;
 
+/// 返回当前进程号；`wasm32` 单进程环境下返回固定值 `1`（避免 `std::process::id` 在 wasm 上 panic）。
+pub(crate) fn process_id() -> u32 {
+    #[cfg(target_arch = "wasm32")]
+    return 1;
+    #[cfg(not(target_arch = "wasm32"))]
+    return std::process::id();
+}
+
 /// 文档的标识，在同一个 [`Editor`] 内唯一。
 ///
 /// 界面按（文档、版本）缓存绘制结果，因此标识在进程内不会复用。

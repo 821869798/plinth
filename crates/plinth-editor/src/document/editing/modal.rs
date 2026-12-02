@@ -4,7 +4,7 @@
 //! [`Document::apply`]，并提供按文本行之外的单位（已折叠的区域、显示行）查询位置的方法。
 
 use std::ops::Range;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use plinth_core::edit::EditKind;
 use plinth_core::{Change, Lines, Selection, Transaction};

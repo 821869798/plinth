@@ -12,13 +12,16 @@ homepage.workspace = true
 plinth-emoji.workspace = true
 winit.workspace = true
 swash.workspace = true
+web-time.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 memmap2.workspace = true
 
 # 判断字体文件的属主是否为当前用户（`geteuid`）。
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
-[target.'cfg(not(target_os = "macos"))'.dependencies]
+[target.'cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))'.dependencies]
 softbuffer = "0.4"
 
 # Windows：呈现后调用 `GdiFlush`，等窗口缓冲复制到窗口。

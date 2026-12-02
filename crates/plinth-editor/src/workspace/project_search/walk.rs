@@ -109,9 +109,12 @@ impl Walk {
     ///
     /// 文件读取和匹配是主要开销，因此由多个线程并行处理。
     pub(super) fn run(self: Arc<Self>, sender: Sender<Message>) {
+        #[cfg(not(target_arch = "wasm32"))]
         let threads = thread::available_parallelism()
             .map_or(2, |n| n.get())
             .min(MAX_THREADS);
+        #[cfg(target_arch = "wasm32")]
+        let threads = 1;
         let queue = Arc::new(Queue::default());
 
         let helpers = {
@@ -126,6 +129,50 @@ impl Walk {
             })
         };
 
+        #[cfg(target_arch = "wasm32")]
+        let paths: Vec<PathBuf> = {
+            fn collect_vfs(dir: &Path, out: &mut Vec<PathBuf>) {
+                let Ok(entries) = plinth_backend::fs::read_dir(dir) else {
+                    return;
+                };
+                for entry in entries.flatten() {
+                    let Some(name) = entry.name.to_str() else {
+                        continue;
+                    };
+                    if crate::workspace::tree::HIDDEN.contains(&name) {
+                        continue;
+                    }
+                    let path = entry.path();
+                    if entry.kind.is_file() {
+                        out.push(path);
+                    } else if entry.kind.is_dir() {
+                        collect_vfs(&path, out);
+                    }
+                }
+            }
+            let mut out = Vec::new();
+            match &self.source {
+                Source::Tree(_, _) => {
+                    for dir in std::iter::once(&self.root)
+                        .chain(self.extra.iter().map(|(_, dir)| dir))
+                    {
+                        collect_vfs(dir, &mut out);
+                    }
+                }
+                Source::Files(files) => out.extend(files.iter().cloned()),
+                Source::Dependencies => {
+                    for root in std::iter::once(&self.root)
+                        .chain(self.extra.iter().map(|(_, d)| d))
+                    {
+                        for folder in dependency_folders(root) {
+                            collect_vfs(&folder, &mut out);
+                        }
+                    }
+                }
+            }
+            out
+        };
+        #[cfg(not(target_arch = "wasm32"))]
         let paths: Box<dyn Iterator<Item = PathBuf> + '_> = match &self.source {
             // 各个目录依次遍历，各自按所在的仓库判断忽略规则。
             Source::Tree(overrides, ignored) => Box::new(

@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use super::*;
 use crate::test_util::scratch;

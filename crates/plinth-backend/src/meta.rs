@@ -1,6 +1,6 @@
 //! 文件信息与种类，供本机与远端文件操作共用。
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use web_time::{SystemTime, UNIX_EPOCH};
 
 /// 文件的种类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +32,7 @@ impl Kind {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl From<std::fs::FileType> for Kind {
     fn from(file_type: std::fs::FileType) -> Self {
         if file_type.is_symlink() {
@@ -132,6 +133,7 @@ impl Metadata {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl From<&std::fs::Metadata> for Metadata {
     fn from(metadata: &std::fs::Metadata) -> Self {
         let kind = Kind::from(metadata.file_type());

@@ -9,7 +9,9 @@ mod tests;
 
 pub(crate) use save::save_local;
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::borrow::Cow;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 
 /// 把写好的临时文件 `temp` 改名为 `path`，替换原有的文件。
@@ -20,6 +22,7 @@ use std::path::{Path, PathBuf};
 /// # Errors
 ///
 /// 改名失败（Windows 上重试和移开都不行）时返回对应的 `std::io::Error`。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn replace_file(temp: &Path, path: &Path) -> std::io::Result<()> {
     let mut tries = 0;
     loop {
@@ -41,13 +44,14 @@ pub fn replace_file(temp: &Path, path: &Path) -> std::io::Result<()> {
 /// 打开时允许删除的文件可以改名，但不能被替换。换上新文件失败时把旧文件移回原处。旧文件被别的
 /// 程序短暂打开着时删除会失败，稍等再试；仍删不掉时标为关闭后删除（[`delete_on_close`]），等
 /// 其他打开该文件的进程都关掉以后由系统删除。
+#[cfg(not(target_arch = "wasm32"))]
 fn replace_aside(temp: &Path, path: &Path) -> std::io::Result<()> {
     let dir = path.parent().unwrap_or(Path::new("."));
     let name = path
         .file_name()
         .map_or(Cow::Borrowed("file"), |n| n.to_string_lossy());
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let stamp = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     let aside = dir.join(format!(".{name}.{}-{stamp}.old", std::process::id()));
     std::fs::rename(path, &aside)?;
@@ -69,6 +73,7 @@ fn replace_aside(temp: &Path, path: &Path) -> std::io::Result<()> {
 /// 文件的句柄都关闭以后由系统删除。
 ///
 /// 只在 Windows 上有这种标记，其他平台上什么也不做。
+#[cfg(not(target_arch = "wasm32"))]
 fn delete_on_close(path: &Path) {
     #[cfg(windows)]
     {
@@ -97,6 +102,7 @@ fn delete_on_close(path: &Path) {
 /// # Errors
 ///
 /// 创建失败、或重试几次名字都已被占用时返回对应的 `std::io::Error`。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn create_temporary(
     dir: &Path,
     name: &str,
@@ -164,7 +170,7 @@ pub fn sync_file(file: &std::fs::File) -> std::io::Result<()> {
 /// # Errors
 ///
 /// `sync_all` 失败时返回对应的 `io::Error`。
-#[cfg(not(target_vendor = "apple"))]
+#[cfg(all(not(target_os = "macos"), not(target_vendor = "apple"), not(target_arch = "wasm32")))]
 pub fn sync_file(file: &std::fs::File) -> std::io::Result<()> {
     file.sync_all()
 }
@@ -174,6 +180,7 @@ pub fn sync_file(file: &std::fs::File) -> std::io::Result<()> {
 ///
 /// 尽力而为：部分平台和文件系统不支持同步目录，出错时忽略，写入本身已经成功。macOS 上不执行：
 /// 目录的 `sync_all` 同样使用 `F_FULLFSYNC`，而文件内容已由 [`sync_file`] 保证先于改名持久化。
+#[cfg(not(target_arch = "wasm32"))]
 pub fn sync_dir(dir: &Path) {
     #[cfg(all(unix, not(target_vendor = "apple")))]
     if let Ok(dir) = std::fs::File::open(dir) {

@@ -10,6 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+#[cfg(not(target_arch = "wasm32"))]
 use ignore::WalkBuilder;
 use plinth_i18n::t;
 
@@ -195,6 +196,7 @@ pub(crate) const HIDDEN: &[&str] = &[
 ///
 /// 在版本库内时 `.gitignore` 只到版本库的根目录为止，与 Git 相同，上级目录的规则不影响版本库。
 /// 不在版本库内时 `.gitignore` 同样生效：下载的源码包也不会列出 `node_modules` 这类目录。
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn walker(dir: &Path) -> WalkBuilder {
     let mut builder = WalkBuilder::new(dir);
     // `hidden(false)` 关闭 `ignore` 对以 `.` 开头的名字的过滤：`.github`、`.editorconfig`
@@ -213,6 +215,7 @@ pub(crate) fn walker(dir: &Path) -> WalkBuilder {
 }
 
 /// 同 [`walker`]，但不遵守忽略规则，只跳过 [`HIDDEN`] 中的名字。
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn walker_with_ignored(dir: &Path) -> WalkBuilder {
     let mut builder = walker(dir);
     builder
@@ -225,6 +228,7 @@ pub(crate) fn walker_with_ignored(dir: &Path) -> WalkBuilder {
 }
 
 /// `dir` 或它的某一级上级目录是否是版本库的根目录。
+#[cfg(not(target_arch = "wasm32"))]
 fn in_repository(dir: &Path) -> bool {
     dir.ancestors().any(|dir| {
         plinth_backend::fs::exists(dir.join(".git")) || plinth_backend::fs::exists(dir.join(".jj"))
@@ -358,37 +362,71 @@ impl Workspace {
             return false;
         };
         let path = entry.path.clone();
-        let listed = path.parent().is_some_and(|parent| {
-            walker(parent)
-                .max_depth(Some(1))
-                .build()
-                .filter_map(Result::ok)
-                .any(|e| e.path() == path)
-        });
-        if !listed {
-            self.expand_chain(path);
-            self.rebuild();
-            return false;
-        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let (limited, expanded) = {
+            let listed = path.parent().is_some_and(|parent| {
+                walker(parent)
+                    .max_depth(Some(1))
+                    .build()
+                    .filter_map(Result::ok)
+                    .any(|e| e.path() == path)
+            });
+            if !listed {
+                self.expand_chain(path);
+                self.rebuild();
+                return false;
+            }
 
-        let mut walk = walker(&path);
-        if self.hide_dot_entries {
-            walk.hidden(true);
-        }
-        walk.sort_by_file_name(|a, b| a.cmp(b));
-        let (mut expanded, mut seen, mut limited) = (0, 0, false);
-        for item in walk.build().filter_map(Result::ok) {
-            seen += 1;
-            let dir = item.file_type().is_some_and(|kind| kind.is_dir());
-            if seen > entries || (dir && expanded == dirs) {
-                limited = true;
-                break;
+            let mut walk = walker(&path);
+            if self.hide_dot_entries {
+                walk.hidden(true);
             }
-            if dir {
+            walk.sort_by_file_name(|a, b| a.cmp(b));
+            let (mut expanded, mut seen, mut limited) = (0, 0, false);
+            for item in walk.build().filter_map(Result::ok) {
+                seen += 1;
+                let dir = item.file_type().is_some_and(|kind| kind.is_dir());
+                if seen > entries || (dir && expanded == dirs) {
+                    limited = true;
+                    break;
+                }
+                if dir {
+                    expanded += 1;
+                    self.expanded.insert(item.into_path());
+                }
+            }
+            (limited, expanded)
+        };
+        #[cfg(target_arch = "wasm32")]
+        let (limited, expanded) = {
+            let mut stack = vec![path.clone()];
+            let (mut expanded, mut seen, mut limited) = (0, 0, false);
+            while let Some(dir) = stack.pop() {
+                if seen > entries || expanded >= dirs {
+                    limited = true;
+                    break;
+                }
                 expanded += 1;
-                self.expanded.insert(item.into_path());
+                self.expanded.insert(dir.clone());
+                let Ok(items) = plinth_backend::fs::read_dir(&dir) else {
+                    continue;
+                };
+                for item in items.flatten() {
+                    seen += 1;
+                    let Some(name) = item.name.to_str() else {
+                        continue;
+                    };
+                    if HIDDEN.contains(&name) || (self.hide_dot_entries && name.starts_with('.')) {
+                        continue;
+                    }
+                    if item.kind.is_dir() {
+                        stack.push(item.path());
+                    }
+                }
             }
-        }
+            (limited, expanded)
+        };
+        let _ = expanded;
         self.rebuild();
         limited
     }
@@ -1065,7 +1103,7 @@ fn rename_case(path: &Path, target: &Path) -> io::Result<()> {
         .file_name()
         .map(|n| n.to_string_lossy())
         .unwrap_or_default();
-    let temp = path.with_file_name(format!(".{name}.{}.rename", std::process::id()));
+    let temp = path.with_file_name(format!(".{name}.{}.rename", crate::process_id()));
     plinth_backend::fs::rename(path, &temp)?;
     if let Err(e) = plinth_backend::fs::rename(&temp, target) {
         let _ = plinth_backend::fs::rename(&temp, path);

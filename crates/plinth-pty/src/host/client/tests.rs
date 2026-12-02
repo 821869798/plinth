@@ -1,6 +1,6 @@
 //! [`Client`] 的测试：覆盖辅助进程中途退出后，连接报断开、发消息不阻塞。
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use super::*;
 

@@ -12,15 +12,18 @@ mod text;
 
 use std::cell::RefCell;
 use std::rc::Rc;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 
 use swash::scale::image::Content;
 use swash::scale::{Render, ScaleContext, Source, StrikeWith};
 use swash::zeno::{Angle, Format, Transform, Vector};
+#[cfg(not(target_arch = "wasm32"))]
 use winit::window::Window;
 
 pub use draw::canvas::{Covered, Stroke, rounded_outline};
 pub use draw::frame::Frame;
+pub use text::face::{WebFontRole, register_web_font};
 pub use text::font::{FontKind, set_cjk_language};
 pub use text::font_list::{FontError, FontFamily, FontSpec, installed_fonts};
 pub use text::outline::{OutlineFonts, OutlineGlyph, OutlineMetrics};
@@ -28,6 +31,7 @@ pub use text::outline::{OutlineFonts, OutlineGlyph, OutlineMetrics};
 use cache::{FastMap, Generations};
 use draw::canvas::{Canvas, IRect};
 use draw::stroke_cache::StrokeCache;
+#[cfg(not(target_arch = "wasm32"))]
 use present::Presenter;
 use text::font::Fonts;
 use text::glyphs::*;
@@ -283,6 +287,7 @@ pub struct SharedGlyphs(Rc<RefCell<GlyphCache>>);
 
 /// 绘制目标：窗口，或内存中的一张图像（用于测试截图，无需创建窗口）。
 enum Target {
+    #[cfg(not(target_arch = "wasm32"))]
     Window(Arc<Window>, Presenter),
     Image(Image),
 }
@@ -295,6 +300,22 @@ pub struct Image {
     pub width: u32,
     /// 高度（物理像素）。
     pub height: u32,
+}
+
+impl Image {
+    /// 将当前帧的 `0xAARRGGBB` 像素按行写入 RGBA8 字节缓冲（Alpha 固定为 255），供 HTML5 Canvas `ImageData` 使用。
+    pub fn write_rgba(&self, out: &mut Vec<u8>) {
+        out.clear();
+        out.reserve(self.pixels.len() * 4);
+        for &px in &self.pixels {
+            out.extend_from_slice(&[
+                ((px >> 16) & 0xff) as u8,
+                ((px >> 8) & 0xff) as u8,
+                (px & 0xff) as u8,
+                255,
+            ]);
+        }
+    }
 }
 
 /// 背景是否为深色：按 Rec. 709 的系数加权计算的亮度低于 0.5。
@@ -328,6 +349,7 @@ impl Renderer {
     ///
     /// 字体文件不存在、无法读取或格式不支持时返回错误描述；
     /// 创建平台呈现缓冲失败时同样返回错误描述。
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn new(
         window: Arc<Window>,
         background: Color,
@@ -347,6 +369,7 @@ impl Renderer {
     /// # Errors
     ///
     /// 创建平台呈现缓冲失败时返回错误描述。
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn with_glyphs(
         window: Arc<Window>,
         background: Color,
@@ -425,6 +448,7 @@ impl Renderer {
     /// 离屏渲染时返回最近绘制完成的一帧；呈现到窗口时返回 `None`。
     pub fn image(&self) -> Option<&Image> {
         match &self.target {
+            #[cfg(not(target_arch = "wasm32"))]
             Target::Window(..) => None,
             Target::Image(image) => Some(image),
         }
@@ -477,15 +501,32 @@ impl Renderer {
     /// 不同缩放的结果互不冲突；字形缓存由各窗口共用，按旧缩放光栅化的条目不再使用后按代淘汰。
     /// 离屏渲染时不做处理。
     pub fn resize(&mut self) {
-        let Target::Window(window, presenter) = &mut self.target else {
-            return;
-        };
-        let size = window.inner_size();
-        let scale = window.scale_factor();
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Target::Window(window, presenter) = &mut self.target {
+            let size = window.inner_size();
+            let scale = window.scale_factor();
 
-        self.scale = scale as f32 * self.zoom;
-        // 呈现缓冲的像素密度取决于屏幕，与界面缩放无关。
-        presenter.resize(size.width, size.height, scale);
+            self.scale = scale as f32 * self.zoom;
+            // 呈现缓冲的像素密度取决于屏幕，与界面缩放无关。
+            presenter.resize(size.width, size.height, scale);
+        }
+    }
+
+    /// 调整离屏画布尺寸与缩放系数（供网页 Canvas 尺寸变化时原地复用渲染器与字形缓存）。
+    pub fn resize_offscreen(&mut self, width: f32, height: f32, scale: f32) {
+        let base_scale = scale.max(1.0);
+        self.scale = base_scale * self.zoom;
+        let w = (width * base_scale).round().max(1.0) as u32;
+        let h = (height * base_scale).round().max(1.0) as u32;
+        match &mut self.target {
+            Target::Image(image) => {
+                image.width = w;
+                image.height = h;
+                image.pixels.resize((w * h) as usize, self.background);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Target::Window(..) => {}
+        }
     }
 
     /// 返回应处理空闲呈现缓冲的时刻：macOS 上标记为可清除，其他平台上释放（Wayland 除外）；
@@ -493,16 +534,18 @@ impl Renderer {
     ///
     /// 停止绘制后可能不再绘制新的一帧，因此调用方按该时刻安排唤醒，到时调用
     /// [`Self::make_idle_purgeable`]。
-    pub fn purgeable_at(&self) -> Option<std::time::Instant> {
-        match &self.target {
-            Target::Window(_, presenter) => presenter.purgeable_at(),
-            _ => None,
+    pub fn purgeable_at(&self) -> Option<web_time::Instant> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Target::Window(_, presenter) = &self.target {
+            return presenter.purgeable_at();
         }
+        None
     }
 
     /// 处理空闲的呈现缓冲：macOS 上把当前显示的缓冲以外的缓冲标记为可清除（不计入进程内存，系统
     /// 可以回收），其他平台上释放窗口缓冲，下一帧重建；距上次绘制未到规定时长时不做处理。
     pub fn make_idle_purgeable(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
         if let Target::Window(_, presenter) = &mut self.target {
             presenter.make_idle_purgeable();
         }
@@ -510,19 +553,23 @@ impl Renderer {
 
     /// 返回上次调用之后取用时内容已被系统收回的呈现缓冲的块数，并清零；仅 macOS 不为 0。
     pub fn take_reclaimed(&mut self) -> u32 {
-        match &mut self.target {
-            Target::Window(_, presenter) => presenter.take_reclaimed(),
-            Target::Image(_) => 0,
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Target::Window(_, presenter) = &mut self.target {
+            return presenter.take_reclaimed();
         }
+        0
     }
 
     /// 设置窗口是否在前台（有焦点且没有被完全遮挡）。
     ///
     /// 转入后台时立即把当前显示的缓冲以外的呈现缓冲标记为可清除。
     pub fn set_foreground(&mut self, foreground: bool) {
+        #[cfg(not(target_arch = "wasm32"))]
         if let Target::Window(_, presenter) = &mut self.target {
             presenter.set_foreground(foreground);
         }
+        #[cfg(target_arch = "wasm32")]
+        let _ = foreground;
     }
 
     /// 设置窗口是否完全不可见（被遮挡、最小化、位于其他桌面）：不可见时当前显示的呈现缓冲也
@@ -531,14 +578,18 @@ impl Renderer {
     /// 调用方在不可见期间不绘制，重新可见后立即重绘一帧（内容可能已被系统回收）。
     /// 离屏渲染时不做处理。
     pub fn set_occluded(&mut self, occluded: bool) {
+        #[cfg(not(target_arch = "wasm32"))]
         if let Target::Window(_, presenter) = &mut self.target {
             presenter.set_occluded(occluded);
         }
+        #[cfg(target_arch = "wasm32")]
+        let _ = occluded;
     }
 
     /// 返回窗口（离屏渲染时为图像）的尺寸（逻辑像素）。
     pub fn logical_size(&self) -> (f32, f32) {
         let (w, h) = match &self.target {
+            #[cfg(not(target_arch = "wasm32"))]
             Target::Window(_, presenter) => presenter.size(),
             Target::Image(image) => (image.width, image.height),
         };
@@ -606,7 +657,7 @@ impl Renderer {
     /// [`Self::draw`] 与 [`Self::draw_timed`] 的共同实现；`timed` 为假时不触发时钟读取。
     fn draw_inner(
         &mut self,
-        timed: bool,
+        #[cfg_attr(target_arch = "wasm32", allow(unused_variables))] timed: bool,
         paint: impl FnOnce(&mut Frame<'_>),
     ) -> Option<std::time::Duration> {
         let (w, h) = self.logical_size();
@@ -646,6 +697,7 @@ impl Renderer {
         };
 
         let present = match &mut self.target {
+            #[cfg(not(target_arch = "wasm32"))]
             Target::Window(window, presenter) => presenter.frame(timed, |canvas| {
                 paint(canvas);
                 window.pre_present_notify();

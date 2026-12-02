@@ -40,6 +40,8 @@ pub enum MarkStyle {
     SolidUnderline(Color),
     /// 中部删除线（如 AI 修订建议中的待删片段）。
     Strikethrough(Color),
+    /// 降低文字不透明度以弱化前景对比度（如 iA Writer 风格的 AI 归属文字淡化）。
+    Dimmed(f32),
 }
 
 /// 行内虚文字（ghost text / inline widget）的绘制样式。
