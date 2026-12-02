@@ -93,8 +93,8 @@ verify_app() {
   minimum="$(plutil -extract LSMinimumSystemVersion raw -o - "$plist")" || fail "$plist has no LSMinimumSystemVersion"
   executable="$(plutil -extract CFBundleExecutable raw -o - "$plist")" || fail "$plist has no CFBundleExecutable"
 
-  # The app itself and the terminal helper (the terminal helper).
-  for binary in "$app/Contents/MacOS/$executable" "$app/Contents/MacOS/plinth-pty"; do
+  # The app itself, the terminal helper, and the bundled CLI.
+  for binary in "$app/Contents/MacOS/$executable" "$app/Contents/MacOS/plinth-pty" "$app/Contents/MacOS/plinth-cli"; do
     [[ -f "$binary" ]] || fail "$binary is missing"
     archs="$(lipo -archs "$binary" 2>/dev/null)" || fail "$binary is not a Mach-O executable"
     [[ "$archs" == "$arch" ]] || fail "$binary is built for '$archs', expected $arch"

@@ -160,7 +160,7 @@ fn root() -> PathBuf {
         .to_path_buf()
 }
 
-/// 构建 release 版的主程序 `plinth-app` 和终端模块的辅助进程 `plinth-pty`。
+/// 构建 release 版的主程序 `plinth`、终端辅助进程 `plinth-pty` 和工作区命令行工具 `plinth-cli`。
 ///
 /// `targets` 为空时构建本机架构，否则构建列出的各个目标（如 `aarch64-apple-darwin`）。构建带
 /// `--locked`，依赖版本与 `Cargo.lock` 一致。
@@ -178,6 +178,8 @@ fn build_release(targets: &[&str]) -> Result<(), String> {
             "plinth",
             "-p",
             "plinth-pty",
+            "-p",
+            "plinth-cli",
         ])
         .args(targets.iter().flat_map(|t| ["--target", t]))
         .current_dir(root())
