@@ -25,10 +25,18 @@ export const PLINTH_PALETTE = {
   gitAdd: "#16805F",
 } as const;
 
+export interface AiSpan {
+  start: number;
+  end: number;
+  agent: string;
+  model: string;
+}
+
 export interface VaultSection {
   id: string;
   heading: string;
   body: string;
+  aiSpans?: AiSpan[];
 }
 
 export interface VaultNote {
@@ -155,6 +163,58 @@ export interface SiteContent {
     propReviewed: string;
     fitWindowLabel: string;
     folderCountLabel: string;
+    agentConnectorLabel: string;
+    settingsTip: string;
+    themeToggleTip: string;
+    focusModeLabel: string;
+    viewPreviewTip: string;
+    viewSplitTip: string;
+    viewSourceTip: string;
+    cleanMdLabel: string;
+    aiAttributionBadge: string;
+    simulateAgentBtn: string;
+    simulatedAgentHeading: string;
+    simulatedAgentBody: string;
+    humanSplitHint: string;
+    resizeHandleHint: string;
+    settingsModal: {
+      title: string;
+      navAppearance: string;
+      navEditor: string;
+      navShortcuts: string;
+      navAgent: string;
+      navAbout: string;
+      appearanceThemeLabel: string;
+      appearanceLight: string;
+      appearanceDark: string;
+      editorFocusLabel: string;
+      editorFocusDesc: string;
+      editorModeLabel: string;
+      agentSkillTitle: string;
+      agentSkillBadge: string;
+      agentSkillDesc: string;
+      agentSkillCmd: string;
+      agentPromptTitle: string;
+      agentPromptDesc: string;
+      agentPromptText: string;
+      agentCliTitle: string;
+      agentCliDesc: string;
+      agentCliInstallLabel: string;
+      agentCliInstalledLabel: string;
+      agentCliInstalledHint: string;
+      agentCliExamples: string;
+      agentAttrTitle: string;
+      agentAttrEnabledLabel: string;
+      agentAttrEnabledDesc: string;
+      agentAttrHighlightsLabel: string;
+      agentAttrHighlightsDesc: string;
+      agentHookLabel: string;
+      agentHookCmd: string;
+      copyLabel: string;
+      copiedLabel: string;
+      aboutDesc: string;
+      shortcuts: { keys: string; label: string }[];
+    };
     folders: FolderDeck[];
     notes: VaultNote[];
   };
@@ -234,7 +294,7 @@ export const SITE_CONTENT: Record<Locale, SiteContent> = {
       },
       primaryCta: "下载 Plinth",
       secondaryCta: "GitHub",
-      simulatorHint: "点击文件夹、笔记或 workspace-config.json，或按 ⌘P 搜索。",
+      simulatorHint: "打开笔记可体验实时排版与 AI 归属手改拆分；点击右上「连接 Agent」或按 ⌘P 搜索 / ⌘, 打开设置，拖拽窗口边缘可缩放。",
     },
     simulatorUi: {
       workspaceTitle: "Plinth 工作区",
@@ -259,6 +319,66 @@ export const SITE_CONTENT: Record<Locale, SiteContent> = {
       propReviewed: "reviewed",
       fitWindowLabel: "适应窗口",
       folderCountLabel: "{n} 项",
+      agentConnectorLabel: "连接 Agent",
+      settingsTip: "设置 (⌘,)",
+      themeToggleTip: "切换深浅外观",
+      focusModeLabel: "专注",
+      viewPreviewTip: "实时排版预览",
+      viewSplitTip: "源码 / 预览分栏",
+      viewSourceTip: "纯净 .md 源码",
+      cleanMdLabel: "0 尾注 · 100% 纯净 .md",
+      aiAttributionBadge: "AI 归属已追踪",
+      simulateAgentBtn: "运行 plinth-cli write",
+      simulatedAgentHeading: "Codex CLI 实时补充",
+      simulatedAgentBody:
+        "这段文字由外部 Codex Agent 通过 plinth-cli write --expect-rev 写入：正文 .md 依然干净无注释，区间与模型信息仅落盘于 .plinth/attribution/。",
+      humanSplitHint: "试着把光标点进高亮段落里敲几个字——新输入内容会即时退回人类归属。",
+      resizeHandleHint: "拖动窗口两侧或底边调整尺寸，双击手柄复位",
+      settingsModal: {
+        title: "设置",
+        navAppearance: "外观",
+        navEditor: "编辑器",
+        navShortcuts: "快捷键",
+        navAgent: "连接 Agent",
+        navAbout: "关于",
+        appearanceThemeLabel: "界面外观",
+        appearanceLight: "浅色",
+        appearanceDark: "深色",
+        editorFocusLabel: "专注模式",
+        editorFocusDesc: "只高亮当前正在编辑的段落，淡化上下文干扰",
+        editorModeLabel: "默认视图模式",
+        agentSkillTitle: "安装 Skill",
+        agentSkillBadge: "推荐",
+        agentSkillDesc: "把这行粘贴给你的 Agent，它会自动装好 Plinth Skill 并学会用 CLI 读写笔记。",
+        agentSkillCmd: "npx skills add Loosand/plinth",
+        agentPromptTitle: "让 Agent 自己配置",
+        agentPromptDesc: "或者把下面这句话复制发给 Claude Code / Codex / Cursor。",
+        agentPromptText:
+          "Install the Plinth skill and CLI by following https://github.com/Loosand/plinth/blob/main/docs/AGENT_INSTALL.md",
+        agentCliTitle: "CLI (plinth-cli)",
+        agentCliDesc: "Skill 配套的命令行工具：支持 ls、read、write（乐观锁）与工作区归属同步。",
+        agentCliInstallLabel: "安装命令行工具",
+        agentCliInstalledLabel: "已安装",
+        agentCliInstalledHint: "已软链到 ~/.local/bin/plinth-cli，无需管理员密码",
+        agentCliExamples:
+          "plinth-cli ls\nplinth-cli read notes/Agent Collaboration.md --json\nplinth-cli guide",
+        agentAttrTitle: "AI 内容归属与 Hooks",
+        agentAttrEnabledLabel: "AI 内容归属追踪",
+        agentAttrEnabledDesc: "把 AI 区间记录到工作区 .plinth/attribution/，不污染 .md 正文",
+        agentAttrHighlightsLabel: "显示 AI 归属标记",
+        agentAttrHighlightsDesc: "在实时预览与源码视图中柔和高亮 AI 段落，手改即转回人类",
+        agentHookLabel: "Claude / Codex / Cursor Hook",
+        agentHookCmd: "plinth-cli attr hook --workspace . --harness claude --event post --json",
+        copyLabel: "复制",
+        copiedLabel: "已复制",
+        aboutDesc: "Plinth — Rust 原生绘制 · CPUI · Apache-2.0 开源（本地模拟器预览，非完整桌面进程）",
+        shortcuts: [
+          { keys: "⌘P", label: "快速检索" },
+          { keys: "⌘,", label: "打开设置 / 连接 Agent" },
+          { keys: "⌘B", label: "收起 / 展开侧栏" },
+          { keys: "⌘/", label: "切换源码 / 实时排版" },
+        ],
+      },
       folders: [
         {
           name: "Architecture",
@@ -287,9 +407,49 @@ export const SITE_CONTENT: Record<Locale, SiteContent> = {
       ],
       notes: [
         {
+          id: "agent-collab",
+          filename: "Agent Collaboration.md",
+          folder: "",
+          kind: "md",
+          title: "Agent Collaboration",
+          topic: "Agent + Writing",
+          updatedAt: "2026-12-02",
+          status: "Active",
+          tags: ["plinth-cli", "Attribution"],
+          reviewed: true,
+          callout: {
+            kind: "TIP",
+            body: "外部 CLI 与粘贴带来的 AI 区间只保存在 .plinth/attribution/，不向 .md 写任何尾注；在下方蓝色高亮段落中敲字即可实时拆分。查看 ",
+            linkLabel: "Evergreen Writing Core",
+            linkTargetId: "evergreen-core",
+          },
+          sections: [
+            {
+              id: "human-lead",
+              heading: "人类起草的框架",
+              body: "这篇笔记由你本地起草，所有结构与核心观点都保留在你自己的纯文本目录里，不依赖任何专有数据库。",
+            },
+            {
+              id: "ai-draft",
+              heading: "Claude Code 生成的补充段落",
+              body: "当你通过 plinth-cli 或 Agent Hook 协作修订时，AI 生成的词句会带着柔和的高亮标识；一旦你在任意位置手动改写或插入文字，新敲入的字符会立刻转回人类归属。",
+              aiSpans: [
+                {
+                  start: 0,
+                  end: 78,
+                  agent: "claude-code",
+                  model: "claude-sonnet-4-5",
+                },
+              ],
+            },
+          ],
+          wikiLinks: [{ label: "Evergreen Writing Core", targetId: "evergreen-core" }],
+          backlinks: [],
+        },
+        {
           id: "reading-list",
           filename: "2026 Reading List.md",
-          folder: "",
+          folder: "Reading",
           kind: "md",
           title: "2026 Reading List",
           topic: "Reading",
@@ -763,7 +923,7 @@ export const SITE_CONTENT: Record<Locale, SiteContent> = {
       },
       primaryCta: "Download Plinth",
       secondaryCta: "GitHub",
-      simulatorHint: "Click any folder, note, or workspace-config.json — or press ⌘P to search.",
+      simulatorHint: "Open any note for live formatting & AI attribution editing; click Agent Connector or press ⌘P / ⌘,, or drag window edges to resize.",
     },
     simulatorUi: {
       workspaceTitle: "Plinth Workspace",
@@ -788,6 +948,66 @@ export const SITE_CONTENT: Record<Locale, SiteContent> = {
       propReviewed: "reviewed",
       fitWindowLabel: "Fit to window",
       folderCountLabel: "{n} items",
+      agentConnectorLabel: "Agent Connector",
+      settingsTip: "Settings (⌘,)",
+      themeToggleTip: "Toggle light / dark appearance",
+      focusModeLabel: "Focus",
+      viewPreviewTip: "Live formatted preview",
+      viewSplitTip: "Split source & preview",
+      viewSourceTip: "Clean .md source",
+      cleanMdLabel: "0 annotations · 100% plain .md",
+      aiAttributionBadge: "AI Attribution tracked",
+      simulateAgentBtn: "Run plinth-cli write",
+      simulatedAgentHeading: "Codex CLI Live Addition",
+      simulatedAgentBody:
+        "Written by an external Codex agent via plinth-cli write --expect-rev: the .md file stays completely plain while provenance lives in .plinth/attribution/.",
+      humanSplitHint: "Click inside the highlighted paragraph and type—your own edits immediately split back to human authorship.",
+      resizeHandleHint: "Drag side or bottom handles to resize · double-click to reset",
+      settingsModal: {
+        title: "Settings",
+        navAppearance: "Appearance",
+        navEditor: "Editor",
+        navShortcuts: "Shortcuts",
+        navAgent: "Agent Connector",
+        navAbout: "About",
+        appearanceThemeLabel: "Theme",
+        appearanceLight: "Light",
+        appearanceDark: "Dark",
+        editorFocusLabel: "Focus Mode",
+        editorFocusDesc: "Keep the active paragraph crisp while gently dimming surrounding prose",
+        editorModeLabel: "Default View",
+        agentSkillTitle: "Install the skill",
+        agentSkillBadge: "Recommended",
+        agentSkillDesc: "Paste this line to your agent. It installs itself and learns how to use Plinth.",
+        agentSkillCmd: "npx skills add Loosand/plinth",
+        agentPromptTitle: "Let your agent set it up",
+        agentPromptDesc: "Or copy this instruction to Claude Code, Codex, or Cursor.",
+        agentPromptText:
+          "Install the Plinth skill and CLI by following https://github.com/Loosand/plinth/blob/main/docs/AGENT_INSTALL.md",
+        agentCliTitle: "CLI (plinth-cli)",
+        agentCliDesc: "The command the skill uses: list, read, write with optimistic locking, and sync attribution.",
+        agentCliInstallLabel: "Install Command",
+        agentCliInstalledLabel: "Installed",
+        agentCliInstalledHint: "Linked to ~/.local/bin/plinth-cli, no password needed",
+        agentCliExamples:
+          "plinth-cli ls\nplinth-cli read \"Agent Collaboration.md\" --json\nplinth-cli guide",
+        agentAttrTitle: "AI Attribution & Hooks",
+        agentAttrEnabledLabel: "AI Content Attribution",
+        agentAttrEnabledDesc: "Store AI spans in .plinth/attribution/ without modifying plain .md files",
+        agentAttrHighlightsLabel: "Show AI Highlights",
+        agentAttrHighlightsDesc: "Tint AI-authored spans in preview & source; manual typing splits spans immediately",
+        agentHookLabel: "Claude / Codex / Cursor Hook",
+        agentHookCmd: "plinth-cli attr hook --workspace . --harness claude --event post --json",
+        copyLabel: "Copy",
+        copiedLabel: "Copied",
+        aboutDesc: "Plinth — Native Rust · CPUI · Apache-2.0 (interactive web simulator preview)",
+        shortcuts: [
+          { keys: "⌘P", label: "Quick Search" },
+          { keys: "⌘,", label: "Settings / Agent Connector" },
+          { keys: "⌘B", label: "Toggle Sidebar" },
+          { keys: "⌘/", label: "Switch Source / Live View" },
+        ],
+      },
       folders: [
         {
           name: "Architecture",
@@ -816,9 +1036,49 @@ export const SITE_CONTENT: Record<Locale, SiteContent> = {
       ],
       notes: [
         {
+          id: "agent-collab",
+          filename: "Agent Collaboration.md",
+          folder: "",
+          kind: "md",
+          title: "Agent Collaboration",
+          topic: "Agent + Writing",
+          updatedAt: "2026-12-02",
+          status: "Active",
+          tags: ["plinth-cli", "Attribution"],
+          reviewed: true,
+          callout: {
+            kind: "TIP",
+            body: "AI spans from CLI or paste are stored in .plinth/attribution/ while keeping your .md file 100% plain. Type anywhere inside the tinted paragraph below to split it back to human authorship. See ",
+            linkLabel: "Evergreen Writing Core",
+            linkTargetId: "evergreen-core",
+          },
+          sections: [
+            {
+              id: "human-lead",
+              heading: "Human-authored structure",
+              body: "This note starts on your local disk as plain Markdown. Your outline, thoughts, and voice stay inside an ordinary folder with zero database lock-in.",
+            },
+            {
+              id: "ai-draft",
+              heading: "Drafted via Claude Code",
+              body: "When an external agent drafts or edits through plinth-cli or hooks, only its contributed words receive a subtle tint; the moment you type inside that paragraph, your new keystrokes immediately turn back into normal human prose.",
+              aiSpans: [
+                {
+                  start: 0,
+                  end: 232,
+                  agent: "claude-code",
+                  model: "claude-sonnet-4-5",
+                },
+              ],
+            },
+          ],
+          wikiLinks: [{ label: "Evergreen Writing Core", targetId: "evergreen-core" }],
+          backlinks: [],
+        },
+        {
           id: "reading-list",
           filename: "2026 Reading List.md",
-          folder: "",
+          folder: "Reading",
           kind: "md",
           title: "2026 Reading List",
           topic: "Reading",
