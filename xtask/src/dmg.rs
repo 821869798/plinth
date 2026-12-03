@@ -632,9 +632,12 @@ fn write_services_menu(resources: &Path) -> Result<(), String> {
 
 /// 生成 `Info.plist`；`arch` 是应用的架构（`arm64` 或 `x86_64`），决定请求哪一份 appcast。
 ///
-/// `CFBundleDocumentTypes` 声明能打开任意文件（`public.data`）和文件夹（`public.folder`）：
-/// 有了这一项，文件和文件夹才能拖到程序坞的图标上，「打开方式」里也才列出 Plinth。等级是
-/// `Alternate`，不占用其他应用的默认打开方式。
+/// `CFBundleDocumentTypes` 声明能打开 Markdown 文档（`net.daringfireball.markdown`）、任意文件
+/// （`public.data`）和文件夹（`public.folder`）：有了这一项，文件和文件夹才能拖到程序坞的图标
+/// 上，「打开方式」里也才列出 Plinth。等级是 `Alternate`，不占用其他应用的默认打开方式。
+///
+/// `UTImportedTypeDeclarations` 显式导入 `net.daringfireball.markdown` 及常见 Markdown 扩展名，
+/// 确保系统即使未预先注册该 UTI 也能将 `.md` / `.markdown` 归类到同一类型。
 ///
 /// `CFBundleURLTypes` 声明 `plinth` 协议：打开 `plinth://file/<绝对路径>[:行[:列]]` 链接时系统交给
 /// Plinth（应用委托的 `application:openURLs:`）。
@@ -652,6 +655,18 @@ fn info_plist(version: &str, updates: &sparkle::UpdateConfig, arch: &str) -> Str
 <dict>
 	<key>CFBundleDocumentTypes</key>
 	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Markdown Document</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>net.daringfireball.markdown</string>
+			</array>
+		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
 			<string>Document</string>
@@ -675,6 +690,34 @@ fn info_plist(version: &str, updates: &sparkle::UpdateConfig, arch: &str) -> Str
 			<array>
 				<string>public.folder</string>
 			</array>
+		</dict>
+	</array>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.plain-text</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Markdown Document</string>
+			<key>UTTypeIdentifier</key>
+			<string>net.daringfireball.markdown</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>md</string>
+					<string>markdown</string>
+					<string>mkd</string>
+					<string>mdown</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>text/markdown</string>
+					<string>text/x-markdown</string>
+				</array>
+			</dict>
 		</dict>
 	</array>
 	<key>CFBundleURLTypes</key>

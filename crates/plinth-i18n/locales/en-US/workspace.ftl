@@ -466,8 +466,9 @@ workspace-search-name-results =
     }
 workspace-notebook-open-folder = Open Folder…
 workspace-search-scope = Scope
-workspace-search-start-name = Search file names
-workspace-search-start-content = Search file contents
+workspace-search-start-name = Search note file names
+workspace-search-start-content = Search note contents
+workspace-search-show-more = Show { $count } more
 workspace-tree-name-ascending = Name · A to Z
 workspace-tree-name-descending = Name · Z to A
 workspace-tree-show-hidden = Show Hidden Files

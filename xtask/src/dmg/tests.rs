@@ -56,6 +56,37 @@ fn info_plist_declares_the_plinth_url_scheme() {
 }
 
 #[test]
+fn info_plist_declares_markdown_document_type() {
+    let plist = info_plist("1.2.3", &sparkle::UpdateConfig::default(), "arm64");
+    let doc_start = plist
+        .find("<key>CFBundleDocumentTypes</key>")
+        .expect("声明了文档类型");
+    let doc_types = &plist[doc_start..];
+    let doc_types = &doc_types[..doc_types.find("</array>\n\t<key>").unwrap()];
+    assert!(
+        doc_types.contains("<string>net.daringfireball.markdown</string>"),
+        "{doc_types}"
+    );
+    assert!(
+        doc_types.contains("<string>Markdown Document</string>"),
+        "{doc_types}"
+    );
+
+    let uti_start = plist
+        .find("<key>UTImportedTypeDeclarations</key>")
+        .expect("声明了导入 UTI");
+    let uti = &plist[uti_start..];
+    let uti = &uti[..uti.find("</array>\n\t<key>").unwrap()];
+    for want in [
+        "<string>net.daringfireball.markdown</string>",
+        "<string>md</string>",
+        "<string>markdown</string>",
+    ] {
+        assert!(uti.contains(want), "{want}\n{uti}");
+    }
+}
+
+#[test]
 fn services_menu_titles_are_written_for_each_language() {
     let dir = std::env::temp_dir().join(format!("plinth-services-menu-{}", std::process::id()));
     write_services_menu(&dir).unwrap();
