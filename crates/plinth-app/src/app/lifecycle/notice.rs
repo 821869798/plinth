@@ -2,8 +2,8 @@
 
 use plinth_i18n::t;
 
-use crate::app::animation::NOTICE_REENTER;
 use super::*;
+use crate::app::animation::NOTICE_REENTER;
 
 /// 点击提示条按钮后执行的操作。
 #[derive(Debug, Clone, PartialEq)]
@@ -120,11 +120,7 @@ impl App {
     pub(in crate::app) fn notify(&mut self, kind: NoticeKind, message: impl Into<String>) {
         let message = message.into();
         let replacing = self.notice.text.is_some() || self.notice.leaving.is_some();
-        self.notice.entering = self.clock(if replacing {
-            NOTICE_REENTER
-        } else {
-            POPUP_IN
-        });
+        self.notice.entering = self.clock(if replacing { NOTICE_REENTER } else { POPUP_IN });
         self.notice.reentering = replacing;
         self.notice.kind = kind;
         self.notice.text = Some(message);

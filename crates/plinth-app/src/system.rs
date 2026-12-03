@@ -141,7 +141,10 @@ static PENDING_OPEN_URLS: std::sync::Mutex<std::collections::VecDeque<String>> =
 /// 取出一条待由浏览器宿主打开的外部链接。
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn take_open_url() -> Option<String> {
-    PENDING_OPEN_URLS.lock().ok().and_then(|mut q| q.pop_front())
+    PENDING_OPEN_URLS
+        .lock()
+        .ok()
+        .and_then(|mut q| q.pop_front())
 }
 
 /// 用系统的默认应用打开链接 `url`，只打开 [`URL_SCHEMES`] 中的协议。

@@ -185,8 +185,8 @@ impl Backups {
             return false;
         }
         let path = self.lock_path();
-        let ours =
-            fs::read_to_string(&path).is_ok_and(|pid| pid.trim().parse() == Ok(crate::process_id()));
+        let ours = fs::read_to_string(&path)
+            .is_ok_and(|pid| pid.trim().parse() == Ok(crate::process_id()));
         ours && HELD.lock().is_ok_and(|held| !held.contains(&path))
     }
 

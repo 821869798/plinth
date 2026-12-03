@@ -77,13 +77,7 @@ impl Canvas<'_> {
     ///
     /// 半径超过短边的一半时按一半计。区域内的内容先按直角矩形绘制，再由本方法修整为圆角，
     /// 内容无需各自按圆角裁剪。
-    pub fn round_corners(
-        &mut self,
-        area: IRect,
-        radius: f32,
-        color: u32,
-        clip: IRect,
-    ) {
+    pub fn round_corners(&mut self, area: IRect, radius: f32, color: u32, clip: IRect) {
         let limit = ((area.x1 - area.x0).min(area.y1 - area.y0) as f32 / 2.0).max(0.0);
         let r = radius.clamp(0.0, limit);
         if r <= 0.5 {

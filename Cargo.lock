@@ -4202,10 +4202,12 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "ed25519-dalek",
  "plinth-config",
  "plinth-preview",
  "plinth-version",
  "png",
+ "roxmltree",
 ]
 
 [[package]]

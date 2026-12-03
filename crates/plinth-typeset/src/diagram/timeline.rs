@@ -61,7 +61,8 @@ impl Cx<'_, '_> {
         let mut laid = Vec::with_capacity(total_periods);
         for (sec_idx, sec) in tl.sections.iter().enumerate() {
             for p in &sec.periods {
-                let period = self.styled_label(&p.label, s * 0.9, look.text, col_w - pad_x * 2.0, true);
+                let period =
+                    self.styled_label(&p.label, s * 0.9, look.text, col_w - pad_x * 2.0, true);
                 let events = p
                     .events
                     .iter()
@@ -75,11 +76,7 @@ impl Cx<'_, '_> {
             }
         }
 
-        let period_h = laid
-            .iter()
-            .map(|p| p.period.h)
-            .fold(s * 1.2, f32::max)
-            + pad_y * 2.0;
+        let period_h = laid.iter().map(|p| p.period.h).fold(s * 1.2, f32::max) + pad_y * 2.0;
 
         let sec_y = y;
         let period_y = if has_sections {

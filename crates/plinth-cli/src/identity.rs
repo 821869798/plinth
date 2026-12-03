@@ -43,8 +43,7 @@ impl HookPayload {
                 .and_then(Json::as_object)
                 .and_then(|s| first_non_empty(s, &["model"]))
         });
-        let conversation_id =
-            first_non_empty(obj, &["session_id", "conversation_id", "thread_id"]);
+        let conversation_id = first_non_empty(obj, &["session_id", "conversation_id", "thread_id"]);
 
         Some(Self {
             event_name,
@@ -163,7 +162,10 @@ fn sniff_agent_env() -> (Option<String>, Option<String>, Option<String>) {
     (None, None, None)
 }
 
-fn first_non_empty(obj: &std::collections::BTreeMap<String, Json>, keys: &[&str]) -> Option<String> {
+fn first_non_empty(
+    obj: &std::collections::BTreeMap<String, Json>,
+    keys: &[&str],
+) -> Option<String> {
     keys.iter().find_map(|key| {
         obj.get(*key)
             .and_then(Json::as_str)

@@ -81,9 +81,8 @@ fn the_launcher_flag_is_recorded_and_dropped_when_relaunching() {
     assert!(!usage().contains(LAUNCHER_FLAG));
 
     // 转到后台的新进程不带该标记；`--` 之后的同名参数是文件名，保留。
-    let relaunched = without_launcher_flag(
-        ["--launcher", "a", "--", "--launcher"].map(OsString::from),
-    );
+    let relaunched =
+        without_launcher_flag(["--launcher", "a", "--", "--launcher"].map(OsString::from));
     assert_eq!(relaunched, ["a", "--", "--launcher"].map(OsString::from));
     assert!(!args(&["a"]).unwrap().launcher);
 }

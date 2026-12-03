@@ -16,7 +16,7 @@ use crate::theme::*;
 
 mod dialog;
 mod overlays;
-mod settings;
+pub(crate) mod settings;
 #[cfg(test)]
 mod tests;
 mod workspace;

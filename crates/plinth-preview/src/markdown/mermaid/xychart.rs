@@ -87,9 +87,8 @@ pub(super) fn parse(args: &str, lines: &[&str]) -> Option<XyChart> {
         return None;
     }
     let max_len = series.iter().map(|s| s.values.len()).max().unwrap_or(0);
-    let x_axis = x_axis.unwrap_or_else(|| {
-        XyAxis::Categories((1..=max_len).map(|i| i.to_string()).collect())
-    });
+    let x_axis = x_axis
+        .unwrap_or_else(|| XyAxis::Categories((1..=max_len).map(|i| i.to_string()).collect()));
 
     Some(XyChart {
         title,

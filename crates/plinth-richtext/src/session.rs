@@ -58,9 +58,9 @@ enum EditTransient<D> {
 /// 可编辑 Markdown 预览的交互与导航状态。
 ///
 /// 收口为三组显式状态单元：
-/// - `editing` + `followed` / `layout_caret`（[`DocCursor`]）：实时编辑态与当前帧光标/排版锚点；
-/// - `nav`（[`NavMemory`]）：行间/折行导航与单击当帧抑制瞬态；
-/// - `transient`（[`EditTransient`]）：互斥的空段收回与表格编辑版本瞬态。
+/// - `editing` + `followed` / `layout_caret`（`DocCursor`）：实时编辑态与当前帧光标/排版锚点；
+/// - `nav`（`NavMemory`）：行间/折行导航与单击当帧抑制瞬态；
+/// - `transient`（`EditTransient`）：互斥的空段收回与表格编辑版本瞬态。
 ///
 /// 类型参数 `D` 为宿主文档标识（如 `plinth_editor::DocumentId`），使内核与宿主文档表解耦。
 pub struct LiveState<D> {
@@ -358,7 +358,10 @@ impl<D: Copy + Eq> LiveState<D> {
         else {
             return None;
         };
-        if id != *document || revision != *rev || selection != Selection::point(*caret) || has_cursors
+        if id != *document
+            || revision != *rev
+            || selection != Selection::point(*caret)
+            || has_cursors
         {
             return None;
         }

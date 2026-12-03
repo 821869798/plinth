@@ -52,10 +52,10 @@ use crate::document::editing::search::{
 use crate::document::encoding::{UTF8_BOM, decode, utf16_text};
 use crate::document::large::{LINE_CAP, visible_len};
 use crate::document::{BINARY_SNIFF, Document, OPEN_LIMIT, looks_binary};
-#[cfg(not(target_arch = "wasm32"))]
-use crate::workspace::tree::{is_listed_file, natural_cmp, walker, walker_with_ignored};
 #[cfg(target_arch = "wasm32")]
 use crate::workspace::tree::natural_cmp;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::workspace::tree::{is_listed_file, natural_cmp, walker, walker_with_ignored};
 use crate::{DocumentId, LARGE_FILE};
 
 /// 最多记录的匹配数（处）；达到后停止搜索，并提示结果不全。
@@ -492,7 +492,8 @@ impl ProjectSearch {
                     &AtomicBool::new(false),
                 ),
             };
-            let content = found.and_then(|(matches, lossy)| file_result(roots, path, matches, lossy));
+            let content =
+                found.and_then(|(matches, lossy)| file_result(roots, path, matches, lossy));
             if self.query.as_ref().is_some_and(|query| query.hybrid) {
                 content.or_else(|| name_result(roots, matcher, path))
             } else {
@@ -585,9 +586,7 @@ fn merge_sorted(
         .into_iter()
         .peekable();
     for file in batch {
-        while let Some(prev) =
-            old.next_if(|f| file_cmp(f, &file, rank) == Ordering::Less)
-        {
+        while let Some(prev) = old.next_if(|f| file_cmp(f, &file, rank) == Ordering::Less) {
             results.push(prev);
         }
         results.push(file);
@@ -703,28 +702,28 @@ fn globs(root: &Path, include: &str, exclude: &str) -> Result<Override, String> 
     {
         let mut builder = OverrideBuilder::new(root);
 
-    for (text, prefix, include) in [(include, "", true), (exclude, "!", false)] {
-        for pattern in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-            let pattern = pattern.trim_end_matches('/');
-            let anchored = pattern.starts_with("./") || pattern.starts_with('/');
-            let body = pattern.trim_start_matches("./").trim_start_matches('/');
-            let base = if anchored || body.contains('/') {
-                format!("/{body}")
-            } else {
-                format!("**/{body}")
-            };
+        for (text, prefix, include) in [(include, "", true), (exclude, "!", false)] {
+            for pattern in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+                let pattern = pattern.trim_end_matches('/');
+                let anchored = pattern.starts_with("./") || pattern.starts_with('/');
+                let body = pattern.trim_start_matches("./").trim_start_matches('/');
+                let base = if anchored || body.contains('/') {
+                    format!("/{body}")
+                } else {
+                    format!("**/{body}")
+                };
 
-            for glob in [base.clone(), format!("{base}/**")] {
-                builder.add(&format!("{prefix}{glob}")).map_err(|e| {
-                    let error = e.to_string();
-                    if include {
-                        plinth_i18n::t!("workspace-search-include-error", error = error)
-                    } else {
-                        plinth_i18n::t!("workspace-search-exclude-error", error = error)
-                    }
-                })?;
+                for glob in [base.clone(), format!("{base}/**")] {
+                    builder.add(&format!("{prefix}{glob}")).map_err(|e| {
+                        let error = e.to_string();
+                        if include {
+                            plinth_i18n::t!("workspace-search-include-error", error = error)
+                        } else {
+                            plinth_i18n::t!("workspace-search-exclude-error", error = error)
+                        }
+                    })?;
+                }
             }
-        }
         }
 
         builder.build().map_err(|e| e.to_string())

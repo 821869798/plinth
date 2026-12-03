@@ -392,79 +392,79 @@ impl App {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let pdf = &mut self.preview.pdf;
-        let (requests, queue) = mpsc::channel::<Request>();
-        pdf.requests = Some(requests);
-        let (generation, sender, wanted, proxy) = (
-            pdf.generation,
-            pdf.sender.clone(),
-            Arc::clone(&pdf.wanted),
-            self.link.proxy.clone(),
-        );
-        let notify = move || {
-            if let Some(proxy) = &proxy {
-                let _ = proxy.send_event(UserEvent::ImageReady);
-            }
-        };
-        // 目录直接读文件，与系统的渲染器无关：另开一个线程，不耽误第一页的渲染。
-        let (outline_path, outline_sender, outline_notify) =
-            (path.clone(), pdf.sender.clone(), notify.clone());
-        let _ = std::thread::Builder::new()
-            .name("plinth-pdf-outline".to_owned())
-            .spawn(move || {
-                let items = plinth_preview::pdf::read_outline(&outline_path);
-                if outline_sender
-                    .send(Done::Outline(generation, items))
-                    .is_ok()
-                {
-                    outline_notify();
+            let (requests, queue) = mpsc::channel::<Request>();
+            pdf.requests = Some(requests);
+            let (generation, sender, wanted, proxy) = (
+                pdf.generation,
+                pdf.sender.clone(),
+                Arc::clone(&pdf.wanted),
+                self.link.proxy.clone(),
+            );
+            let notify = move || {
+                if let Some(proxy) = &proxy {
+                    let _ = proxy.send_event(UserEvent::ImageReady);
                 }
-            });
-        // 系统的 PDF 对象只能在打开它的线程上使用：文档在线程里打开，请求通道关闭时线程结束。
-        let spawned = std::thread::Builder::new()
-            .name("plinth-pdf".to_owned())
-            .spawn(move || {
-                let document = match Document::open(&path) {
-                    Ok(document) => document,
-                    Err(reason) => {
-                        let _ = sender.send(Done::Opened(generation, Err(reason)));
-                        notify();
-                        return;
+            };
+            // 目录直接读文件，与系统的渲染器无关：另开一个线程，不耽误第一页的渲染。
+            let (outline_path, outline_sender, outline_notify) =
+                (path.clone(), pdf.sender.clone(), notify.clone());
+            let _ = std::thread::Builder::new()
+                .name("plinth-pdf-outline".to_owned())
+                .spawn(move || {
+                    let items = plinth_preview::pdf::read_outline(&outline_path);
+                    if outline_sender
+                        .send(Done::Outline(generation, items))
+                        .is_ok()
+                    {
+                        outline_notify();
                     }
-                };
-                let pages = document.pages().to_vec();
-                if sender.send(Done::Opened(generation, Ok(pages))).is_err() {
-                    return;
-                }
-                notify();
-                let mut pending: VecDeque<Request> = VecDeque::new();
-                loop {
-                    if pending.is_empty() {
-                        match queue.recv() {
-                            Ok(request) => pending.push_back(request),
-                            Err(_) => return,
+                });
+            // 系统的 PDF 对象只能在打开它的线程上使用：文档在线程里打开，请求通道关闭时线程结束。
+            let spawned = std::thread::Builder::new()
+                .name("plinth-pdf".to_owned())
+                .spawn(move || {
+                    let document = match Document::open(&path) {
+                        Ok(document) => document,
+                        Err(reason) => {
+                            let _ = sender.send(Done::Opened(generation, Err(reason)));
+                            notify();
+                            return;
                         }
-                    }
-                    pending.extend(queue.try_iter());
-                    // 正文的页先于缩略图渲染。
-                    let next = pending.iter().position(|r| !r.thumb).unwrap_or(0);
-                    let Some(request) = pending.remove(next) else {
-                        continue;
                     };
-                    let key = (request.page, request.width);
-                    if !wanted.lock().is_ok_and(|w| w.contains(&key)) {
-                        continue;
-                    }
-                    let pixels = document
-                        .render(request.page, request.width, request.height)
-                        .map(Arc::new);
-                    let (page, width, thumb) = (request.page, request.width, request.thumb);
-                    let done = Done::Rendered(generation, page, width, thumb, pixels);
-                    if sender.send(done).is_err() {
+                    let pages = document.pages().to_vec();
+                    if sender.send(Done::Opened(generation, Ok(pages))).is_err() {
                         return;
                     }
                     notify();
-                }
-            });
+                    let mut pending: VecDeque<Request> = VecDeque::new();
+                    loop {
+                        if pending.is_empty() {
+                            match queue.recv() {
+                                Ok(request) => pending.push_back(request),
+                                Err(_) => return,
+                            }
+                        }
+                        pending.extend(queue.try_iter());
+                        // 正文的页先于缩略图渲染。
+                        let next = pending.iter().position(|r| !r.thumb).unwrap_or(0);
+                        let Some(request) = pending.remove(next) else {
+                            continue;
+                        };
+                        let key = (request.page, request.width);
+                        if !wanted.lock().is_ok_and(|w| w.contains(&key)) {
+                            continue;
+                        }
+                        let pixels = document
+                            .render(request.page, request.width, request.height)
+                            .map(Arc::new);
+                        let (page, width, thumb) = (request.page, request.width, request.thumb);
+                        let done = Done::Rendered(generation, page, width, thumb, pixels);
+                        if sender.send(done).is_err() {
+                            return;
+                        }
+                        notify();
+                    }
+                });
             if spawned.is_err() {
                 pdf.requests = None;
                 pdf.first_open_since = None;

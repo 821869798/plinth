@@ -247,9 +247,7 @@ impl App {
 
         let target = self.layout.picker.h;
         // 位置浮窗依附于触发位置，筛选时高度直接到位：卡片边沿的滑动会使列表看起来在滚动。
-        if self.overlays.picker.places.is_some()
-            || self.overlays.picker.property.is_some()
-        {
+        if self.overlays.picker.places.is_some() || self.overlays.picker.property.is_some() {
             self.overlays.picker.motion = None;
             self.overlays.picker.height = Some((target, size));
             return;

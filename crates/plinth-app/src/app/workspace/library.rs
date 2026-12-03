@@ -1055,7 +1055,9 @@ fn read_page(root: &Path, path: &Path) -> Option<Vec<PreviewLine>> {
     #[cfg(target_arch = "wasm32")]
     {
         let meta = plinth_backend::fs::symlink_metadata(path).ok()?;
-        if !meta.is_file() || !plinth_config::files::canonicalize(path).is_ok_and(|p| p.starts_with(root)) {
+        if !meta.is_file()
+            || !plinth_config::files::canonicalize(path).is_ok_and(|p| p.starts_with(root))
+        {
             return None;
         }
         let text = plinth_backend::fs::read_to_string(path).ok()?;

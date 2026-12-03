@@ -1,4 +1,4 @@
-//! Plinth 网页端 WebAssembly 入口：管理字体注册、内存示例工作区与 [`PlinthWasm`] 画布实例。
+//! Plinth 网页端 WebAssembly 入口：管理字体注册、内存示例工作区与 `PlinthWasm` 画布实例。
 
 pub mod demo;
 

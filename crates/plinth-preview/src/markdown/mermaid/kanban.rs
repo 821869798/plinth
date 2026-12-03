@@ -86,7 +86,14 @@ fn strip_metadata(s: &str) -> (&str, bool) {
 /// 从 `id[文字]`、`id(文字)` 或纯文字里提取显示标题。
 fn extract_title(raw: &str) -> String {
     let s = raw.trim();
-    for (open, close) in [("(((", ")))"), ("((", "))"), ("([", "])"), ("[", "]"), ("(", ")"), ("{", "}")] {
+    for (open, close) in [
+        ("(((", ")))"),
+        ("((", "))"),
+        ("([", "])"),
+        ("[", "]"),
+        ("(", ")"),
+        ("{", "}"),
+    ] {
         if let Some(start) = s.find(open)
             && let Some(end) = s[start + open.len()..].rfind(close)
         {

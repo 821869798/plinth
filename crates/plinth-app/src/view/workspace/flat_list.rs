@@ -60,7 +60,12 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
 
     for i in first..(first + visible).min(total) {
         let item = &app.panels.sidebar.flat_notes.items[i];
-        let row = Rect::new(tree.x, tree.y + i as f32 * FLAT_ROW - scroll, tree.w, FLAT_ROW);
+        let row = Rect::new(
+            tree.x,
+            tree.y + i as f32 * FLAT_ROW - scroll,
+            tree.w,
+            FLAT_ROW,
+        );
         if row.bottom() <= tree.y || row.y >= tree.bottom() {
             continue;
         }
@@ -85,7 +90,15 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
             0.0
         } else {
             let w = frame.measure(FontKind::Ui, small, &time_text);
-            ui_text_small(frame, app, text_right - w, meta_row, &time_text, p.text_dim, tree);
+            ui_text_small(
+                frame,
+                app,
+                text_right - w,
+                meta_row,
+                &time_text,
+                p.text_dim,
+                tree,
+            );
             w + 8.0
         };
         if !item.folder_label.is_empty() {
@@ -140,12 +153,8 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
             if line.is_empty() {
                 continue;
             }
-            let excerpt_row = Rect::new(
-                text_x,
-                row.y + 50.0 + line_idx as f32 * 17.0,
-                text_w,
-                15.0,
-            );
+            let excerpt_row =
+                Rect::new(text_x, row.y + 50.0 + line_idx as f32 * 17.0, text_w, 15.0);
             let text = ellipsize(frame, line, small, text_w);
             ui_text_small(frame, app, text_x, excerpt_row, &text, p.text_muted, tree);
         }

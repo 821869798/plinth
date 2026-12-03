@@ -350,10 +350,7 @@ impl Lines {
         let mut blocks = Vec::with_capacity(splits.len() + 1);
         let mut start = 0;
         for end in splits.into_iter().chain(std::iter::once(plain.len())) {
-            let part_end = plain[start..end]
-                .trim_end_matches(['\n', '\r'])
-                .len()
-                + start;
+            let part_end = plain[start..end].trim_end_matches(['\n', '\r']).len() + start;
             let part = start..part_end;
             start = end;
             if part.is_empty() && caret_plain != Some(part.start) {

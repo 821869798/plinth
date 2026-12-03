@@ -253,10 +253,7 @@ impl App {
         {
             return Some(part);
         }
-        if layout.page == SettingsPage::Agent
-            && !layout.searching
-            && layout.body.contains(x, y)
-        {
+        if layout.page == SettingsPage::Agent && !layout.searching && layout.body.contains(x, y) {
             return self.agent_layout(layout.body).part_at(x, y);
         }
         match layout.part_at(x, y)? {
@@ -606,9 +603,9 @@ impl App {
     }
 
     /// 返回「连接 Agent」卡片页的几何布局，供命中检测与滚动计算共用。
-    pub(crate) fn agent_layout(&self, body: Rect) -> crate::view::settings::agent::AgentLayout {
+    pub(crate) fn agent_layout(&self, body: Rect) -> crate::layout::settings::agent::AgentLayout {
         let renderer = self.frame.renderer.as_ref();
-        crate::view::settings::agent::compute(self, body, &mut |font, size, text| {
+        crate::layout::settings::agent::compute(self, body, &mut |font, size, text| {
             renderer.map_or(0.0, |r| r.measure(font, size, text))
         })
     }
@@ -874,9 +871,7 @@ impl App {
                 }
             } else if self.panels.sidebar.focus_hidden {
                 self.panels.sidebar.focus_hidden = false;
-                if self.layout.window.w == 0.0
-                    || self.layout.window.w >= SIDEBAR_AUTO_HIDE_WIDTH
-                {
+                if self.layout.window.w == 0.0 || self.layout.window.w >= SIDEBAR_AUTO_HIDE_WIDTH {
                     self.set_sidebar(true);
                 } else {
                     self.panels.sidebar.auto_hidden = true;

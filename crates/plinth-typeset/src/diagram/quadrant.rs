@@ -18,8 +18,8 @@ impl Cx<'_, '_> {
         let size = s * 22.0;
         let half = size / 2.0;
 
-        let y_top_lbl = (!q.y_top.is_empty())
-            .then(|| self.label(&q.y_top, s * 0.82, look.soft_text, s * 7.5));
+        let y_top_lbl =
+            (!q.y_top.is_empty()).then(|| self.label(&q.y_top, s * 0.82, look.soft_text, s * 7.5));
         let y_bot_lbl = (!q.y_bottom.is_empty())
             .then(|| self.label(&q.y_bottom, s * 0.82, look.soft_text, s * 7.5));
         let left_margin = y_top_lbl
@@ -87,7 +87,12 @@ impl Cx<'_, '_> {
         ));
 
         if let Some(lbl) = &y_top_lbl {
-            self.put_label(lbl, plot.x - s * 0.6 - lbl.w / 2.0, plot.y + half * 0.5, out);
+            self.put_label(
+                lbl,
+                plot.x - s * 0.6 - lbl.w / 2.0,
+                plot.y + half * 0.5,
+                out,
+            );
         }
         if let Some(lbl) = &y_bot_lbl {
             self.put_label(

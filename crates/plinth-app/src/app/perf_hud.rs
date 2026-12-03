@@ -67,7 +67,11 @@ impl PerfHud {
         if self.samples.len() >= PERF_HUD_CAP {
             self.samples.pop_front();
         }
-        self.samples.push_back(PerfSample { at, phases, refresh });
+        self.samples.push_back(PerfSample {
+            at,
+            phases,
+            refresh,
+        });
 
         let stale = self
             .rss_at
@@ -173,7 +177,10 @@ fn sample_rss_mb() -> Option<f32> {
 /// 采样当前进程的常驻内存占用（MB）。
 #[cfg(target_os = "linux")]
 #[allow(unsafe_code)] // sysconf
-#[allow(clippy::disallowed_methods, reason = "读取本机 /proc/self/statm 进程内存统计")]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "读取本机 /proc/self/statm 进程内存统计"
+)]
 fn sample_rss_mb() -> Option<f32> {
     let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
     let pages: u64 = statm.split_whitespace().nth(1)?.parse().ok()?;

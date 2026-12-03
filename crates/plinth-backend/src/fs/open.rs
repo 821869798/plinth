@@ -3,10 +3,10 @@
 #[cfg(test)]
 mod tests;
 
-#[cfg(not(target_arch = "wasm32"))]
-use std::io::{self, Read, Seek};
 #[cfg(target_arch = "wasm32")]
 use std::io::{self, Cursor, Read};
+#[cfg(not(target_arch = "wasm32"))]
+use std::io::{self, Read, Seek};
 use std::path::Path;
 #[cfg(target_arch = "wasm32")]
 use std::sync::Arc;

@@ -28,6 +28,17 @@ struct Member {
 /// 同时依赖编辑器与渲染层。新增内部依赖时必须在此登记。
 const LAYERS: &[(&str, &[&str])] = &[
     ("plinth", &["plinth-app"]),
+    ("plinth-cli", &["plinth-config", "plinth-core"]),
+    (
+        "plinth-web",
+        &[
+            "plinth-app",
+            "plinth-backend",
+            "plinth-config",
+            "plinth-core",
+            "plinth-render",
+        ],
+    ),
     (
         "plinth-app",
         &[
@@ -81,7 +92,12 @@ const LAYERS: &[(&str, &[&str])] = &[
     ),
     (
         "plinth-config",
-        &["plinth-backend", "plinth-i18n", "plinth-syntax"],
+        &[
+            "plinth-backend",
+            "plinth-core",
+            "plinth-i18n",
+            "plinth-syntax",
+        ],
     ),
     ("plinth-preview", &["plinth-backend", "plinth-i18n"]),
     ("plinth-syntax", &["plinth-core"]),
@@ -90,11 +106,7 @@ const LAYERS: &[(&str, &[&str])] = &[
     ("plinth-render", &["plinth-emoji"]),
     (
         "xtask",
-        &[
-            "plinth-config",
-            "plinth-preview",
-            "plinth-version",
-        ],
+        &["plinth-config", "plinth-preview", "plinth-version"],
     ),
 ];
 

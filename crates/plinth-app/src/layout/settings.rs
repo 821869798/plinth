@@ -5,6 +5,7 @@ use super::*;
 use plinth_i18n::t;
 
 mod about;
+pub(crate) mod agent;
 mod controls;
 mod keys;
 

@@ -44,15 +44,21 @@ fn normalize_relative_accepts_clean_paths_and_blocks_escapes() {
     let layout = WorkspaceLayout::new(&dir);
 
     assert_eq!(
-        layout.normalize_relative(Path::new("notes/draft.md")).as_deref(),
+        layout
+            .normalize_relative(Path::new("notes/draft.md"))
+            .as_deref(),
         Some("notes/draft.md")
     );
     assert_eq!(
-        layout.normalize_relative(Path::new("./notes/./draft.md")).as_deref(),
+        layout
+            .normalize_relative(Path::new("./notes/./draft.md"))
+            .as_deref(),
         Some("notes/draft.md")
     );
     assert_eq!(
-        layout.normalize_relative(Path::new(r"notes\sub\a.md")).as_deref(),
+        layout
+            .normalize_relative(Path::new(r"notes\sub\a.md"))
+            .as_deref(),
         Some("notes/sub/a.md")
     );
 

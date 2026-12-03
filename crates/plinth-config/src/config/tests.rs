@@ -200,7 +200,10 @@ fn project_configs_read_format_and_attribution_sections() {
     assert_eq!(config.attribution_enabled, Some(true));
     assert_eq!(config.attribution_show_highlights, Some(false));
     assert_eq!(config.editor_size, None, "项目改不了编辑器的字号");
-    assert_eq!(problems, ["项目设置仅支持 format 和 attribution，已忽略 editor"]);
+    assert_eq!(
+        problems,
+        ["项目设置仅支持 format 和 attribution，已忽略 editor"]
+    );
     assert!(!Config::parse_project("[]").1.is_empty());
 
     let dir = std::env::temp_dir().join(format!("plinth-project-config-{}", std::process::id()));

@@ -87,7 +87,9 @@ impl Config {
                 .filter_map(|field| Some((field.key, value(field, old)?)))
                 .collect();
             if let Some(old) = old {
-                let unknown = old.iter().filter(|(key, _)| Self::find(fields, key).is_none());
+                let unknown = old
+                    .iter()
+                    .filter(|(key, _)| Self::find(fields, key).is_none());
                 items.extend(unknown.map(|(key, value)| (key.as_str(), value.clone())));
             }
             if !items.is_empty() {

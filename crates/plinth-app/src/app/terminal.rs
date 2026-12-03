@@ -508,7 +508,9 @@ impl App {
         t.want = dirs.iter().map(|p| os_bytes(p.as_os_str())).collect();
         t.want_names.clone_from(&session.names);
         t.want_shells = (session.shells.iter())
-            .map(|command| Some(command.clone()).filter(|c| !c.is_empty() && shells::still_usable(c)))
+            .map(|command| {
+                Some(command.clone()).filter(|c| !c.is_empty() && shells::still_usable(c))
+            })
             .collect();
         t.want_active = Some(session.active);
         if session.height > 0.0 {

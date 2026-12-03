@@ -4,9 +4,9 @@
 use std::io;
 #[cfg(not(target_arch = "wasm32"))]
 use std::io::{Read, Write};
-use std::process::{Command, ExitStatus};
 #[cfg(not(target_arch = "wasm32"))]
 use std::process::{Child, Stdio};
+use std::process::{Command, ExitStatus};
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(not(target_arch = "wasm32"))]
@@ -155,32 +155,32 @@ pub(crate) fn run(
 pub(crate) type Watch = Arc<dyn Fn(&[u8]) + Send + Sync>;
 
 /// 和 [`run`] 相同，另外把运行途中读到的输出随时交给 `watch`。
-    pub(crate) fn run_watched(
-        command: &mut Command,
-        input: Vec<u8>,
-        timeout: Duration,
-        cancel: &Cancel,
-        watch: Option<Watch>,
-    ) -> Result<Output, RunError> {
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = (command, input, timeout, cancel, watch);
-            return Err(RunError::Spawn(io::Error::from(io::ErrorKind::Unsupported)));
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            run_watched_native(command, input, timeout, cancel, watch)
-        }
+pub(crate) fn run_watched(
+    command: &mut Command,
+    input: Vec<u8>,
+    timeout: Duration,
+    cancel: &Cancel,
+    watch: Option<Watch>,
+) -> Result<Output, RunError> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (command, input, timeout, cancel, watch);
+        return Err(RunError::Spawn(io::Error::from(io::ErrorKind::Unsupported)));
     }
-
     #[cfg(not(target_arch = "wasm32"))]
-    fn run_watched_native(
-        command: &mut Command,
-        input: Vec<u8>,
-        timeout: Duration,
-        cancel: &Cancel,
-        watch: Option<Watch>,
-    ) -> Result<Output, RunError> {
+    {
+        run_watched_native(command, input, timeout, cancel, watch)
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn run_watched_native(
+    command: &mut Command,
+    input: Vec<u8>,
+    timeout: Duration,
+    cancel: &Cancel,
+    watch: Option<Watch>,
+) -> Result<Output, RunError> {
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(command, 0);
     // Windows 上图形程序启动命令行工具时，默认会弹出控制台窗口；`CREATE_NO_WINDOW`（0x0800_0000）

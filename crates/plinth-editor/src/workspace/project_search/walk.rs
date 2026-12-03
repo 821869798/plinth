@@ -155,16 +155,15 @@ impl Walk {
             let mut out = Vec::new();
             match &self.source {
                 Source::Tree(_, _) => {
-                    for dir in std::iter::once(&self.root)
-                        .chain(self.extra.iter().map(|(_, dir)| dir))
+                    for dir in
+                        std::iter::once(&self.root).chain(self.extra.iter().map(|(_, dir)| dir))
                     {
                         collect_vfs(dir, &mut out);
                     }
                 }
                 Source::Files(files) => out.extend(files.iter().cloned()),
                 Source::Dependencies => {
-                    for root in std::iter::once(&self.root)
-                        .chain(self.extra.iter().map(|(_, d)| d))
+                    for root in std::iter::once(&self.root).chain(self.extra.iter().map(|(_, d)| d))
                     {
                         for folder in dependency_folders(root) {
                             collect_vfs(&folder, &mut out);

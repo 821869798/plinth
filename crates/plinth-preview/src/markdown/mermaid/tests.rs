@@ -354,7 +354,10 @@ fn sankey_parses_csv_with_quotes_and_filters_invalid_rows() {
     };
     assert_eq!(sk.nodes, ["Income, Gross", "Taxes", "Savings", "Local"]);
     assert_eq!(sk.links.len(), 3);
-    assert_eq!((sk.links[0].source, sk.links[0].target, sk.links[0].value), (0, 1, 25.5));
+    assert_eq!(
+        (sk.links[0].source, sk.links[0].target, sk.links[0].value),
+        (0, 1, 25.5)
+    );
 }
 
 #[test]
@@ -381,8 +384,14 @@ fn quadrant_parses_axes_labels_and_clamps_points() {
         panic!();
     };
     assert_eq!(q.title.as_deref(), Some("优先级"));
-    assert_eq!((q.x_left.as_str(), q.x_right.as_str()), ("低投入", "高投入"));
-    assert_eq!((q.labels[0].as_str(), q.labels[1].as_str()), ("重点推进", "速赢"));
+    assert_eq!(
+        (q.x_left.as_str(), q.x_right.as_str()),
+        ("低投入", "高投入")
+    );
+    assert_eq!(
+        (q.labels[0].as_str(), q.labels[1].as_str()),
+        ("重点推进", "速赢")
+    );
     assert_eq!(q.points[0].x, 0.3);
     assert_eq!((q.points[1].x, q.points[1].y), (1.0, 0.0));
 }

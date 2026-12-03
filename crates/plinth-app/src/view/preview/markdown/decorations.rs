@@ -1,0 +1,392 @@
+//! Markdown 预览与实时编辑的装饰层绘制。
+
+use super::*;
+
+/// 以 `(left, top)` 为块的左上角绘制 `items` 中的底色和文字，裁剪到 `clip`。
+pub(super) fn draw_plain(
+    frame: &mut Frame<'_>,
+    items: &[Item],
+    (left, top): (f32, f32),
+    clip: Rect,
+) {
+    let at = |r: &Rect| Rect::new(left + r.x, top + r.y, r.w, r.h);
+    for item in items {
+        match item {
+            Item::Fill {
+                rect,
+                color,
+                radius,
+            } => frame.rect_clipped(at(rect), *color, *radius, clip),
+            Item::Corners { rect, color, radii } => {
+                frame.rect_corners(at(rect), *color, *radii, clip);
+            }
+            Item::Text {
+                x,
+                baseline,
+                text,
+                font,
+                faux,
+                size,
+                color,
+                span,
+            } => {
+                if let Some(span) = span {
+                    frame.text_faux_advances(
+                        *font,
+                        *faux,
+                        *size,
+                        left + x,
+                        top + baseline,
+                        text,
+                        &span.advances,
+                        span.lead_shift,
+                        *color,
+                        clip,
+                    );
+                } else {
+                    frame.text_faux(
+                        *font,
+                        *faux,
+                        *size,
+                        left + x,
+                        top + baseline,
+                        text,
+                        *color,
+                        clip,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// 在矩形 `r` 上按 `style` 绘制非背景类行内装饰（实线/虚线下划线、删除线）。
+pub(super) fn draw_mark_overlay(
+    frame: &mut Frame<'_>,
+    r: Rect,
+    style: plinth_richtext::MarkStyle,
+    clip: Rect,
+) {
+    use plinth_richtext::MarkStyle;
+    match style {
+        MarkStyle::Background(_) | MarkStyle::Dimmed(_) => {}
+        MarkStyle::SolidUnderline(color) => {
+            frame.rect_clipped(
+                Rect::new(r.x, (r.bottom() - 1.5).round(), r.w, 1.5),
+                color,
+                0.0,
+                clip,
+            );
+        }
+        MarkStyle::DashedUnderline(color) => {
+            let y = (r.bottom() - 1.5).round();
+            let mut x = r.x;
+            while x < r.right() {
+                let w = 2.0f32.min(r.right() - x);
+                frame.rect_clipped(Rect::new(x, y, w, 1.0), color, 0.0, clip);
+                x += 4.0;
+            }
+        }
+        MarkStyle::Strikethrough(color) => {
+            let y = (r.y + r.h * 0.5).round();
+            frame.rect_clipped(Rect::new(r.x, y, r.w, 1.0), color, 0.0, clip);
+        }
+    }
+}
+
+/// 按字符级弱化系数分段绘制含 AI 归属的文字，保持与整段绘制完全相同的字距与字形对齐。
+pub(super) fn draw_dimmed_text_slices(
+    frame: &mut Frame<'_>,
+    (font, faux, size): (FontKind, plinth_render::Faux, f32),
+    (origin_x, baseline): (f32, f32),
+    text: &str,
+    (advances, lead_shift): (&[f32], f32),
+    (base_color, dimmed): (Color, &[(usize, usize, f32)]),
+    clip: Rect,
+) {
+    let char_count = advances.len();
+    if char_count == 0 {
+        return;
+    }
+    let mut byte_offsets: Vec<usize> = text.char_indices().map(|(b, _)| b).collect();
+    byte_offsets.push(text.len());
+    let usable = char_count.min(byte_offsets.len().saturating_sub(1));
+    if usable == 0 {
+        return;
+    }
+
+    let factor_at = |idx: usize| -> f32 {
+        let mut factor = 1.0_f32;
+        for &(s, e, f) in dimmed {
+            if idx >= s && idx < e {
+                factor = factor.min(f);
+            }
+        }
+        factor
+    };
+
+    let mut dx = 0.0_f32;
+    let mut i = 0;
+    while i < usable {
+        let f = factor_at(i);
+        let mut j = i + 1;
+        while j < usable && (factor_at(j) - f).abs() < f32::EPSILON {
+            j += 1;
+        }
+        let slice_w: f32 = advances[i..j].iter().sum();
+        let (b0, b1) = (byte_offsets[i], byte_offsets[j]);
+        let color = if f < 1.0 {
+            base_color.alpha(base_color.a * f)
+        } else {
+            base_color
+        };
+        let shift = if i == 0 { lead_shift } else { 0.0 };
+        frame.text_faux_advances(
+            font,
+            faux,
+            size,
+            origin_x + dx,
+            baseline,
+            &text[b0..b1],
+            &advances[i..j],
+            shift,
+            color,
+            clip,
+        );
+        dx += slice_w;
+        i = j;
+    }
+}
+
+/// 绘制落在块间/文末空行槽位中的区间装饰。
+pub(super) fn draw_decoration_gaps(
+    frame: &mut Frame<'_>,
+    laid: &Laid,
+    decorations: &plinth_richtext::DecorationSet,
+    left: f32,
+    origin_y: f32,
+    clip: Rect,
+) {
+    use plinth_richtext::MarkStyle;
+    for (range, style) in decorations.marks() {
+        for rect in laid.blank_selection_rects(range.start, range.end) {
+            let r = Rect::new(left + rect.x, origin_y + rect.y, rect.w, rect.h);
+            if r.bottom() <= clip.y || r.y >= clip.bottom() {
+                continue;
+            }
+            match style {
+                MarkStyle::Background(color) => frame.rect_clipped(r, color, 2.0, clip),
+                MarkStyle::Dimmed(_) => {}
+                other => draw_mark_overlay(frame, r, other, clip),
+            }
+        }
+    }
+}
+
+/// 绘制装饰层虚拟挂件所需的几何与排版上下文。
+pub(super) struct WidgetDrawCtx<'a> {
+    pub(super) palette: &'a Palette,
+    pub(super) basis: crate::ui::TextBasis,
+    pub(super) base: f32,
+    pub(super) small: f32,
+    pub(super) left: f32,
+    pub(super) origin_y: f32,
+    pub(super) clip: Rect,
+}
+
+/// 绘制行内虚拟挂件（幽灵补全）与由 `plinth-cpui` 声明式卡片承接的块级虚拟区块（批注、AI 修订建议等）。
+pub(super) fn draw_decoration_widgets(
+    frame: &mut Frame<'_>,
+    laid: &Laid,
+    decorations: &plinth_richtext::DecorationSet,
+    ctx: &WidgetDrawCtx<'_>,
+    widget_actions: &mut Vec<(Rect, (plinth_richtext::DecorationId, std::sync::Arc<str>))>,
+) {
+    let WidgetDrawCtx {
+        palette: p,
+        basis,
+        base,
+        small,
+        left,
+        origin_y,
+        clip,
+    } = *ctx;
+    for (at, text, style) in decorations.inline_widgets() {
+        if let Some((x, y, h)) = laid.inline_widget_point(at) {
+            let sy = origin_y + laid.content_y(y);
+            if sy + h <= clip.y || sy >= clip.bottom() {
+                continue;
+            }
+            let sx = left + x;
+            let faux = plinth_render::Faux {
+                bold: false,
+                italic: style.italic,
+            };
+            if let Some(bg) = style.background {
+                let w = frame.measure_faux(FontKind::Ui, faux, base, text);
+                frame.rect_clipped(Rect::new(sx, sy, w, h), bg, 2.0, clip);
+            }
+            let baseline = sy + base * 1.05;
+            frame.text_faux(
+                FontKind::Ui,
+                faux,
+                base,
+                sx,
+                baseline,
+                text,
+                style.color,
+                clip,
+            );
+        }
+    }
+    for (widget, r) in laid.visible_widgets(left, origin_y, clip) {
+        let card = build_widget_card(widget, r, p, base, small);
+        let laid_card = crate::ui::layout(frame, basis, (Some(r.w), Some(r.h)), card);
+        let hits = laid_card.paint_at(frame, (r.x, r.y), r.intersect(clip));
+        for (rect, action_id) in hits.into_entries() {
+            widget_actions.push((rect, (widget.id, action_id)));
+        }
+    }
+}
+
+/// 用 `plinth-cpui` 声明式布局构建单个块级装饰挂件卡片（左侧语义色条、标签徽章、摘要与操作按钮）。
+fn build_widget_card<'a>(
+    widget: &'a plinth_richtext::LaidWidget,
+    r: Rect,
+    p: &Palette,
+    base: f32,
+    small: f32,
+) -> crate::ui::Node<'a, std::sync::Arc<str>> {
+    use crate::ui::{self, widgets};
+    use plinth_richtext::DecorationLayer;
+
+    let (tone, tag) = match widget.layer {
+        DecorationLayer::AiPreview => (p.accent, "AI"),
+        DecorationLayer::Diagnostic => (p.error, "提示"),
+        DecorationLayer::Annotation => (p.warning, "批注"),
+        DecorationLayer::Search => (p.warning, "查找"),
+    };
+    let bg = tone.alpha(if p.dark { 0.12 } else { 0.08 });
+    let bar = tone.alpha(0.75);
+    let chip_bg = tone.alpha(if p.dark { 0.24 } else { 0.14 });
+    let size = (base * 0.85).round().max(11.0);
+    let caption = if widget.label.is_empty() {
+        &*widget.key
+    } else {
+        &*widget.label
+    };
+
+    let mut card = ui::hstack()
+        .w(r.w)
+        .h(r.h)
+        .pr(10.0)
+        .gap(10.0)
+        .items_center()
+        .bg(bg)
+        .rounded(8.0)
+        .overflow_hidden()
+        .child(
+            ui::box_()
+                .w(3.0)
+                .h((r.h - 8.0).max(0.0))
+                .flex_shrink(0.0)
+                .bg(bar)
+                .rounded(1.5),
+        );
+
+    if !widget.actions.is_empty() || r.h >= 40.0 {
+        card = card.child(widgets::chip(tag, tone, chip_bg, small, 20.0));
+    }
+
+    if !caption.is_empty() {
+        card = card.child(
+            ui::text(caption)
+                .text_size(size)
+                .line_height((size + 5.0).min(r.h))
+                .color(p.text)
+                .wrap()
+                .flex_1()
+                .min_w(0.0),
+        );
+    } else if !widget.actions.is_empty() {
+        card = card.child(ui::spacer());
+    }
+
+    if !widget.actions.is_empty() {
+        let buttons = widget.actions.iter().map(|action| {
+            let (fill, fg) = if action.primary {
+                (p.accent_fill, p.text_on_accent)
+            } else {
+                (p.hover, p.text)
+            };
+            ui::hstack()
+                .h(24.0_f32.min((r.h - 6.0).max(16.0)))
+                .px(10.0)
+                .items_center()
+                .justify_center()
+                .flex_shrink(0.0)
+                .bg(fill)
+                .rounded(6.0)
+                .hit(std::sync::Arc::clone(&action.id))
+                .child(
+                    ui::text(action.label.as_ref())
+                        .text_size(small)
+                        .color(fg)
+                        .flex_shrink(0.0),
+                )
+        });
+        card = card.child(
+            ui::hstack()
+                .gap(6.0)
+                .items_center()
+                .flex_shrink(0.0)
+                .children(buttons),
+        );
+    }
+
+    card
+}
+
+/// 在未被装饰层覆盖的失效链接（如纯图片链接）下方绘制错误色虚线。
+pub(super) fn draw_broken_links(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
+    let color = app.palette.error.alpha(0.7);
+    let mut covered: Vec<Rect> = Vec::new();
+    if let Some(laid) = app.preview.markdown.layout.as_ref() {
+        let (left, _) = laid.column_bounds();
+        let max = (app.preview.markdown.height - area.h).max(0.0);
+        let scroll = app.preview.markdown.scroll().min(max);
+        let origin_y = laid.origin_y(area.y, scroll);
+        for dec in app
+            .preview
+            .markdown
+            .decorations
+            .in_layer(plinth_richtext::DecorationLayer::Diagnostic)
+        {
+            for rect in laid.mark_rects(dec.range.clone()) {
+                covered.push(Rect::new(left + rect.x, origin_y + rect.y, rect.w, rect.h));
+            }
+        }
+    }
+    // 检查链接需要可变借用 `app`，检查期间暂时移出本帧的链接。
+    let links = std::mem::take(&mut app.hits.markdown_links);
+    for (rect, url) in &links {
+        // 预览控件的地址以 `\u{1}` 开头，不检查。
+        if url.starts_with('\u{1}') || app.check_markdown_link(url).is_none() {
+            continue;
+        }
+        if covered.iter().any(|c| {
+            let hit = c.intersect(*rect);
+            hit.w > 0.0 && hit.h > 0.0
+        }) {
+            continue;
+        }
+        draw_mark_overlay(
+            frame,
+            *rect,
+            plinth_richtext::MarkStyle::DashedUnderline(color),
+            area,
+        );
+    }
+    app.hits.markdown_links = links;
+}

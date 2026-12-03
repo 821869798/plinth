@@ -351,7 +351,8 @@ fn home_and_end_follow_the_wrapped_rows() {
 #[test]
 fn clicking_toc_or_anchor_links_jumps_directly_in_live_preview() {
     let filler = "\n\n占位段落用于拉开滚动高度。\n".repeat(30);
-    let source = format!("[TOC]\n\n# 顶部标题\n\n[回到顶部](#顶部标题)\n{filler}\n## 底部小节\n\n结尾\n");
+    let source =
+        format!("[TOC]\n\n# 顶部标题\n\n[回到顶部](#顶部标题)\n{filler}\n## 底部小节\n\n结尾\n");
     let (mut app, dir) = live_doc("md-toc-anchor-jump", &source);
     let link_rect = |app: &App, needle: &str| {
         app.hits

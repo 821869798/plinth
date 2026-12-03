@@ -258,9 +258,7 @@ fn gather(
                 };
                 if entry.kind.is_file() {
                     files.push(rel);
-                } else if entry.kind.is_dir()
-                    && layers.is_none_or(|limit| cur_depth + 1 < limit)
-                {
+                } else if entry.kind.is_dir() && layers.is_none_or(|limit| cur_depth + 1 < limit) {
                     dirs.push(rel.clone());
                     walk_vfs(root, &rel, cur_depth + 1, layers, files, dirs, cancel);
                 }

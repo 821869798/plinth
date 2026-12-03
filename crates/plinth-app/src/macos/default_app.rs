@@ -51,9 +51,7 @@ fn plinth_bundle_id() -> Option<String> {
         main.as_ref().and_then(|main| {
             let path: *mut AnyObject = msg_send![main, bundlePath];
             let path = path.as_ref().and_then(|s| rust_string(s))?;
-            let is_app = Path::new(&path)
-                .extension()
-                .is_some_and(|ext| ext == "app");
+            let is_app = Path::new(&path).extension().is_some_and(|ext| ext == "app");
             if !is_app {
                 return None;
             }

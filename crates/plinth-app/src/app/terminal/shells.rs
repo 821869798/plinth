@@ -17,9 +17,11 @@ use crate::app::{App, UserEvent};
 /// 列出的 Unix shell，按这个顺序排在默认 shell 后面。
 ///
 /// `sh`、`csh` 等虽然登记在 `/etc/shells`，但很少用作交互 shell，需要时在 `terminal.shell` 中设置。
+#[cfg(any(not(windows), test))]
 const UNIX_SHELLS: &[&str] = &["zsh", "bash", "fish", "nu", "pwsh"];
 
 /// `/etc/shells` 之外还要找的目录：用包管理器安装的 shell 不一定登记在那里。
+#[cfg(any(not(windows), test))]
 const UNIX_DIRS: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"];
 
 /// 菜单里的一个 shell。
@@ -81,6 +83,7 @@ fn program_name(command: &str) -> String {
 }
 
 /// 返回 Unix 上的 shell：`login` 是默认 shell，`list` 是 `/etc/shells` 的内容。
+#[cfg(any(not(windows), test))]
 fn unix_shells(list: &str, login: Option<&str>, exists: impl Fn(&str) -> bool) -> Vec<ShellChoice> {
     let listed = list
         .lines()

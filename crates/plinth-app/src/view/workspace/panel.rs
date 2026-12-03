@@ -583,9 +583,13 @@ fn draw_results(app: &mut App, frame: &mut Frame<'_>, parts: &PanelParts) {
         let p = shared.palette;
         let selected_file = cx.selected.map(ResultRow::file);
         let hovered_file = match shared.pointer.hover {
-            Hover::Result(i) | Hover::RowAction(i, _) => {
-                shared.panels.global.rows().get(i).copied().map(ResultRow::file)
-            }
+            Hover::Result(i) | Hover::RowAction(i, _) => shared
+                .panels
+                .global
+                .rows()
+                .get(i)
+                .copied()
+                .map(ResultRow::file),
             _ => None,
         };
         let active_path = shared
@@ -605,7 +609,8 @@ fn draw_results(app: &mut App, frame: &mut Frame<'_>, parts: &PanelParts) {
             let end = i - 1;
             let top_rect = shared.result_row_rect(start);
             let bot_rect = shared.result_row_rect(end);
-            if bot_rect.bottom() + CARD_PAD_BOTTOM < area.y || top_rect.y - CARD_PAD_TOP > area.bottom()
+            if bot_rect.bottom() + CARD_PAD_BOTTOM < area.y
+                || top_rect.y - CARD_PAD_TOP > area.bottom()
             {
                 continue;
             }
@@ -690,7 +695,12 @@ fn draw_result_row(
         |index| matches!(app.pointer.hover, Hover::Result(i) | Hover::RowAction(i, _) if i == index),
     );
     let pill = if notebook {
-        Rect::new(row.x + 12.0, row.y + 1.0, (row.w - 24.0).max(0.0), row.h - 2.0)
+        Rect::new(
+            row.x + 12.0,
+            row.y + 1.0,
+            (row.w - 24.0).max(0.0),
+            row.h - 2.0,
+        )
     } else {
         Rect::new(row.x + 8.0, row.y + 1.0, row.w - 16.0, row.h - 2.0)
     };
@@ -846,7 +856,15 @@ fn draw_file_row(
             );
             frame.rect_clipped(badge, p.hover, badge_h / 2.0, clip);
             let cx_num = badge.x + (badge.w - count_w) / 2.0;
-            caps_label(frame, app, size, (cx_num, badge), &count, p.text_muted, clip);
+            caps_label(
+                frame,
+                app,
+                size,
+                (cx_num, badge),
+                &count,
+                p.text_muted,
+                clip,
+            );
             badge_right = badge.x - 6.0;
         } else if end.covered {
             badge_right = end.slot.x - 6.0;
@@ -886,7 +904,16 @@ fn draw_file_row(
                 frame.rect_clipped(mark, p.search_match, 3.0, clip);
             }
         }
-        frame.text_faux(FontKind::Ui, bold, ui_size, x, baseline, &name, title_color, clip);
+        frame.text_faux(
+            FontKind::Ui,
+            bold,
+            ui_size,
+            x,
+            baseline,
+            &name,
+            title_color,
+            clip,
+        );
 
         if !text.note.is_empty() {
             let path_w = (row.right() - 14.0 - x).max(0.0);
@@ -1159,9 +1186,12 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
                     };
                     Some((nav.view_mode, label.to_owned()))
                 }
-                FolderMenu => app
-                    .library_root()
-                    .map(|root| (nav.folder_menu, plinth_editor::display_name(root).into_owned())),
+                FolderMenu => app.library_root().map(|root| {
+                    (
+                        nav.folder_menu,
+                        plinth_editor::display_name(root).into_owned(),
+                    )
+                }),
                 _ => None,
             }
         }
@@ -1300,8 +1330,12 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
             Some((hit.tab, label))
         }
         Hover::TabList => Some((app.tabs.list?, t!("workspace-tip-all-tabs").to_owned())),
-        Hover::NewTab => (app.tabs.new_tab.w > 0.0)
-            .then(|| (app.tabs.new_tab, t!("workspace-notebook-new-tab").to_owned())),
+        Hover::NewTab => (app.tabs.new_tab.w > 0.0).then(|| {
+            (
+                app.tabs.new_tab,
+                t!("workspace-notebook-new-tab").to_owned(),
+            )
+        }),
         Hover::ViewTab(view) => {
             let rect = app.sidebar_tabs().into_iter().find(|(_, v)| *v == view)?.0;
             Some((rect, view.label()))

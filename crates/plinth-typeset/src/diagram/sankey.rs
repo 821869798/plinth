@@ -38,7 +38,9 @@ impl Cx<'_, '_> {
             out_sum[link.source] += link.value;
             in_sum[link.target] += link.value;
         }
-        let node_val: Vec<f64> = (0..n).map(|i| in_sum[i].max(out_sum[i]).max(1e-6)).collect();
+        let node_val: Vec<f64> = (0..n)
+            .map(|i| in_sum[i].max(out_sum[i]).max(1e-6))
+            .collect();
 
         // 计算每列节点总流量，据此统一高度比例尺。
         let max_col_val = cols
@@ -289,7 +291,13 @@ fn draw_sankey_ribbon(
         let t0 = step as f32 / RIBBON_STEPS as f32;
         let t1 = (step + 1) as f32 / RIBBON_STEPS as f32;
         let xa = x0 + (x1 - x0) * t0;
-        let xb = x0 + (x1 - x0) * t1 + if step + 1 < RIBBON_STEPS { overlap } else { 0.0 };
+        let xb = x0
+            + (x1 - x0) * t1
+            + if step + 1 < RIBBON_STEPS {
+                overlap
+            } else {
+                0.0
+            };
         let top_a = cubic(t0, y0_top, y1_top);
         let bot_a = cubic(t0, y0_bot, y1_bot);
         let top_b = cubic(t1, y0_top, y1_top);

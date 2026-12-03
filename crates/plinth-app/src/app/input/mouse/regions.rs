@@ -205,7 +205,7 @@ impl App {
                 SidebarView::Files => self.show_files(),
                 SidebarView::Outline => self.show_outline(),
                 SidebarView::Search => self.open_global_search(false),
-                }
+            }
 
             return true;
         }

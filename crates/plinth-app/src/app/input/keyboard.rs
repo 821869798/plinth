@@ -131,12 +131,7 @@ impl App {
 
         // 快捷键都定义在键位表中，先查表；不是快捷键的按键（打字、方向键、回车）再交给
         // 焦点所在的部件。
-        let stroke = self.stroke_of(
-            &event.logical_key,
-            base,
-            event.physical_key,
-            event.location,
-        );
+        let stroke = self.stroke_of(&event.logical_key, base, event.physical_key, event.location);
         if let Some(stroke) = stroke
             && self.on_shortcut(stroke)
         {
@@ -211,7 +206,7 @@ impl App {
     }
 
     /// 应用是否在当前的上下文中绑定了按键 `stroke`，含两步组合键的第一步。
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(in crate::app) fn binds(&self, stroke: Stroke) -> bool {
         let lookup = self.lookup_shortcut(stroke, None);
         !matches!(lookup, Lookup::None)

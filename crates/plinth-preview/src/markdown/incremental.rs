@@ -100,10 +100,7 @@ fn plan_local(
     line_of_byte: &impl Fn(usize) -> usize,
     slice: &impl Fn(Range<usize>) -> String,
 ) -> Option<LocalPlan> {
-    if old_edit.start != new_edit.start
-        || old_edit.end > doc.len
-        || new_edit.end > new_len
-    {
+    if old_edit.start != new_edit.start || old_edit.end > doc.len || new_edit.end > new_len {
         return None;
     }
     let byte_delta = new_edit.end as isize - old_edit.end as isize;
@@ -258,25 +255,29 @@ fn plan_local(
     }
 
     // 检查旧叶子表没有跨过窗口边界的项（用二分定位窗口周边，避免线性扫整篇文档）。
-    let prefix_leaves = doc.leaves.partition_point(|l| l.range.end <= old_start);
-    if let Some(prev) = prefix_leaves.checked_sub(1).and_then(|i| doc.leaves.get(i))
-        && prev.range.end > old_start
-    {
-        return None;
-    }
-    if doc
-        .leaves
-        .get(prefix_leaves)
-        .is_some_and(|l| l.range.start < old_start && l.range.end > old_start)
-    {
-        return None;
-    }
-    let suffix_leaves = doc.leaves.partition_point(|l| l.range.start < old_end);
-    if let Some(last) = suffix_leaves.checked_sub(1).and_then(|i| doc.leaves.get(i))
-        && last.range.end > old_end
-    {
-        return None;
-    }
+    let prefix_leaves = if b0 == 0 {
+        0
+    } else {
+        let split = doc.ranges[b0].start;
+        let idx = doc
+            .leaves
+            .partition_point(|l| l.range.end <= split && l.range.start < split);
+        if doc.leaves.get(idx).is_some_and(|l| l.range.start < split) {
+            return None;
+        }
+        idx
+    };
+    let suffix_leaves = if b1 == main {
+        doc.leaves.len()
+    } else {
+        let idx = doc.leaves.partition_point(|l| l.range.start < old_end);
+        if let Some(last) = idx.checked_sub(1).and_then(|i| doc.leaves.get(i))
+            && last.range.end > old_end
+        {
+            return None;
+        }
+        idx
+    };
 
     let start_line = line_of_byte(old_start);
     let old_end_line = if b1 < main {
@@ -585,9 +586,14 @@ mod tests {
         let at = loose.find("前段").unwrap();
         let next = "前段加字\n\n*\n\n*  \n\n后段\n";
         let line_of = |b: usize| memchr::memchr_iter(b'\n', &next.as_bytes()[..b]).count();
-        if let Some(inc) = reparse_local(&prev, at..at, at..at + "加字".len(), next.len(), line_of, |r| {
-            next[r].to_owned()
-        }) {
+        if let Some(inc) = reparse_local(
+            &prev,
+            at..at,
+            at..at + "加字".len(),
+            next.len(),
+            line_of,
+            |r| next[r].to_owned(),
+        ) {
             assert_eq!(inc, parse(next));
         }
 
@@ -641,5 +647,18 @@ mod tests {
         apply_and_check(doc, at_para..at_para, "[commonmark] ", false);
         let at_def = doc.find("https://commonmark.org").unwrap();
         apply_and_check(doc, at_def..at_def, "docs/", false);
+    }
+
+    #[test]
+    fn incremental_reparse_handles_eof_empty_leaves_and_trailing_blank_in_prev_block() {
+        let quote_eof = "- 一级\n\n> ";
+        apply_and_check(quote_eof, quote_eof.len()..quote_eof.len(), "**", true);
+
+        let list_eof = "- 一级\n\n- ";
+        apply_and_check(list_eof, list_eof.len()..list_eof.len(), "**", true);
+
+        let trailing_empty_item = "- 一级\n- \n\n段落\n";
+        let at = trailing_empty_item.find("段落").unwrap();
+        apply_and_check(trailing_empty_item, at..at, "**", true);
     }
 }

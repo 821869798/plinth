@@ -1077,7 +1077,10 @@ fn performance_hud_setting_toggles_overlay_and_click_expands_it() {
     click(&mut app, (pill.x + pill.w / 2.0, pill.y + pill.h / 2.0));
     paint(&mut app);
     assert!(app.frame.perf_hud.expanded);
-    let card = app.hits.perf_hud.expect("perf hud expanded card should render");
+    let card = app
+        .hits
+        .perf_hud
+        .expect("perf hud expanded card should render");
     assert!(card.h > pill.h && card.w >= pill.w);
 
     click(&mut app, (card.x + card.w / 2.0, card.y + card.h / 2.0));
@@ -1103,7 +1106,9 @@ fn default_markdown_app_setting_is_listed_on_macos_and_becomes_default_on_click(
         return;
     }
 
-    let row = row.expect("DefaultMarkdownApp should be listed on macOS").row;
+    let row = row
+        .expect("DefaultMarkdownApp should be listed on macOS")
+        .row;
     if row.bottom() > layout.body.bottom() {
         app.settings.scroll = (row.bottom() - layout.body.bottom() + 12.0).min(layout.max_scroll());
     }

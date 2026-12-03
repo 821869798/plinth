@@ -1,5 +1,7 @@
 //! `markdown` 解析的测试：块与行内样式、表格与行内文字、HTML、脚注、数学与 mermaid 代码块。
 
+use std::path::Path;
+
 use super::*;
 
 #[test]
@@ -835,9 +837,7 @@ fn transient_setext_underlines_and_list_setext_do_not_become_headings() {
     for src in ["正文\n-", "正文\n--", "正文\n=", "正文\n=="] {
         let doc = parse(src);
         assert!(
-            doc.blocks
-                .iter()
-                .all(|b| matches!(b, Block::Paragraph(_))),
+            doc.blocks.iter().all(|b| matches!(b, Block::Paragraph(_))),
             "临时 Setext 前缀不应变成标题 ({src:?}): {:?}",
             doc.blocks
         );
@@ -849,7 +849,10 @@ fn transient_setext_underlines_and_list_setext_do_not_become_headings() {
             panic!("列表内下划线不应拆坏列表 ({src:?}): {:?}", doc.blocks);
         };
         assert!(
-            items[0].blocks.iter().all(|b| matches!(b, Block::Paragraph(_))),
+            items[0]
+                .blocks
+                .iter()
+                .all(|b| matches!(b, Block::Paragraph(_))),
             "列表项内的 ---/=== 不应触发 Setext 标题: {:?}",
             items[0].blocks
         );

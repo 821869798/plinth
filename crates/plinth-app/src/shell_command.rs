@@ -471,31 +471,25 @@ pub(crate) fn bundled_agent_cli() -> Option<std::path::PathBuf> {
 }
 
 /// 返回用户在无需管理员权限下安装 `plinth-cli` 的目标符号链接路径（`~/.local/bin/plinth-cli`）。
+#[cfg(unix)]
 pub(crate) fn agent_cli_link_path() -> Option<std::path::PathBuf> {
-    #[cfg(unix)]
-    {
-        let home = std::env::var_os("HOME")?;
-        let home = std::path::PathBuf::from(home);
-        home.is_absolute()
-            .then(|| home.join(".local/bin/plinth-cli"))
-    }
-    #[cfg(not(unix))]
-    {
-        None
-    }
+    let home = std::env::var_os("HOME")?;
+    let home = std::path::PathBuf::from(home);
+    home.is_absolute()
+        .then(|| home.join(".local/bin/plinth-cli"))
 }
 
 /// 检查 `plinth-cli` 是否已安装（Unix 下检查 `~/.local/bin/plinth-cli` 是否指向当前随附二进制）。
 pub(crate) fn agent_cli_installed() -> bool {
     #[cfg(unix)]
     {
-        let Some(bundled) = bundled_agent_cli()
-            .and_then(|p| plinth_config::files::canonicalize(&p).ok())
+        let Some(bundled) =
+            bundled_agent_cli().and_then(|p| plinth_config::files::canonicalize(&p).ok())
         else {
             return false;
         };
-        let Some(linked) = agent_cli_link_path()
-            .and_then(|p| plinth_config::files::canonicalize(&p).ok())
+        let Some(linked) =
+            agent_cli_link_path().and_then(|p| plinth_config::files::canonicalize(&p).ok())
         else {
             return false;
         };
@@ -518,7 +512,10 @@ pub(crate) fn install_agent_cli() -> std::io::Result<std::path::PathBuf> {
             )
         })?;
         let link = agent_cli_link_path().ok_or_else(|| {
-            std::io::Error::new(std::io::ErrorKind::NotFound, "HOME environment variable missing")
+            std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "HOME environment variable missing",
+            )
         })?;
         if let Some(parent) = link.parent() {
             std::fs::create_dir_all(parent)?;

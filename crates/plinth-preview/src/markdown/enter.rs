@@ -262,7 +262,10 @@ pub fn enter<'a>(
         Some(m) if empty && !p.indent.is_empty() => {
             let p_cols = indent_columns(p.indent);
             let items = active_above_items(above, depth(p.quote));
-            let parent = items.into_iter().find(|(_, cols)| *cols < p_cols).map(|(q, _)| q);
+            let parent = items
+                .into_iter()
+                .find(|(_, cols)| *cols < p_cols)
+                .map(|(q, _)| q);
             let text = match parent {
                 Some(q) => format!(
                     "{}{}{}",

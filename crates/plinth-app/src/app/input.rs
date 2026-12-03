@@ -377,7 +377,9 @@ impl App {
             PasteAsAi => self.paste_as_ai(),
             PasteEditsFromAi => self.paste_edits_from_ai(),
             MarkSelectionAsAi => {
-                self.mark_selection_attribution(Some(plinth_core::attribution::ContributorKind::Ai));
+                self.mark_selection_attribution(Some(
+                    plinth_core::attribution::ContributorKind::Ai,
+                ));
             }
             ClearSelectionAttribution => self.mark_selection_attribution(None),
             MarkdownTypewriterMode => {

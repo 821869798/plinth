@@ -3,10 +3,10 @@
 #[cfg(test)]
 mod tests;
 
-#[cfg(not(target_arch = "wasm32"))]
-use std::io::{self, Write};
 #[cfg(target_arch = "wasm32")]
 use std::io;
+#[cfg(not(target_arch = "wasm32"))]
+use std::io::{self, Write};
 use std::path::Path;
 
 /// 创建目录 `path`；上级目录必须已存在。

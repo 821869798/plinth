@@ -37,9 +37,14 @@ impl Cx<'_, '_> {
                     .collect()
             }
         };
-        let n_cats = categories
-            .len()
-            .max(chart.series.iter().map(|sr| sr.values.len()).max().unwrap_or(1));
+        let n_cats = categories.len().max(
+            chart
+                .series
+                .iter()
+                .map(|sr| sr.values.len())
+                .max()
+                .unwrap_or(1),
+        );
 
         let has_bar = chart.series.iter().any(|sr| sr.kind == XySeriesKind::Bar);
         let (v_min, v_max) = data_range(chart, has_bar);
@@ -146,7 +151,11 @@ impl Cx<'_, '_> {
             if series.kind == XySeriesKind::Bar {
                 let group_span = slot_span * 0.68;
                 let each_w = (group_span / bar_count.max(1) as f32).max(2.0);
-                let gap = if bar_count > 1 { (each_w * 0.14).min(3.0) } else { 0.0 };
+                let gap = if bar_count > 1 {
+                    (each_w * 0.14).min(3.0)
+                } else {
+                    0.0
+                };
                 let bar_thick = (each_w - gap).max(2.0);
                 for (i, &val) in series.values.iter().enumerate().take(n_cats) {
                     let t = norm(val);
@@ -185,10 +194,7 @@ impl Cx<'_, '_> {
                 .map(|(i, &val)| {
                     let t = norm(val);
                     if chart.horizontal {
-                        (
-                            plot.x + t * plot.w,
-                            plot.y + (i as f32 + 0.5) * slot_span,
-                        )
+                        (plot.x + t * plot.w, plot.y + (i as f32 + 0.5) * slot_span)
                     } else {
                         (
                             plot.x + (i as f32 + 0.5) * slot_span,
@@ -234,10 +240,7 @@ impl Cx<'_, '_> {
         if !named.is_empty() {
             let gap = s * 1.2;
             let sq = s * 0.75;
-            let total_w: f32 = named
-                .iter()
-                .map(|(_, l)| sq + s * 0.4 + l.w)
-                .sum::<f32>()
+            let total_w: f32 = named.iter().map(|(_, l)| sq + s * 0.4 + l.w).sum::<f32>()
                 + named.len().saturating_sub(1) as f32 * gap;
             let mut lx = plot.x + (plot.w - total_w) / 2.0;
             let ly = bottom + s * 0.5;

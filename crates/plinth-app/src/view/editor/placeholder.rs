@@ -34,7 +34,6 @@ fn draw_page(
     actions: &[(PlaceholderAction, &str)],
     bar: Option<f32>,
 ) {
-
     // 图标、原因与按钮的尺寸及间距（逻辑像素）。
     const ICON: (f32, f32) = (30.0, 38.0);
     const MESSAGE_H: f32 = 20.0;

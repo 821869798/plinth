@@ -68,50 +68,50 @@ impl App {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let wake = self.link.proxy.clone();
-        std::thread::spawn(move || {
-            let mut stdin = std::io::stdin().lock();
-            let mut buf = vec![0u8; 64 << 10];
-            let mut pending = Vec::new();
-            let mut total = 0;
-            let done = loop {
-                let n = match stdin.read(&mut buf) {
-                    Ok(0) => break None,
-                    Ok(n) => n,
-                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                    Err(e) => {
-                        let error = e.to_string();
-                        break Some(plinth_i18n::t!(
-                            "workspace-stdin-read-failed",
-                            error = error
-                        ));
+            std::thread::spawn(move || {
+                let mut stdin = std::io::stdin().lock();
+                let mut buf = vec![0u8; 64 << 10];
+                let mut pending = Vec::new();
+                let mut total = 0;
+                let done = loop {
+                    let n = match stdin.read(&mut buf) {
+                        Ok(0) => break None,
+                        Ok(n) => n,
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                        Err(e) => {
+                            let error = e.to_string();
+                            break Some(plinth_i18n::t!(
+                                "workspace-stdin-read-failed",
+                                error = error
+                            ));
+                        }
+                    };
+                    total += n;
+                    pending.extend_from_slice(&buf[..n]);
+                    // 末尾的多字节字符可能只读到前半部分；`error_len()` 为 `None` 表示数据在字符中途
+                    // 截断，这部分字节留在 `pending` 中，与下一段拼接后再解码。
+                    let complete = match std::str::from_utf8(&pending) {
+                        Ok(_) => pending.len(),
+                        Err(e) if e.error_len().is_none() => e.valid_up_to(),
+                        Err(_) => pending.len(),
+                    };
+                    let text = String::from_utf8_lossy(&pending[..complete]).into_owned();
+                    pending.drain(..complete);
+                    if send.send(Piece::Text(text)).is_err() {
+                        return;
+                    }
+                    if let Some(wake) = &wake {
+                        let _ = wake.send_event(UserEvent::StdinRead);
+                    }
+                    if total >= STDIN_LIMIT {
+                        let size = STDIN_LIMIT >> 20;
+                        break Some(plinth_i18n::t!("workspace-stdin-truncated", size = size));
                     }
                 };
-                total += n;
-                pending.extend_from_slice(&buf[..n]);
-                // 末尾的多字节字符可能只读到前半部分；`error_len()` 为 `None` 表示数据在字符中途
-                // 截断，这部分字节留在 `pending` 中，与下一段拼接后再解码。
-                let complete = match std::str::from_utf8(&pending) {
-                    Ok(_) => pending.len(),
-                    Err(e) if e.error_len().is_none() => e.valid_up_to(),
-                    Err(_) => pending.len(),
-                };
-                let text = String::from_utf8_lossy(&pending[..complete]).into_owned();
-                pending.drain(..complete);
-                if send.send(Piece::Text(text)).is_err() {
-                    return;
+                if !pending.is_empty() {
+                    let _ = send.send(Piece::Text(String::from_utf8_lossy(&pending).into_owned()));
                 }
-                if let Some(wake) = &wake {
-                    let _ = wake.send_event(UserEvent::StdinRead);
-                }
-                if total >= STDIN_LIMIT {
-                    let size = STDIN_LIMIT >> 20;
-                    break Some(plinth_i18n::t!("workspace-stdin-truncated", size = size));
-                }
-            };
-            if !pending.is_empty() {
-                let _ = send.send(Piece::Text(String::from_utf8_lossy(&pending).into_owned()));
-            }
-            let _ = send.send(Piece::Done(done));
+                let _ = send.send(Piece::Done(done));
                 if let Some(wake) = &wake {
                     let _ = wake.send_event(UserEvent::StdinRead);
                 }

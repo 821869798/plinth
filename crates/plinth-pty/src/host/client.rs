@@ -24,9 +24,9 @@ use std::thread;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::protocol::Decoder;
-use crate::protocol::{FromHelper, ToHelper};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::protocol::Message;
+use crate::protocol::{FromHelper, ToHelper};
 
 /// 待写给辅助进程的字节。
 #[cfg(not(target_arch = "wasm32"))]

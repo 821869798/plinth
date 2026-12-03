@@ -185,7 +185,7 @@ fn percent_decode(text: &str) -> Option<String> {
 }
 
 /// 返回把 `target` 交给另一个 plinth 进程时的参数：绝对路径，有行号时加上 `:行[:列]`（从 1 起）。
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn argument(target: &Target) -> OsString {
     let mut arg = OsString::from(absolute(&target.path));
     if let Some(line) = target.line {

@@ -113,7 +113,10 @@ fn fullwidth_block_prefix(before: &str) -> Option<(usize, String)> {
         }
         let quote_count = indent_trimmed.chars().take_while(|&c| c == '＞').count();
         if quote_count >= 1 && quote_count * '＞'.len_utf8() == indent_trimmed.len() {
-            return Some((indent_trimmed.len(), format!("{} ", ">".repeat(quote_count))));
+            return Some((
+                indent_trimmed.len(),
+                format!("{} ", ">".repeat(quote_count)),
+            ));
         }
     }
     if enter::list_prefix(before).is_some() {

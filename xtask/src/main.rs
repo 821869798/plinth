@@ -34,6 +34,7 @@ mod file_types;
 mod icons;
 mod samples;
 mod sparkle;
+mod verify_updates;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -52,6 +53,7 @@ fn main() -> ExitCode {
         }),
         Some("linux-appcast") => appcast(feed::Platform::Linux, &args, "AppImage"),
         Some("windows-appcast") => appcast(feed::Platform::Windows, &args, "安装包"),
+        Some("verify-updates") => verify_updates::run(&args[1..]).map(|()| true),
         Some("dmg") => dmg_options(&args[1..])
             .and_then(|(app, output)| dmg::dmg(app, output))
             .map(|_| true),

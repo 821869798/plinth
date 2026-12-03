@@ -326,13 +326,7 @@ fn skipping_what_an_opaque_card_covers_changes_nothing_you_can_see() {
         let skip = covered.then(|| Covered::new(card, 5.0));
         c.rect(IRect::new(0, 0, 40, 40), 0x5900_0000, ALL, skip);
         c.shadow(IRect::new(8, 9, 24, 26), 5.0, 6.0, 0x8000_0000, ALL, skip);
-        c.rounded_rect(
-            IRect::new(7, 5, 26, 28),
-            [6.0; 4],
-            0x14ff_ffff,
-            ALL,
-            skip,
-        );
+        c.rounded_rect(IRect::new(7, 5, 26, 28), [6.0; 4], 0x14ff_ffff, ALL, skip);
         c.rounded_rect(card, [5.0; 4], 0xffee_eeee, ALL, None);
         px
     };

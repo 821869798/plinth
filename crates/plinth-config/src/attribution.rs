@@ -221,8 +221,14 @@ fn span_to_json(span: &AttributionSpan) -> Json {
 
 fn span_from_json(value: &Json) -> Option<AttributionSpan> {
     let obj = value.as_object()?;
-    let start = obj.get("start").and_then(Json::as_number).and_then(to_usize)?;
-    let end = obj.get("end").and_then(Json::as_number).and_then(to_usize)?;
+    let start = obj
+        .get("start")
+        .and_then(Json::as_number)
+        .and_then(to_usize)?;
+    let end = obj
+        .get("end")
+        .and_then(Json::as_number)
+        .and_then(to_usize)?;
     if start >= end {
         return None;
     }

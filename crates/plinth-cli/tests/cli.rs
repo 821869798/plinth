@@ -88,16 +88,17 @@ fn init_ls_outline_read_and_write_with_expect_rev_conflict() {
         .unwrap();
     assert_eq!(files.len(), 1);
     assert_eq!(
-        files[0]
-            .as_object()
-            .unwrap()
-            .get("file")
-            .unwrap()
-            .as_str(),
+        files[0].as_object().unwrap().get("file").unwrap().as_str(),
         Some("notes/plan.md")
     );
 
-    let outline = run_cli(&ws, &locks, &["outline", "--json", "notes/plan.md"], None, &[]);
+    let outline = run_cli(
+        &ws,
+        &locks,
+        &["outline", "--json", "notes/plan.md"],
+        None,
+        &[],
+    );
     assert!(outline.status.success());
     let outline_json = Json::parse(std::str::from_utf8(&outline.stdout).unwrap()).unwrap();
     let obj = outline_json.as_object().unwrap();
@@ -129,9 +130,11 @@ fn init_ls_outline_read_and_write_with_expect_rev_conflict() {
         &[],
     );
     assert!(dry.status.success());
-    assert!(std::fs::read_to_string(ws.join("notes/plan.md"))
-        .unwrap()
-        .contains("Line one."));
+    assert!(
+        std::fs::read_to_string(ws.join("notes/plan.md"))
+            .unwrap()
+            .contains("Line one.")
+    );
 
     // 版本不匹配应返回退出码 4。
     let conflict = run_cli(
@@ -198,8 +201,14 @@ fn init_ls_outline_read_and_write_with_expect_rev_conflict() {
         .unwrap()
         .as_object()
         .unwrap();
-    assert_eq!(contrib.get("agent").and_then(Json::as_str), Some("claude-code"));
-    assert_eq!(contrib.get("vendor").and_then(Json::as_str), Some("anthropic"));
+    assert_eq!(
+        contrib.get("agent").and_then(Json::as_str),
+        Some("claude-code")
+    );
+    assert_eq!(
+        contrib.get("vendor").and_then(Json::as_str),
+        Some("anthropic")
+    );
 
     // clear --all 应清空归属记录。
     let cleared = run_cli(
@@ -270,7 +279,13 @@ fn claude_hook_and_env_sniffing_track_external_edits() {
     );
     assert!(post.status.success());
 
-    let status = run_cli(&ws, &locks, &["attr", "status", "--json", "draft.md"], None, &[]);
+    let status = run_cli(
+        &ws,
+        &locks,
+        &["attr", "status", "--json", "draft.md"],
+        None,
+        &[],
+    );
     assert!(status.status.success());
     let status_json = Json::parse(std::str::from_utf8(&status.stdout).unwrap()).unwrap();
     let root = status_json.as_object().unwrap();
@@ -283,12 +298,18 @@ fn claude_hook_and_env_sniffing_track_external_edits() {
         .unwrap()
         .as_object()
         .unwrap();
-    assert_eq!(contrib.get("agent").and_then(Json::as_str), Some("claude-code"));
+    assert_eq!(
+        contrib.get("agent").and_then(Json::as_str),
+        Some("claude-code")
+    );
     assert_eq!(
         contrib.get("model").and_then(Json::as_str),
         Some("claude-sonnet-4-5")
     );
-    assert_eq!(contrib.get("vendor").and_then(Json::as_str), Some("anthropic"));
+    assert_eq!(
+        contrib.get("vendor").and_then(Json::as_str),
+        Some("anthropic")
+    );
 
     // 4. 在未显式传 --source 时，若检测到 CLAUDECODE=1 也自动记录归属。
     let auto_write = run_cli(
@@ -322,9 +343,11 @@ fn claude_hook_and_env_sniffing_track_external_edits() {
     // 5. guide 输出 SKILL.md。
     let guide = run_cli(&ws, &locks, &["guide"], None, &[]);
     assert!(guide.status.success());
-    assert!(std::str::from_utf8(&guide.stdout)
-        .unwrap()
-        .contains("name: plinth"));
+    assert!(
+        std::str::from_utf8(&guide.stdout)
+            .unwrap()
+            .contains("name: plinth")
+    );
 
     let _ = std::fs::remove_dir_all(&ws);
 }

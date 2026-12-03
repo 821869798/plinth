@@ -272,9 +272,8 @@ impl App {
             crate::app::animation::FOOTER_FADE_OUT
         };
         self.panels.sidebar.footer_shown = wanted;
-        self.panels.sidebar.footer_fade = self
-            .clock(duration)
-            .map(|clock| (current, target, clock));
+        self.panels.sidebar.footer_fade =
+            self.clock(duration).map(|clock| (current, target, clock));
         self.request_redraw();
     }
 
@@ -495,11 +494,7 @@ impl App {
         if !edited {
             return;
         }
-        if let Some(path) = self
-            .editor
-            .document(id)
-            .and_then(|doc| doc.path.clone())
-        {
+        if let Some(path) = self.editor.document(id).and_then(|doc| doc.path.clone()) {
             self.invalidate_flat_notes();
             if self.note_in_library(&path) {
                 self.note_links_changed(false, std::slice::from_ref(&path));

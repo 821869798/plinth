@@ -7,12 +7,15 @@
 //!
 //! 每个 shell 另外获得一个随机数（`PLINTH_NONCE`，脚本读取后即删除），报告命令行时附带该随机数。
 
+#[cfg(unix)]
 use std::fs;
+#[cfg(unix)]
 use std::io;
 #[cfg(unix)]
 use std::io::Read;
 #[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
+#[cfg(unix)]
 use std::path::Path;
 
 #[cfg(unix)]

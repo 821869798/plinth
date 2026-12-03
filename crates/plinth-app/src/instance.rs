@@ -601,8 +601,6 @@ mod imp {
 }
 
 pub use imp::{Listener, forward_to_app};
-#[cfg(windows)]
-pub(crate) use imp::{connect as connect_pipe, create as create_pipe};
 
 /// 「整个应用」这一角色的持有凭据。
 ///

@@ -77,13 +77,10 @@ pub(super) fn parse(lines: &[&str]) -> Option<Timeline> {
                 periods: Vec::new(),
             });
         }
-        sections
-            .last_mut()?
-            .periods
-            .push(TimelinePeriod {
-                label: period_label,
-                events,
-            });
+        sections.last_mut()?.periods.push(TimelinePeriod {
+            label: period_label,
+            events,
+        });
     }
 
     sections.retain(|s| !s.periods.is_empty());

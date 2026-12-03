@@ -76,13 +76,7 @@ fn mark_range_normalizes_overlaps_and_merges_adjacent_same_origin() {
 fn apply_change_splits_ai_span_on_manual_typing_and_shrinks_on_delete() {
     let text = "Hello AI world.";
     let mut map = AttributionMap::default();
-    map.mark_range(
-        6..14,
-        ai("cursor", "gpt-5"),
-        None,
-        None,
-        Some(text),
-    );
+    map.mark_range(6..14, ai("cursor", "gpt-5"), None, None, Some(text));
 
     // 在 "AI world" 中间手动插入 "human "（位置 9）。
     let change = Change {
@@ -153,8 +147,7 @@ fn apply_paste_edits_marks_only_changed_words_as_ai() {
 #[test]
 fn remap_from_baseline_and_quotes_track_external_edits() {
     let old_text = "# 标题\n\n第一段人类文本。\n\nAI 生成的核心结论段落。\n\n结尾。\n";
-    let ai_start = old_text.chars().count()
-        - "AI 生成的核心结论段落。\n\n结尾。\n".chars().count();
+    let ai_start = old_text.chars().count() - "AI 生成的核心结论段落。\n\n结尾。\n".chars().count();
     let ai_end = ai_start + "AI 生成的核心结论段落。".chars().count();
 
     let mut map = AttributionMap::default();
@@ -166,7 +159,8 @@ fn remap_from_baseline_and_quotes_track_external_edits() {
         Some(old_text),
     );
 
-    let new_text = "# 标题\n\n新增的前言段落。\n\n第一段人类文本。\n\nAI 生成的核心结论段落。\n\n结尾。\n";
+    let new_text =
+        "# 标题\n\n新增的前言段落。\n\n第一段人类文本。\n\nAI 生成的核心结论段落。\n\n结尾。\n";
     let mut by_diff = map.clone();
     by_diff.remap_from_baseline(old_text, new_text);
     assert_eq!(by_diff.spans().len(), 1);

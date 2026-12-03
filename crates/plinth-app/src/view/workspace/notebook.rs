@@ -23,11 +23,7 @@ pub(super) fn draw_top_tools(app: &App, frame: &mut Frame<'_>) {
             hot(SidebarTarget::Search),
             search_active,
         );
-        let color = if search_active {
-            p.text
-        } else {
-            p.text_muted
-        };
+        let color = if search_active { p.text } else { p.text_muted };
         icons::magnifier(frame, center(search), color, search);
     }
 
@@ -41,11 +37,7 @@ pub(super) fn draw_top_tools(app: &App, frame: &mut Frame<'_>) {
             hot(SidebarTarget::OutlineToggle),
             outline_active,
         );
-        let color = if outline_active {
-            p.text
-        } else {
-            p.text_muted
-        };
+        let color = if outline_active { p.text } else { p.text_muted };
         icons::outline_view(frame, center(outline), color, outline);
     }
 

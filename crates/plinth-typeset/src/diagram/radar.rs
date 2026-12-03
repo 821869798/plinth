@@ -126,10 +126,7 @@ impl Cx<'_, '_> {
                 .collect();
             let sq = s * 0.8;
             let gap = s * 1.2;
-            let total_w: f32 = legend
-                .iter()
-                .map(|(_, l)| sq + s * 0.4 + l.w)
-                .sum::<f32>()
+            let total_w: f32 = legend.iter().map(|(_, l)| sq + s * 0.4 + l.w).sum::<f32>()
                 + legend.len().saturating_sub(1) as f32 * gap;
             let mut lx = cx - total_w / 2.0;
             let ly = bottom + s * 0.3;
@@ -159,7 +156,9 @@ fn radar_bounds(rd: &Radar) -> (f64, f64) {
         }
     }
     let min = rd.min.unwrap_or_else(|| dmin.min(0.0));
-    let max = rd.max.unwrap_or(if dmax <= min { min + 10.0 } else { dmax });
+    let max = rd
+        .max
+        .unwrap_or(if dmax <= min { min + 10.0 } else { dmax });
     if (max - min).abs() < 1e-9 {
         (min, min + 1.0)
     } else {

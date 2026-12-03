@@ -174,9 +174,15 @@ fn cmd_init(opts: &GlobalOpts, args: &[String]) -> Result<String> {
 
     if opts.json {
         let out = Json::object([
-            ("workspace", Json::String(layout.root().display().to_string())),
+            (
+                "workspace",
+                Json::String(layout.root().display().to_string()),
+            ),
             ("workspaceId", Json::String(layout.workspace_id())),
-            ("plinthDir", Json::String(layout.plinth_dir().display().to_string())),
+            (
+                "plinthDir",
+                Json::String(layout.plinth_dir().display().to_string()),
+            ),
         ]);
         Ok(format!("{}\n", out.write(0)))
     } else {
@@ -190,7 +196,9 @@ fn cmd_init(opts: &GlobalOpts, args: &[String]) -> Result<String> {
 
 fn cmd_ls(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     if args.len() > 1 {
-        return Err(CliError::usage("`plinth-cli ls [SUBDIR]` 最多接受一个子目录参数"));
+        return Err(CliError::usage(
+            "`plinth-cli ls [SUBDIR]` 最多接受一个子目录参数",
+        ));
     }
     let layout = WorkspaceLayout::new(&opts.workspace);
     let base = match args.first() {
@@ -297,7 +305,12 @@ fn cmd_outline(opts: &GlobalOpts, args: &[String]) -> Result<String> {
             text.chars().count()
         );
         for h in headings {
-            out.push_str(&format!("L{}\t{} {}\n", h.line, "#".repeat(usize::from(h.level)), h.text));
+            out.push_str(&format!(
+                "L{}\t{} {}\n",
+                h.line,
+                "#".repeat(usize::from(h.level)),
+                h.text
+            ));
         }
         Ok(out)
     }
@@ -333,7 +346,8 @@ fn cmd_read(opts: &GlobalOpts, args: &[String]) -> Result<String> {
         i += 1;
     }
 
-    let file = file_arg.ok_or_else(|| CliError::usage("用法：plinth-cli read <FILE> [--lines START-END]"))?;
+    let file = file_arg
+        .ok_or_else(|| CliError::usage("用法：plinth-cli read <FILE> [--lines START-END]"))?;
     let layout = WorkspaceLayout::new(&opts.workspace);
     let (norm, disk_path) = resolve_workspace_file(&layout, &file)?;
     let full_text = read_existing_utf8(&disk_path, &norm)?;
@@ -397,7 +411,9 @@ fn cmd_write(opts: &GlobalOpts, args: &[String]) -> Result<String> {
             "--model" => model_arg = Some(next_value(args, &mut i, "--model")?),
             "--vendor" => vendor_arg = Some(next_value(args, &mut i, "--vendor")?),
             "--conversation" => conv_arg = Some(next_value(args, &mut i, "--conversation")?),
-            s if s.starts_with('-') => return Err(CliError::usage(format!("write 不支持参数：{s}"))),
+            s if s.starts_with('-') => {
+                return Err(CliError::usage(format!("write 不支持参数：{s}")));
+            }
             pos => {
                 if file_arg.is_some() {
                     return Err(CliError::usage("write 只能指定一个目标文件"));
@@ -481,7 +497,8 @@ fn cmd_write(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     match explicit_source {
         Some(None) => {
             // 显式标为人类写入：保留并重映射旧有非人类区间即可。
-            if let Some(mut existing) = AttributionDocument::load_for_file(&layout, &norm, old_str) {
+            if let Some(mut existing) = AttributionDocument::load_for_file(&layout, &norm, old_str)
+            {
                 existing.map.remap_from_baseline(old_str, &new_text);
                 tracked_spans = existing.map.spans().len();
                 AttributionDocument::save_for_file(&layout, &norm, &new_text, &existing.map)
@@ -590,16 +607,14 @@ fn cmd_attr_status(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     let (norm, disk_path) = resolve_workspace_file(&layout, &args[0])?;
     let text = read_existing_utf8(&disk_path, &norm)?;
     let total_chars = text.chars().count();
-    let doc = AttributionDocument::load_for_file(&layout, &norm, &text)
-        .unwrap_or_else(|| AttributionDocument::new(norm.clone(), &text, AttributionMap::default()));
+    let doc = AttributionDocument::load_for_file(&layout, &norm, &text).unwrap_or_else(|| {
+        AttributionDocument::new(norm.clone(), &text, AttributionMap::default())
+    });
     let stats = doc.map.stats(total_chars);
 
     if opts.json {
         let sidecar_json = doc.to_json();
-        let mut root = sidecar_json
-            .as_object()
-            .cloned()
-            .unwrap_or_default();
+        let mut root = sidecar_json.as_object().cloned().unwrap_or_default();
         root.insert(
             "stats".to_owned(),
             Json::object([
@@ -615,7 +630,11 @@ fn cmd_attr_status(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     } else {
         let mut out = format!(
             "{norm}\ttotal:{}\tai:{}\tquote:{}\thuman:{}\tspans:{}\n",
-            stats.total_chars, stats.ai_chars, stats.quote_chars, stats.human_chars, stats.span_count
+            stats.total_chars,
+            stats.ai_chars,
+            stats.quote_chars,
+            stats.human_chars,
+            stats.span_count
         );
         for span in doc.map.spans() {
             out.push_str(&format!("  {}\n", format_span_summary(span)));
@@ -646,7 +665,9 @@ fn cmd_attr_mark(opts: &GlobalOpts, args: &[String]) -> Result<String> {
             "--model" => model_arg = Some(next_value(args, &mut i, "--model")?),
             "--vendor" => vendor_arg = Some(next_value(args, &mut i, "--vendor")?),
             "--conversation" => conv_arg = Some(next_value(args, &mut i, "--conversation")?),
-            s if s.starts_with('-') => return Err(CliError::usage(format!("attr mark 不支持参数：{s}"))),
+            s if s.starts_with('-') => {
+                return Err(CliError::usage(format!("attr mark 不支持参数：{s}")));
+            }
             pos => {
                 if file_arg.is_some() {
                     return Err(CliError::usage("attr mark 只能指定一个文件"));
@@ -743,7 +764,9 @@ fn cmd_attr_record(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     }
 
     let file = file_arg.ok_or_else(|| {
-        CliError::usage("用法：plinth-cli attr record <FILE> [--before PATH] [--source ai|quote|mixed]")
+        CliError::usage(
+            "用法：plinth-cli attr record <FILE> [--before PATH] [--source ai|quote|mixed]",
+        )
     })?;
     let kind = ContributorKind::parse(&source_arg)
         .ok_or_else(|| CliError::usage(format!("无效的 --source：{source_arg}")))?;
@@ -867,7 +890,9 @@ fn cmd_attr_hook(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     }
 
     let harness = harness.ok_or_else(|| {
-        CliError::usage("用法：plinth-cli attr hook --harness <claude|codex|cursor> [--event pre|post]")
+        CliError::usage(
+            "用法：plinth-cli attr hook --harness <claude|codex|cursor> [--event pre|post]",
+        )
     })?;
     if !matches!(harness.as_str(), "claude" | "codex" | "cursor") {
         return Err(CliError::usage(format!("不支持的 --harness：{harness}")));
@@ -888,7 +913,9 @@ fn cmd_attr_hook(opts: &GlobalOpts, args: &[String]) -> Result<String> {
             return Err(CliError::usage(format!("无法识别的 hook 事件：{other}")));
         }
         None => {
-            return Err(CliError::usage("请指定 --event pre|post 或在 stdin JSON 提供 hook_event_name"));
+            return Err(CliError::usage(
+                "请指定 --event pre|post 或在 stdin JSON 提供 hook_event_name",
+            ));
         }
     };
 
@@ -988,7 +1015,8 @@ fn resolve_workspace_file(layout: &WorkspaceLayout, raw: &str) -> Result<(String
 }
 
 fn join_normalized(root: &Path, norm: &str) -> PathBuf {
-    norm.split('/').fold(root.to_path_buf(), |acc, seg| acc.join(seg))
+    norm.split('/')
+        .fold(root.to_path_buf(), |acc, seg| acc.join(seg))
 }
 
 fn read_existing_utf8(path: &Path, norm: &str) -> Result<String> {
@@ -1006,9 +1034,8 @@ fn load_input_text(
     use_stdin: bool,
     from_path: Option<String>,
 ) -> Result<String> {
-    let sources = usize::from(text_arg.is_some())
-        + usize::from(use_stdin)
-        + usize::from(from_path.is_some());
+    let sources =
+        usize::from(text_arg.is_some()) + usize::from(use_stdin) + usize::from(from_path.is_some());
     if sources != 1 {
         return Err(CliError::usage(
             "请在 `--text`、`--stdin` 和 `--from` 中恰好选择一种输入来源",

@@ -306,11 +306,7 @@ pub fn diff_menu(right: bool) -> Vec<MenuEntry> {
 ///
 /// `recent` 为最近列表的长度，`current` 为当前目录在最近列表中的位置，`opened` 表示是否已经
 /// 打开目录（没有打开时「关闭目录」不可用）。
-pub fn project_menu(
-    recent: usize,
-    current: Option<usize>,
-    opened: bool,
-) -> Vec<MenuEntry> {
+pub fn project_menu(recent: usize, current: Option<usize>, opened: bool) -> Vec<MenuEntry> {
     use MenuEntry::{Alternate, Item, Separator};
 
     let mut menu: Vec<MenuEntry> = (0..recent)

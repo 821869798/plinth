@@ -451,14 +451,9 @@ impl App {
         let typewriter = self.markdown_typewriter();
         let md = &mut self.preview.markdown;
         let (scroll, view) = (md.scroll(), md.area.h);
-        let Some(action) = plinth_richtext::follow_caret_scroll(
-            y,
-            h,
-            scroll,
-            view,
-            typewriter,
-            keyed,
-        ) else {
+        let Some(action) =
+            plinth_richtext::follow_caret_scroll(y, h, scroll, view, typewriter, keyed)
+        else {
             return;
         };
         match action {

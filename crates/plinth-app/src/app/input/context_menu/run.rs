@@ -115,7 +115,9 @@ impl App {
                 MenuCommand::PasteAsAi => self.paste_as_ai(),
                 MenuCommand::PasteEditsFromAi => self.paste_edits_from_ai(),
                 MenuCommand::MarkSelectionAsAi => {
-                    self.mark_selection_attribution(Some(plinth_core::attribution::ContributorKind::Ai));
+                    self.mark_selection_attribution(Some(
+                        plinth_core::attribution::ContributorKind::Ai,
+                    ));
                 }
                 MenuCommand::ClearSelectionAttribution => self.mark_selection_attribution(None),
                 MenuCommand::ToggleAttribution => self.toggle_attribution_display(),
@@ -373,7 +375,9 @@ impl App {
             MenuCommand::PasteAsAi => self.paste_as_ai(),
             MenuCommand::PasteEditsFromAi => self.paste_edits_from_ai(),
             MenuCommand::MarkSelectionAsAi => {
-                self.mark_selection_attribution(Some(plinth_core::attribution::ContributorKind::Ai));
+                self.mark_selection_attribution(Some(
+                    plinth_core::attribution::ContributorKind::Ai,
+                ));
             }
             MenuCommand::ClearSelectionAttribution => self.mark_selection_attribution(None),
             MenuCommand::ToggleAttribution => self.toggle_attribution_display(),
@@ -514,7 +518,11 @@ impl App {
     /// 目录本身时返回 `None`。
     pub(in crate::app) fn relative_path(&self, path: &Path) -> Option<String> {
         let folder = self.editor.workspace.as_ref()?.folder_of(path)?;
-        let relative = path.strip_prefix(folder).ok()?.to_string_lossy().into_owned();
+        let relative = path
+            .strip_prefix(folder)
+            .ok()?
+            .to_string_lossy()
+            .into_owned();
         (!relative.is_empty()).then_some(relative)
     }
 

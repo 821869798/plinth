@@ -356,13 +356,9 @@ impl App {
                         let selected = !doc.selection.is_empty();
                         let editable = doc.readonly_reason().is_none();
                         let can_mark = selected
-                            || self
-                                .attribution
-                                .last_paste
-                                .as_ref()
-                                .is_some_and(|(pid, prev, _)| {
-                                    *pid == doc.id && *prev == doc.revision
-                                });
+                            || self.attribution.last_paste.as_ref().is_some_and(
+                                |(pid, prev, _)| *pid == doc.id && *prev == doc.revision,
+                            );
                         (selected, editable, can_mark)
                     }
                     None => (false, false, false),
@@ -526,7 +522,9 @@ impl App {
                     return;
                 };
                 let large = doc.is_large();
-                let reopen = |encoding| doc.path.is_some() && (!large || encoding == plinth_editor::Encoding::Utf8);
+                let reopen = |encoding| {
+                    doc.path.is_some() && (!large || encoding == plinth_editor::Encoding::Utf8)
+                };
                 encoding_menu(reopen, |encoding| {
                     doc.encoding.writable() && doc.can_save_with(encoding)
                 })

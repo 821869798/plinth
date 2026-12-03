@@ -51,8 +51,8 @@ impl Cx<'_, '_> {
             });
         }
 
-        let total_w = kb.columns.len() as f32 * col_w
-            + kb.columns.len().saturating_sub(1) as f32 * col_gap;
+        let total_w =
+            kb.columns.len() as f32 * col_w + kb.columns.len().saturating_sub(1) as f32 * col_gap;
 
         for (i, col) in laid_cols.iter().enumerate() {
             let x = i as f32 * (col_w + col_gap);

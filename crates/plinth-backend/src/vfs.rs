@@ -17,13 +17,8 @@ const UTF8_BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
 
 #[derive(Clone)]
 enum Entry {
-    Dir {
-        modified: Stamp,
-    },
-    File {
-        data: Arc<Vec<u8>>,
-        modified: Stamp,
-    },
+    Dir { modified: Stamp },
+    File { data: Arc<Vec<u8>>, modified: Stamp },
 }
 
 struct Store {
@@ -91,7 +86,9 @@ fn metadata_of(entry: &Entry) -> Metadata {
 
 fn ensure_ancestors(entries: &mut BTreeMap<PathBuf, Entry>, path: &Path, now: Stamp) {
     let mut cur = PathBuf::from("/");
-    entries.entry(cur.clone()).or_insert(Entry::Dir { modified: now });
+    entries
+        .entry(cur.clone())
+        .or_insert(Entry::Dir { modified: now });
     let Some(parent) = path.parent() else {
         return;
     };
@@ -218,7 +215,9 @@ pub(crate) fn create_dir_all(path: &Path) -> io::Result<()> {
                 }
                 Some(Entry::Dir { .. }) => {}
                 None => {
-                    guard.entries.insert(cur.clone(), Entry::Dir { modified: now });
+                    guard
+                        .entries
+                        .insert(cur.clone(), Entry::Dir { modified: now });
                 }
             }
         }

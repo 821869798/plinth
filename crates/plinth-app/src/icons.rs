@@ -546,12 +546,7 @@ pub fn flat_list(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip
 /// 绘制「文件树视图」图标，约 11.5×9.5：简洁的文件夹轮廓，表示按目录树浏览。
 pub fn file_tree(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
     let h = RING_STROKE / 2.0;
-    let (l, t, r, b) = (
-        cx - 5.75 + h,
-        cy - 4.75 + h,
-        cx + 5.75 - h,
-        cy + 4.75 - h,
-    );
+    let (l, t, r, b) = (cx - 5.75 + h, cy - 4.75 + h, cx + 5.75 - h, cy + 4.75 - h);
     let c = 1.5;
     let tab_end = l + 3.75;
     let lid = t + 1.5;

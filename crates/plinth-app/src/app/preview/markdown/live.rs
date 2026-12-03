@@ -303,12 +303,9 @@ impl App {
         let Some(rope) = doc.text().rope() else {
             return false;
         };
-        let Some(rule) = input_rules::plan_rule_enter_rule(
-            rope,
-            leaf.as_ref(),
-            doc.selection,
-            doc.line_ending,
-        ) else {
+        let Some(rule) =
+            input_rules::plan_rule_enter_rule(rope, leaf.as_ref(), doc.selection, doc.line_ending)
+        else {
             return false;
         };
         self.apply_input_rule(rule)

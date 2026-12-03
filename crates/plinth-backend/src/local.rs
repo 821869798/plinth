@@ -170,7 +170,11 @@ pub fn sync_file(file: &std::fs::File) -> std::io::Result<()> {
 /// # Errors
 ///
 /// `sync_all` 失败时返回对应的 `io::Error`。
-#[cfg(all(not(target_os = "macos"), not(target_vendor = "apple"), not(target_arch = "wasm32")))]
+#[cfg(all(
+    not(target_os = "macos"),
+    not(target_vendor = "apple"),
+    not(target_arch = "wasm32")
+))]
 pub fn sync_file(file: &std::fs::File) -> std::io::Result<()> {
     file.sync_all()
 }

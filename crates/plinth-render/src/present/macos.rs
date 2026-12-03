@@ -401,8 +401,8 @@ impl Presenter {
             f64::from(color.a),
         ];
         // SAFETY: `space` 有效，`components` 为 4 个通道（RGBA）满足 sRGB 色彩空间分量数。
-        let cg = unsafe { CGColor::new(Some(&space), components.as_ptr()) }
-            .expect("创建 CGColor 失败");
+        let cg =
+            unsafe { CGColor::new(Some(&space), components.as_ptr()) }.expect("创建 CGColor 失败");
         self.caret_color = Some((color, cg.clone()));
         cg
     }

@@ -34,16 +34,19 @@ pub(super) fn draw(app: &App, frame: &mut Frame<'_>) -> Option<Rect> {
     let status_color = budget_color(p, last_ms, summary.budget_ms);
 
     if !app.frame.perf_hud.expanded {
-        let fps_text = summary
-            .fps
-            .map_or_else(|| "Idle".to_owned(), |fps| format!("{} fps", fps.round() as u32));
+        let fps_text = summary.fps.map_or_else(
+            || "Idle".to_owned(),
+            |fps| format!("{} fps", fps.round() as u32),
+        );
         let rss_text = summary
             .rss_mb
             .map(|mb| format!(" · {} MB", mb.round() as u64))
             .unwrap_or_default();
         let text = format!("{fps_text} · {last_ms:.1} ms{rss_text}");
         let text_w = frame.measure(FontKind::Ui, small, &text);
-        let width = (10.0 + 12.0 + text_w + 10.0).ceil().min(win.w - MARGIN * 2.0);
+        let width = (10.0 + 12.0 + text_w + 10.0)
+            .ceil()
+            .min(win.w - MARGIN * 2.0);
         let rect = Rect::new(
             win.right() - MARGIN - width,
             bottom_y - MARGIN - PILL_H,
@@ -60,7 +63,13 @@ pub(super) fn draw(app: &App, frame: &mut Frame<'_>) -> Option<Rect> {
         frame.rect_clipped(rect, bg, RADIUS_BAR, win);
         if hovered {
             frame.stroke(
-                &icons::rounded_outline(rect.x + 0.5, rect.y + 0.5, rect.w - 1.0, rect.h - 1.0, RADIUS_BAR),
+                &icons::rounded_outline(
+                    rect.x + 0.5,
+                    rect.y + 0.5,
+                    rect.w - 1.0,
+                    rect.h - 1.0,
+                    RADIUS_BAR,
+                ),
                 1.0,
                 p.accent.alpha(p.accent.a * 0.55),
                 win,
@@ -85,7 +94,13 @@ pub(super) fn draw(app: &App, frame: &mut Frame<'_>) -> Option<Rect> {
     frame.rect_clipped(rect, p.popup_bg, RADIUS_CARD, win);
     if hovered {
         frame.stroke(
-            &icons::rounded_outline(rect.x + 0.5, rect.y + 0.5, rect.w - 1.0, rect.h - 1.0, RADIUS_CARD),
+            &icons::rounded_outline(
+                rect.x + 0.5,
+                rect.y + 0.5,
+                rect.w - 1.0,
+                rect.h - 1.0,
+                RADIUS_CARD,
+            ),
             1.0,
             p.accent.alpha(p.accent.a * 0.55),
             win,
@@ -110,7 +125,15 @@ pub(super) fn draw(app: &App, frame: &mut Frame<'_>) -> Option<Rect> {
     let right_w = frame.measure(FontKind::Ui, small, &right_label);
     let left_room = (header.w - 12.0 - right_w - 8.0).max(0.0);
     let left_label = ellipsize(frame, &left_label, small, left_room);
-    ui_text_small(frame, app, header.x + 12.0, header, &left_label, p.text, rect);
+    ui_text_small(
+        frame,
+        app,
+        header.x + 12.0,
+        header,
+        &left_label,
+        p.text,
+        rect,
+    );
     ui_text_small(
         frame,
         app,

@@ -895,10 +895,8 @@ impl App {
         } else if matches!(
             self.pointer.drag,
             Drag::Splitter { .. } | Drag::SplitDivider { .. }
-        ) || matches!(
-            self.pointer.hover,
-            Hover::Splitter | Hover::SplitDivider
-        ) {
+        ) || matches!(self.pointer.hover, Hover::Splitter | Hover::SplitDivider)
+        {
             CursorIcon::ColResize
         } else if matches!(self.pointer.drag, Drag::Json { .. }) {
             CursorIcon::Grabbing

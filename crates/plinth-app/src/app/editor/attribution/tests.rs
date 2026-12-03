@@ -187,7 +187,8 @@ fn sidecar_saves_and_remaps_after_external_edit() {
     let layout = WorkspaceLayout::new(&dir);
     let sidecar_path = layout.attribution_path("note.md").unwrap();
     assert!(sidecar_path.is_file());
-    let loaded = AttributionDocument::load_for_file(&layout, "note.md", "Human head. AI tail.").unwrap();
+    let loaded =
+        AttributionDocument::load_for_file(&layout, "note.md", "Human head. AI tail.").unwrap();
     assert_eq!(loaded.map.spans().len(), 1);
 
     // 模拟外部工具直接修改文件开头并重新打开：应借助基线 / Quote 重映射平滑平移。
