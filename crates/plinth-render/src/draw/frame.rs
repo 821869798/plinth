@@ -37,6 +37,8 @@ pub struct Frame<'a> {
     pub(crate) background: u32,
     /// 已随背景色绘制的底色矩形（物理像素），见 [`Frame::base`]。
     pub(crate) based: &'a [(IRect, u32)],
+    /// macOS 窗口帧上的硬件光标列表；为 `None` 时走软件绘制。
+    pub(crate) hardware_carets: Option<&'a mut Vec<CaretOverlay>>,
 }
 
 impl Frame<'_> {
@@ -45,6 +47,23 @@ impl Frame<'_> {
     /// 窗口绘制时即整个窗口。
     pub fn bounds(&self) -> Rect {
         self.bounds
+    }
+
+    /// 尝试登记一枚硬件光标层（仅 macOS 窗口渲染器可用）；成功登记返回 `true`，
+    /// 调用方无需再向画布软件绘制光标。
+    pub fn push_hardware_caret(&mut self, rect: Rect, color: Color, radius: f32) -> bool {
+        let Some(list) = &mut self.hardware_carets else {
+            return false;
+        };
+        let clipped = rect.intersect(self.limit);
+        if clipped.w > 0.0 && clipped.h > 0.0 {
+            list.push(CaretOverlay {
+                rect: clipped,
+                color,
+                radius,
+            });
+        }
+        true
     }
 
     /// 在 `clip` 之内执行 `paint`，结束后恢复调用前的裁剪区域，返回 `paint` 的结果。

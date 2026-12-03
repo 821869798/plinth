@@ -11,9 +11,9 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{MainThreadMarker, msg_send};
 use objc2_core_foundation::{
-    CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect,
+    CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize,
 };
-use objc2_core_graphics::kCGColorSpaceSRGB;
+use objc2_core_graphics::{CGColor, CGColorSpace, kCGColorSpaceSRGB};
 use objc2_io_surface::{
     IOSurfaceLockOptions, IOSurfacePurgeabilityState, IOSurfaceRef, kIOSurfaceBytesPerElement,
     kIOSurfaceColorSpace, kIOSurfaceHeight, kIOSurfacePixelFormat, kIOSurfaceWidth,
@@ -22,7 +22,7 @@ use objc2_quartz_core::{CALayer, CATransaction, kCAGravityTopLeft};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
 
-use crate::draw::canvas::Canvas;
+use crate::{CaretOverlay, Color, draw::canvas::Canvas};
 
 /// 像素格式 `kCVPixelFormatType_32BGRA`（四字符码 `BGRA`），每像素 4 字节。
 ///
@@ -150,6 +150,14 @@ pub(crate) struct Presenter {
     idle_since: Option<Instant>,
     /// 取用时内容已被系统收回的 surface 的块数。
     reclaimed: u32,
+    /// 复用的硬件光标子层（主编辑区多光标各自对应一个子层）。
+    carets: Vec<Retained<CALayer>>,
+    /// 当前帧启用的硬件光标子层数量；其余子层保持隐藏以供复用。
+    active_carets: usize,
+    /// 缓存的 sRGB 光标颜色，避免每次重绘重新创建 `CGColor`。
+    caret_color: Option<(Color, CFRetained<CGColor>)>,
+    /// 硬件光标层当前的显隐状态。
+    caret_visible: bool,
 }
 
 impl Presenter {
@@ -195,6 +203,10 @@ impl Presenter {
             idle_since: None,
             spare: None,
             reclaimed: 0,
+            carets: Vec::new(),
+            active_carets: 0,
+            caret_color: None,
+            caret_visible: true,
         };
         let size = window.inner_size();
         presenter.resize(size.width, size.height, window.scale_factor());
@@ -217,9 +229,14 @@ impl Presenter {
         }
 
         self.layer.setContentsScale(scale);
-        CATransaction::commit();
-
         let size = (width.max(1), height.max(1));
+        if size != (self.width, self.height) {
+            for caret in &self.carets {
+                caret.setHidden(true);
+            }
+            self.active_carets = 0;
+        }
+        CATransaction::commit();
 
         if size != (self.width, self.height) {
             (self.width, self.height) = size;
@@ -246,7 +263,10 @@ impl Presenter {
     pub(crate) fn frame(
         &mut self,
         timed: bool,
-        paint: impl FnOnce(Canvas<'_>),
+        carets: &mut Vec<CaretOverlay>,
+        zoom: f32,
+        caret_visible: bool,
+        paint: impl FnOnce(Canvas<'_>, &mut Vec<CaretOverlay>),
     ) -> Option<Duration> {
         let acquire_start = timed.then(Instant::now);
         let index = self.acquire()?;
@@ -283,12 +303,15 @@ impl Presenter {
         // 的画布都要能用，存不下这个切片，切片在 `paint` 返回后、解锁之前就不再被使用。
         let px = unsafe { std::slice::from_raw_parts_mut(base, len) };
         let pre_present = acquire_start.map_or(Duration::ZERO, |t| t.elapsed());
-        paint(Canvas {
-            px,
-            width: self.width as usize,
-            height: self.height as usize,
-            stride: surface.stride,
-        });
+        paint(
+            Canvas {
+                px,
+                width: self.width as usize,
+                height: self.height as usize,
+                stride: surface.stride,
+            },
+            carets,
+        );
 
         let commit_start = timed.then(Instant::now);
         let surface = &surface.surface;
@@ -305,12 +328,83 @@ impl Presenter {
             self.layer.setContents(None);
             self.layer.setContents(Some(contents));
         }
+        self.apply_carets(carets, zoom, caret_visible);
         CATransaction::commit();
         let present = pre_present + commit_start.map_or(Duration::ZERO, |t| t.elapsed());
         self.spare = self.shown.filter(|&k| k != index);
         self.shown = Some(index);
         self.idle_since = Some(Instant::now());
         Some(present)
+    }
+
+    /// 切换已放置的硬件光标层的显隐，仅修改 `CALayer.hidden` 而不触碰 `IOSurface`。
+    pub(crate) fn set_caret_visible(&mut self, visible: bool) {
+        if self.caret_visible == visible {
+            return;
+        }
+        self.caret_visible = visible;
+        if self.active_carets == 0 {
+            return;
+        }
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        for layer in &self.carets[..self.active_carets] {
+            layer.setHidden(!visible);
+        }
+        CATransaction::commit();
+    }
+
+    /// 把本帧采集到的硬件光标矩形同步到 `CALayer` 子层（须在已开启且禁用动画的 `CATransaction` 内调用）。
+    fn apply_carets(&mut self, carets: &[CaretOverlay], zoom: f32, visible: bool) {
+        while self.carets.len() < carets.len() {
+            let caret = CALayer::new();
+            caret.setAnchorPoint(CGPoint::new(0.0, 0.0));
+            caret.setHidden(true);
+            self.layer.addSublayer(&caret);
+            self.carets.push(caret);
+        }
+
+        let z = f64::from(zoom);
+        for (idx, overlay) in carets.iter().enumerate() {
+            let cg_color = self.srgb_cg_color(overlay.color);
+            let layer = &self.carets[idx];
+            layer.setFrame(CGRect {
+                origin: CGPoint::new(f64::from(overlay.rect.x) * z, f64::from(overlay.rect.y) * z),
+                size: CGSize::new(f64::from(overlay.rect.w) * z, f64::from(overlay.rect.h) * z),
+            });
+            layer.setCornerRadius(f64::from(overlay.radius) * z);
+            layer.setBackgroundColor(Some(&cg_color));
+            layer.setHidden(!visible);
+        }
+
+        for layer in &self.carets[carets.len()..] {
+            layer.setHidden(true);
+        }
+        self.active_carets = carets.len();
+        self.caret_visible = visible;
+    }
+
+    /// 获取与 `IOSurface` 色彩空间一致的 sRGB `CGColor`，同一颜色直接复用缓存。
+    fn srgb_cg_color(&mut self, color: Color) -> CFRetained<CGColor> {
+        if let Some((cached, cg)) = &self.caret_color
+            && *cached == color
+        {
+            return cg.clone();
+        }
+        // SAFETY: `kCGColorSpaceSRGB` 是 CoreGraphics 导出的全局常量，在进程生命周期内有效。
+        let space = unsafe { CGColorSpace::with_name(Some(kCGColorSpaceSRGB)) }
+            .expect("创建 sRGB CGColorSpace 失败");
+        let components = [
+            f64::from(color.r),
+            f64::from(color.g),
+            f64::from(color.b),
+            f64::from(color.a),
+        ];
+        // SAFETY: `space` 有效，`components` 为 4 个通道（RGBA）满足 sRGB 色彩空间分量数。
+        let cg = unsafe { CGColor::new(Some(&space), components.as_ptr()) }
+            .expect("创建 CGColor 失败");
+        self.caret_color = Some((color, cg.clone()));
+        cg
     }
 
     /// 返回这一帧要画的 surface 在 `surfaces` 中的下标；需要时新建一块或等待空闲，等到

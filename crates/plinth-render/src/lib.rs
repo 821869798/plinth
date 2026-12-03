@@ -250,6 +250,17 @@ pub struct Faux {
     pub italic: bool,
 }
 
+/// 逻辑像素下的硬件光标浮层描述（仅 macOS 窗口呈现器消费）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CaretOverlay {
+    /// 光标矩形（逻辑像素）。
+    pub rect: Rect,
+    /// 光标颜色。
+    pub color: Color,
+    /// 圆角半径（逻辑像素）。
+    pub radius: f32,
+}
+
 /// 渲染器：持有字体、字形缓存和呈现目标，负责整帧的绘制与呈现。
 pub struct Renderer {
     /// 呈现目标：窗口或内存图像。
@@ -276,6 +287,10 @@ pub struct Renderer {
     base: Vec<(IRect, u32)>,
     /// `Canvas::fill_layered` 复用的行缓冲。
     row: Vec<u32>,
+    /// 上一次成功呈现的帧是否使用了硬件光标层。
+    has_hardware_carets: bool,
+    /// 当前硬件光标层是否应当显示。
+    caret_visible: bool,
 }
 
 /// 可供多个渲染器共用的字体和字形缓存：同一进程中的多个窗口使用相同的字体，已光栅化的字形无需
@@ -390,6 +405,8 @@ impl Renderer {
             cover: None,
             base: Vec::new(),
             row: Vec::new(),
+            has_hardware_carets: false,
+            caret_visible: true,
         })
     }
 
@@ -432,6 +449,8 @@ impl Renderer {
             cover: None,
             base: Vec::new(),
             row: Vec::new(),
+            has_hardware_carets: false,
+            caret_visible: true,
         })
     }
 
@@ -540,6 +559,20 @@ impl Renderer {
             return presenter.purgeable_at();
         }
         None
+    }
+
+    /// 最近一次成功呈现的帧是否使用了硬件光标层。
+    pub fn has_hardware_carets(&self) -> bool {
+        self.has_hardware_carets
+    }
+
+    /// 切换硬件光标层的显隐（macOS 窗口呈现器下直接切换 `CALayer.hidden`，无需重画画面）。
+    pub fn set_hardware_caret_visible(&mut self, visible: bool) {
+        self.caret_visible = visible;
+        #[cfg(target_os = "macos")]
+        if let Target::Window(_, presenter) = &mut self.target {
+            presenter.set_caret_visible(visible);
+        }
     }
 
     /// 处理空闲的呈现缓冲：macOS 上把当前显示的缓冲以外的缓冲标记为可清除（不计入进程内存，系统
@@ -674,7 +707,7 @@ impl Renderer {
             Covered::new(area, 0.0)
         });
         let (based, row) = (&self.base, &mut self.row);
-        let paint = |mut canvas: Canvas<'_>| {
+        let paint = |mut canvas: Canvas<'_>, hardware_carets: Option<&mut Vec<CaretOverlay>>| {
             if based.is_empty() {
                 canvas.fill_except(background, cover);
             } else {
@@ -693,25 +726,55 @@ impl Renderer {
                 toward: None,
                 background,
                 based,
+                hardware_carets,
             });
         };
 
+        let mut collected_carets = Vec::new();
+        let zoom = self.zoom;
+        let caret_visible = self.caret_visible;
         let present = match &mut self.target {
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(target_os = "macos")]
+            Target::Window(window, presenter) => presenter.frame(
+                timed,
+                &mut collected_carets,
+                zoom,
+                caret_visible,
+                |canvas, carets| {
+                    paint(canvas, Some(carets));
+                    window.pre_present_notify();
+                },
+            ),
+            #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
             Target::Window(window, presenter) => presenter.frame(timed, |canvas| {
-                paint(canvas);
+                paint(canvas, None);
                 window.pre_present_notify();
             }),
             Target::Image(image) => {
-                paint(Canvas {
-                    px: &mut image.pixels,
-                    width: image.width as usize,
-                    height: image.height as usize,
-                    stride: image.width as usize,
-                });
+                paint(
+                    Canvas {
+                        px: &mut image.pixels,
+                        width: image.width as usize,
+                        height: image.height as usize,
+                        stride: image.width as usize,
+                    },
+                    None,
+                );
                 Some(std::time::Duration::ZERO)
             }
         };
+        if present.is_some() {
+            #[cfg(target_os = "macos")]
+            {
+                self.has_hardware_carets = !collected_carets.is_empty();
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let _ = &mut collected_carets;
+                let _ = (zoom, caret_visible);
+                self.has_hardware_carets = false;
+            }
+        }
         self.base.clear();
         present
     }
@@ -754,6 +817,7 @@ impl Renderer {
                 toward: None,
                 background,
                 based: &[],
+                hardware_carets: None,
             });
             px
         };
