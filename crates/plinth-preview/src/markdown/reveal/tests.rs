@@ -145,3 +145,20 @@ fn reveal_blocks_keeps_formatting_when_paragraph_splits_into_multiple_blocks() {
     );
     assert_eq!(second.source_of(0), Some(caret));
 }
+
+#[test]
+fn reveal_blocks_splits_newly_inserted_list_items_from_previous_line() {
+    for text in ["123\n   2. ", "123\n      1. 1"] {
+        let caret = text.len();
+        let blocks = reveal_blocks(text, Some(caret), None, false);
+        assert_eq!(blocks.len(), 2, "{text:?} -> {blocks:?}");
+        let Block::Paragraph(first) = &blocks[0] else {
+            panic!("第一块应为段落");
+        };
+        assert_eq!(first.text, "123");
+        let Block::Paragraph(second) = &blocks[1] else {
+            panic!("第二块应为段落");
+        };
+        assert!(second.text.starts_with("2. ") || second.text.starts_with("1. 1"));
+    }
+}

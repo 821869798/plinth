@@ -231,7 +231,7 @@ impl App {
     }
 
     /// 打开文件或目录 `path`；`preview` 为真时在预览标签中打开文件（见 [`Self::preview_path`]）。
-    pub(super) fn open_file(&mut self, path: &Path, preview: bool) -> bool {
+    pub(in crate::app) fn open_file(&mut self, path: &Path, preview: bool) -> bool {
         if self.is_folder(path) {
             self.open_folder(path);
             return true;
@@ -269,7 +269,13 @@ impl App {
                 .iter()
                 .find(|doc| doc.path.as_ref() == Some(&canonical))
                 .map(|doc| doc.id);
-            if !self.prepare_writing_switch(keep) {
+            if !self.prepare_writing_switch(
+                keep,
+                Some(CloseRequest::OpenFile {
+                    path: path.to_path_buf(),
+                    preview,
+                }),
+            ) {
                 return false;
             }
             self.preview_tab = None;
@@ -321,8 +327,12 @@ impl App {
         true
     }
 
-    /// Flush edits before replacing the document. A failed save must not close any document.
-    pub(in crate::app) fn prepare_writing_switch(&mut self, keep: Option<DocumentId>) -> bool {
+    /// Flush or prompt before replacing the document. A failed or canceled save must not close any document.
+    pub(in crate::app) fn prepare_writing_switch(
+        &mut self,
+        keep: Option<DocumentId>,
+        pending: Option<CloseRequest>,
+    ) -> bool {
         if !self.writing_workspace() {
             return true;
         }
@@ -332,6 +342,25 @@ impl App {
             .iter()
             .filter_map(|doc| (Some(doc.id) != keep).then_some(doc.id))
             .collect();
+        if closing.is_empty() {
+            return true;
+        }
+        if self.config.auto_save.unwrap_or_default() == AutoSave::Off {
+            for &id in &closing {
+                self.wait_for_save(id);
+            }
+            let has_dirty = closing
+                .iter()
+                .any(|&id| self.editor.document(id).is_some_and(|d| d.is_dirty()));
+            if has_dirty {
+                if let Some(request) = pending {
+                    self.request_close(request);
+                }
+                return false;
+            }
+            self.close_documents(&closing);
+            return true;
+        }
         if !closing.iter().all(|&id| self.flush_writing_document(id)) {
             return false;
         }
@@ -667,7 +696,7 @@ impl App {
 
     /// 新建未命名笔记，直接在排版视图里放好光标。
     pub(in crate::app) fn new_file(&mut self) {
-        if !self.prepare_writing_switch(None) {
+        if !self.prepare_writing_switch(None, Some(CloseRequest::NewFile)) {
             return;
         }
         self.editor.new_untitled_note();

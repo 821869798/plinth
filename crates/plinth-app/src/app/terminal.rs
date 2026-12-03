@@ -649,7 +649,11 @@ impl App {
                 t!("terminal-close-folder-confirm-detail"),
                 t!("cmd-close-folder"),
             ),
-            CloseRequest::CloseWindow | CloseRequest::Tabs(_) => (
+            CloseRequest::CloseWindow
+            | CloseRequest::Tabs(_)
+            | CloseRequest::OpenFile { .. }
+            | CloseRequest::NewFile
+            | CloseRequest::BrowseLibrary { .. } => (
                 t!("terminal-close-window-confirm-detail"),
                 t!("cmd-close-window"),
             ),

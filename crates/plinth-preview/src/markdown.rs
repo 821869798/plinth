@@ -73,6 +73,8 @@ pub struct Markdown {
     pub len: usize,
     /// 原文是否包含非脚注的链接引用定义（`[id]: url`），用于决定是否可安全局部增量重解析。
     pub has_link_defs: bool,
+    /// 非脚注链接引用定义（`[id]: url`）所在原文行的字节范围，用于局部重解析时仅在命中时回退。
+    pub link_def_ranges: Vec<Range<usize>>,
     /// 原文是否包含已展开的 `[TOC]` 目录块，标题变化时需整篇重解析以刷新目录。
     pub has_toc: bool,
 }
@@ -1369,6 +1371,7 @@ impl Builder<'_> {
             }
             _ => None,
         };
+        let link_def_ranges = link_ref_def_ranges(source);
         Markdown {
             blocks: self.root,
             hashes,
@@ -1378,7 +1381,8 @@ impl Builder<'_> {
             ranges: self.ranges,
             leaves,
             len: source.len(),
-            has_link_defs: has_link_ref_defs(source),
+            has_link_defs: !link_def_ranges.is_empty(),
+            link_def_ranges,
             has_toc,
         }
     }
@@ -1599,15 +1603,21 @@ pub mod format;
 pub mod from_html;
 mod front;
 mod html;
-/// 粗判原文是否包含非脚注的链接引用定义（`[id]: url`）。
-fn has_link_ref_defs(source: &str) -> bool {
-    for line in source.lines() {
-        let trimmed = line.trim_start_matches([' ', '\t']);
+/// 粗判并定位原文中非脚注的链接引用定义（`[id]: url`）所在行的字节范围。
+fn link_ref_def_ranges(source: &str) -> Vec<Range<usize>> {
+    let mut ranges = Vec::new();
+    let mut start = 0;
+    for line in source.split_inclusive('\n') {
+        let end = start + line.len();
+        let trimmed = line
+            .trim_end_matches(['\r', '\n'])
+            .trim_start_matches([' ', '\t']);
         if trimmed.starts_with('[') && !trimmed.starts_with("[^") && trimmed.contains("]:") {
-            return true;
+            ranges.push(start..end);
         }
+        start = end;
     }
-    false
+    ranges
 }
 
 mod incremental;

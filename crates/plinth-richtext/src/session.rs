@@ -489,10 +489,11 @@ pub fn vertical_move_target(
     let screen_x = laid.column_bounds().0 + goal_x;
     let screen_top = area_y - scroll;
     let center = y + h / 2.0;
+    let mut prev = center;
     let mut target = center + sign * step;
     loop {
         let probe = if by.is_none() {
-            laid.limit_blank_step(center, target)
+            laid.limit_blank_step(prev, target)
         } else {
             target
         };
@@ -509,9 +510,17 @@ pub fn vertical_move_target(
                     .is_none_or(|(_, row_y, _)| (row_y - y).abs() >= 0.5)
                     .then_some((source, upstream))
             });
-        if found.is_some() || by.is_some() || !(0.0..=height).contains(&target) {
+        if found.is_some() || by.is_some() {
             return found;
         }
+        if (probe - target).abs() > 0.5 && (probe - prev) * sign > 0.0 {
+            prev = probe + sign * 1.0;
+            continue;
+        }
+        if !(0.0..=height).contains(&target) {
+            return None;
+        }
+        prev = target;
         target += sign * h / 2.0;
     }
 }

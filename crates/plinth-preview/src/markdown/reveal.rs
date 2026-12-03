@@ -227,6 +227,9 @@ impl Lines {
             let text = text.trim_end_matches(['\n', '\r']);
             return vec![Block::Paragraph(verbatim(text, insert, Some))];
         }
+        if let Some(blocks) = self.split_new_list_blocks(text, caret, insert, leading_quote) {
+            return blocks;
+        }
         let parsed = parse(plain);
         if parsed.blocks.is_empty() {
             return vec![self.verbatim_block(insert)];
@@ -315,6 +318,93 @@ impl Lines {
             }
         }
         blocks
+    }
+
+    /// 当实时回车/缩进在尚未重解析的段落（或列表项）末尾追加了新的列表标记行（如 `"123\n   2. "`）时，
+    /// `CommonMark` 会因列表标记不能打断前段或空项导致其被软换行并入上一行。此处按新列表行边界拆分为多块，
+    /// 避免实时输入阶段把下一列表项揉进前一行正文。
+    fn split_new_list_blocks(
+        &self,
+        text: &str,
+        caret: Option<usize>,
+        insert: Option<(usize, &str)>,
+        leading_quote: bool,
+    ) -> Option<Vec<Block>> {
+        let plain = &self.plain;
+        let mut splits = Vec::new();
+        let mut offset = 0;
+        for (i, line) in plain.split_inclusive('\n').enumerate() {
+            if i > 0
+                && super::enter::parse(line.trim_end_matches(['\r', '\n']))
+                    .marker
+                    .is_some()
+            {
+                splits.push(offset);
+            }
+            offset += line.len();
+        }
+        if splits.is_empty() {
+            return None;
+        }
+        let caret_plain = caret.map(|c| self.to_plain(c));
+        let mut blocks = Vec::with_capacity(splits.len() + 1);
+        let mut start = 0;
+        for end in splits.into_iter().chain(std::iter::once(plain.len())) {
+            let part_end = plain[start..end]
+                .trim_end_matches(['\n', '\r'])
+                .len()
+                + start;
+            let part = start..part_end;
+            start = end;
+            if part.is_empty() && caret_plain != Some(part.start) {
+                continue;
+            }
+            let here = caret_plain.is_some_and(|c| part.start <= c && c <= part.end);
+            let block_caret = here.then_some(caret).flatten();
+            let block_insert = here.then_some(insert).flatten();
+            if part.start == 0 {
+                let parsed = parse(&plain[part.clone()]);
+                match parsed.blocks.as_slice() {
+                    [Block::Paragraph(inline)] => {
+                        let base = parsed.ranges.first().map_or(0, |r| r.start) + inline.source;
+                        blocks.push(Block::Paragraph(self.reveal_slice(
+                            text,
+                            part,
+                            base,
+                            inline,
+                            block_caret,
+                            block_insert,
+                            leading_quote,
+                        )));
+                        continue;
+                    }
+                    [Block::Heading(level, inline)] => {
+                        let base = parsed.ranges.first().map_or(0, |r| r.start) + inline.source;
+                        blocks.push(Block::Heading(
+                            *level,
+                            self.reveal_slice(
+                                text,
+                                part,
+                                base,
+                                inline,
+                                block_caret,
+                                block_insert,
+                                leading_quote,
+                            ),
+                        ));
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
+            let p_start = part.start;
+            blocks.push(Block::Paragraph(verbatim(
+                &plain[part],
+                block_insert,
+                |at| Some(self.to_text(p_start + at)),
+            )));
+        }
+        Some(blocks)
     }
 
     #[allow(clippy::too_many_arguments)]

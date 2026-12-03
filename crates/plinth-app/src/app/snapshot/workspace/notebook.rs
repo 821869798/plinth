@@ -75,6 +75,9 @@ fn notebook_folder_arrow_toggles_without_opening_the_folder() {
 
     let at = tree_row_center(&app, row_of(&app, "Recipes"));
     click(&mut app, at);
+    assert!(app.closing.prompt.is_some());
+    assert!(!app.library_shown());
+    app.answer_save_prompt(SaveChoice::Discard);
     assert!(app.library_shown());
     assert_eq!(app.library.folder.as_ref(), Some(&folder));
     std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
@@ -655,6 +658,7 @@ fn notebook_saves_within_one_second_and_flushes_the_latest_edit_before_switching
 #[test]
 fn notebook_preserves_the_open_document_if_switching_cannot_save_it() {
     let (mut app, root) = note_app("minc-writing-conflict");
+    app.config.auto_save = Some(plinth_config::AutoSave::AfterDelay);
     let tea = root.join("Recipes/茶.md");
     let mint = root.join("薄荷.md");
     app.open_path(&tea);
@@ -692,6 +696,65 @@ fn notebook_preserves_the_open_document_if_switching_cannot_save_it() {
     assert_eq!(app.editor.active().unwrap().id, tea_id);
     assert!(app.editor.active().unwrap().is_dirty());
     assert!(app.can_step_workspace_path(false));
+    std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn notebook_switch_prompts_to_save_when_auto_save_is_off() {
+    let (mut app, root) = note_app("minc-switch-confirm");
+    let tea = root.join("Recipes/茶.md");
+    let mint = root.join("薄荷.md");
+    let original_tea = std::fs::read_to_string(&tea).unwrap();
+
+    app.open_path(&tea);
+    let tea_id = app.editor.active().unwrap().id;
+    app.run(Command::Insert("unsaved draft\n".into()));
+
+    app.open_path(&mint);
+    assert!(app.closing.prompt.is_some());
+    assert_eq!(app.editor.active().unwrap().id, tea_id);
+    assert_eq!(std::fs::read_to_string(&tea).unwrap(), original_tea);
+
+    app.answer_save_prompt(SaveChoice::Cancel);
+    assert!(app.closing.prompt.is_none());
+    assert_eq!(app.editor.active().unwrap().id, tea_id);
+    assert!(app.editor.active().unwrap().is_dirty());
+    assert_eq!(std::fs::read_to_string(&tea).unwrap(), original_tea);
+
+    app.open_path(&mint);
+    assert!(app.closing.prompt.is_some());
+    app.answer_save_prompt(SaveChoice::Discard);
+    assert!(app.closing.prompt.is_none());
+    assert_eq!(
+        app.editor.active().unwrap().path.as_deref(),
+        Some(mint.as_path())
+    );
+    assert_eq!(std::fs::read_to_string(&tea).unwrap(), original_tea);
+
+    app.open_path(&tea);
+    app.run(Command::Insert("confirmed edit\n".into()));
+    app.open_path(&mint);
+    assert!(app.closing.prompt.is_some());
+    app.answer_save_prompt(SaveChoice::Save);
+    app.wait_for_saves();
+    assert!(app.closing.prompt.is_none());
+    assert_eq!(
+        app.editor.active().unwrap().path.as_deref(),
+        Some(mint.as_path())
+    );
+    assert!(
+        std::fs::read_to_string(&tea)
+            .unwrap()
+            .contains("confirmed edit")
+    );
+
+    app.run(Command::Insert("mint draft\n".into()));
+    app.new_file();
+    assert!(app.closing.prompt.is_some());
+    app.answer_save_prompt(SaveChoice::Discard);
+    assert!(app.closing.prompt.is_none());
+    assert!(app.editor.active().unwrap().path.is_none());
+
     std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
 }
 

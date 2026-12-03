@@ -19,6 +19,12 @@ pub enum CloseRequest {
     Switch(PathBuf),
     /// 关闭目录，回到开始页。
     CloseFolder,
+    /// 在单文档写作工作区切换到另一个文件。
+    OpenFile { path: PathBuf, preview: bool },
+    /// 在单文档写作工作区新建未命名笔记。
+    NewFile,
+    /// 在单文档写作工作区切回资料库文件夹视图。
+    BrowseLibrary { folder: PathBuf, focus: Focus },
 }
 
 /// 提示框上被点击的按钮。
@@ -199,7 +205,9 @@ impl App {
         if self.closing.prompt.is_some() {
             return;
         }
-        if self.writing_workspace() {
+        if self.writing_workspace()
+            && self.config.auto_save.unwrap_or_default() != plinth_config::AutoSave::Off
+        {
             let named: Vec<_> = self
                 .editor
                 .documents
@@ -236,7 +244,10 @@ impl App {
                 CloseRequest::Quit
                 | CloseRequest::CloseWindow
                 | CloseRequest::Switch(_)
-                | CloseRequest::CloseFolder => true,
+                | CloseRequest::CloseFolder
+                | CloseRequest::OpenFile { .. }
+                | CloseRequest::NewFile
+                | CloseRequest::BrowseLibrary { .. } => true,
             })
             .map(|d| d.id)
             .collect();
@@ -393,9 +404,29 @@ impl App {
                 self.set_terminal_open(false);
                 self.close_folder_now();
             }
+            CloseRequest::OpenFile { path, preview } => {
+                self.close_all_documents();
+                self.open_file(&path, preview);
+                return;
+            }
+            CloseRequest::NewFile => {
+                self.close_all_documents();
+                self.new_file();
+                return;
+            }
+            CloseRequest::BrowseLibrary { folder, focus } => {
+                self.close_all_documents();
+                self.browse_library_folder(folder, focus);
+                return;
+            }
         }
         self.relayout();
         self.request_redraw();
+    }
+
+    fn close_all_documents(&mut self) {
+        let ids: Vec<_> = self.editor.documents.iter().map(|d| d.id).collect();
+        self.close_documents(&ids);
     }
 
     /// 关闭窗口而不退出应用（macOS）；询问过的文档都已保存或放弃。

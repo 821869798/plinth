@@ -46,7 +46,7 @@ fn edits_before_the_next_parse_keep_the_live_block_inside_the_text() {
 fn background_markdown_reflow_keeps_the_visible_editing_line_in_place() {
     use plinth_editor::Command;
     use std::time::Duration;
-    // 包含链接引用定义以真实触发整篇后台异步解析回退路径（常规块级编辑现已走增量同步解析）。
+    // 在含链接引用定义的文档中输入 `[ref]` 以真实触发整篇后台异步解析回退路径。
     let source = format!("{}\n[ref]: https://example.com\n", long_notes(1200));
     let (mut app, dir) = live_doc("md-async-anchored-edit", &source);
     put_caret(&mut app, "中英文 mixed 600", true);
@@ -62,7 +62,7 @@ fn background_markdown_reflow_keeps_the_visible_editing_line_in_place() {
     assert_eq!(app.preview.markdown.parsed_revision(), Some(old_revision));
     // Force the asynchronous path rather than depending on a machine-specific parse time.
     app.preview.markdown.cost = Some(Duration::from_secs(1));
-    app.run(Command::Insert("\n\n# 新的标题\n\n继续输入".into()));
+    app.run(Command::Insert("\n\n# 新的标题\n\n[ref] 继续输入".into()));
     paint(&mut app);
     let before = caret_screen_y(&app);
     let edited_revision = app.editor.active().unwrap().revision;
@@ -103,11 +103,11 @@ fn reflow_after_ime_commit_does_not_scroll_back_to_an_offscreen_caret() {
     use std::time::Duration;
     use winit::event::Ime;
 
-    // 包含链接引用定义以真实触发整篇后台异步解析回退路径（常规块级编辑现已走增量同步解析）。
+    // 插入含 `[ref]` 的段落以真实触发整篇后台异步解析回退路径。
     let source = format!("{}\n[ref]: https://example.com\n", long_notes(1200));
     let (mut app, dir) = live_doc("md-async-ime-scroll", &source);
     put_caret(&mut app, "中英文 mixed 600", true);
-    app.run(Command::Insert("\n\n# 新的标题\n\n继续输入".into()));
+    app.run(Command::Insert("\n\n# 新的标题\n\n[ref] 继续输入".into()));
     settle(&mut app);
     app.run(Command::MoveLeft {
         word: false,

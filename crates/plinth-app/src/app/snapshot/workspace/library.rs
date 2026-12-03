@@ -297,6 +297,11 @@ fn notebook_main_area_browses_all_visible_files_and_follows_the_sidebar() {
     let at = tree_row_center(&app, row);
     click(&mut app, at);
     paint(&mut app);
+    assert!(app.closing.prompt.is_some());
+    assert!(!app.library_shown());
+    app.answer_save_prompt(SaveChoice::Save);
+    app.wait_for_saves();
+    paint(&mut app);
     assert_eq!(app.focus, Focus::Tree);
     assert!(app.library_shown());
     assert_eq!(app.library.folder.as_ref(), Some(&recipes));

@@ -379,3 +379,60 @@ fn clicking_toc_or_anchor_links_jumps_directly_in_live_preview() {
     assert!(app.preview.markdown.scroll() > 0.0);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn arrow_keys_on_blank_line_between_list_and_heading_move_adjacent_not_doc_edges() {
+    use winit::keyboard::{Key, NamedKey};
+
+    let filler = "\n\n占位段落用于验证不会跳回首尾。\n".repeat(12);
+    let doc = format!(
+        "# 顶部标题\n{filler}\n+ 第三项\n  - 123\n    - 13\n\n\n#### 有序列表\n\n1. 第一项\n{filler}\n## 文末脚注\n"
+    );
+    let (mut app, dir) = live_doc("md-blank-arrows", &doc);
+    let list_end = doc.find("- 13\n").unwrap() + "- 13\n".len();
+    let heading_at = doc.find("#### 有序列表").unwrap();
+    assert!(list_end + 1 < heading_at);
+
+    // 将光标放到列表与小标题之间的多空行区间上，分别按 ↑ 与 ↓。
+    {
+        let active = app.editor.active_mut().unwrap();
+        let ch = active.text().rope().unwrap().byte_to_char(list_end);
+        active.collapse_selections();
+        active.selection = plinth_core::Selection::point(ch);
+    }
+    settle(&mut app);
+
+    assert!(app.markdown_key(&Key::Named(NamedKey::ArrowUp), false));
+    settle(&mut app);
+    let after_up = app.live_caret_source().unwrap();
+    assert!(
+        after_up > 100 && after_up <= list_end,
+        "从空行按 ↑ 应落在上方列表附近，不应跳回文档顶部: after_up={after_up}, list_end={list_end}"
+    );
+
+    // 回到空行再连续按 ↓，应顺次落入空行第二行与下方「有序列表」标题，而不是跳到文末。
+    {
+        let active = app.editor.active_mut().unwrap();
+        let ch = active.text().rope().unwrap().byte_to_char(list_end);
+        active.collapse_selections();
+        active.selection = plinth_core::Selection::point(ch);
+    }
+    settle(&mut app);
+
+    assert!(app.markdown_key(&Key::Named(NamedKey::ArrowDown), false));
+    settle(&mut app);
+    let step1 = app.live_caret_source().unwrap();
+    assert!(
+        step1 >= list_end && step1 < heading_at + "#### 有序列表".len(),
+        "从空行第 1 行按 ↓ 不应跳到底部: step1={step1}"
+    );
+
+    assert!(app.markdown_key(&Key::Named(NamedKey::ArrowDown), false));
+    settle(&mut app);
+    let step2 = app.live_caret_source().unwrap();
+    assert!(
+        step2 > list_end && step2 <= heading_at + "#### 有序列表".len(),
+        "继续按 ↓ 应落在「有序列表」附近而非文末: step2={step2}, heading_at={heading_at}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

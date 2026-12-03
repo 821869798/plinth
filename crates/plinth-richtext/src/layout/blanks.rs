@@ -251,33 +251,93 @@ impl BlankGaps {
     /// 方向键按正文行高跨过较矮的空行时，先停在空行槽中心，避免直接跳过空行。
     pub(super) fn limit_step(&self, from: f32, target: f32, pad: f32) -> f32 {
         let down = target > from;
-        let at = from - pad + if down { 0.5 } else { -0.5 };
-        let gap = if down {
-            self.gaps.get(
-                self.gaps
-                    .partition_point(|gap| gap.bottom() - gap.row / 2.0 <= at),
-            )
+        let from_y = from - pad;
+        let current = self
+            .gaps
+            .iter()
+            .position(|gap| gap.top <= from_y && from_y <= gap.bottom());
+        let (gap, row) = if let Some(i) = current {
+            let gap = &self.gaps[i];
+            let count = gap.offsets.len() - 1;
+            let cur_row = ((from_y - gap.top) / gap.row)
+                .floor()
+                .clamp(0.0, (count - 1) as f32) as usize;
+            if down {
+                if cur_row + 1 < count {
+                    (gap, cur_row + 1)
+                } else {
+                    let Some(next) = self.gaps.get(i + 1) else {
+                        return target;
+                    };
+                    (next, 0)
+                }
+            } else if cur_row > 0 {
+                (gap, cur_row - 1)
+            } else {
+                let Some(prev) = i.checked_sub(1).and_then(|j| self.gaps.get(j)) else {
+                    return target;
+                };
+                (prev, prev.offsets.len() - 2)
+            }
+        } else if down {
+            let i = self.gaps.partition_point(|gap| gap.top <= from_y);
+            let Some(next) = self.gaps.get(i) else {
+                return target;
+            };
+            (next, 0)
         } else {
-            self.gaps
-                .partition_point(|gap| gap.top + gap.row / 2.0 < at)
+            let Some(i) = self
+                .gaps
+                .partition_point(|gap| gap.bottom() < from_y)
                 .checked_sub(1)
-                .and_then(|i| self.gaps.get(i))
+            else {
+                return target;
+            };
+            let prev = &self.gaps[i];
+            (prev, prev.offsets.len() - 2)
         };
-        let Some(gap) = gap else {
-            return target;
-        };
-        let row = (at - gap.top) / gap.row - 0.5;
-        let row = if down {
-            row.floor() + 1.0
-        } else {
-            row.ceil() - 1.0
-        };
-        let row = row.clamp(0.0, (gap.offsets.len() - 2) as f32);
-        let center = pad + gap.top + (row + 0.5) * gap.row;
+        let center = pad + gap.top + (row as f32 + 0.5) * gap.row;
         if down {
-            target.min(center)
-        } else {
+            if center > from {
+                target.min(center)
+            } else {
+                target
+            }
+        } else if center < from {
             target.max(center)
+        } else {
+            target
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn narrow_multi_row_gap_keeps_distinct_carets_and_never_traps_arrows() {
+        let offsets: Arc<[usize]> = Arc::from([10_usize, 11, 12]);
+        let mut gaps = BlankGaps::new(offsets, 8.0);
+        // 两行空行总高 36px（每行 18px < body_height 24px），以前会导致两行光标被夹到同侧并锁死。
+        gaps.push(0..3, None, 100.0, 36.0, Some(1), false);
+        let pad = 24.0;
+        let (_, y0, h0) = gaps.point(10, 16.0, pad).unwrap();
+        let (_, y1, h1) = gaps.point(11, 16.0, pad).unwrap();
+        assert!((y1 - y0).abs() >= 0.5, "y0={y0}, y1={y1}");
+
+        let c0 = y0 + h0 / 2.0;
+        let c1 = y1 + h1 / 2.0;
+        // 第 0 行向上不得被重新夹回第 0 行自身；第 1 行向下不得被重新夹回第 1 行自身。
+        let up_from_0 = gaps.limit_step(c0, c0 - 24.0, pad);
+        assert!(up_from_0 < pad + 100.0, "up_from_0={up_from_0}");
+        let down_from_1 = gaps.limit_step(c1, c1 + 24.0, pad);
+        assert!(down_from_1 > pad + 136.0, "down_from_1={down_from_1}");
+
+        // 第 0 行向下先停到第 1 行中心；第 1 行向上先停到第 0 行中心。
+        let down_from_0 = gaps.limit_step(c0, c0 + 24.0, pad);
+        assert!((down_from_0 - (pad + 127.0)).abs() < 0.01);
+        let up_from_1 = gaps.limit_step(c1, c1 - 24.0, pad);
+        assert!((up_from_1 - (pad + 109.0)).abs() < 0.01);
     }
 }

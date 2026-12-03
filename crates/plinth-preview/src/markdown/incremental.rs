@@ -103,7 +103,6 @@ fn plan_local(
     if old_edit.start != new_edit.start
         || old_edit.end > doc.len
         || new_edit.end > new_len
-        || doc.has_link_defs
     {
         return None;
     }
@@ -211,6 +210,15 @@ fn plan_local(
         return None;
     }
     if has_global_or_fence_syntax(&window_text) {
+        return None;
+    }
+    if doc.has_link_defs
+        && (window_text.contains('[')
+            || doc
+                .link_def_ranges
+                .iter()
+                .any(|r| r.start < old_end && r.end > old_start))
+    {
         return None;
     }
 
@@ -347,6 +355,11 @@ pub fn reparse_local_in_place(
             *range = shift_range(range, byte_delta);
         }
         for range in &mut doc.ranges[main..] {
+            if range.start >= old_end {
+                *range = shift_range(range, byte_delta);
+            }
+        }
+        for range in &mut doc.link_def_ranges {
             if range.start >= old_end {
                 *range = shift_range(range, byte_delta);
             }
@@ -609,5 +622,24 @@ mod tests {
         ) {
             assert_eq!(inc3, parse(next3));
         }
+    }
+
+    #[test]
+    fn incremental_reparse_works_with_link_ref_defs_unless_window_touches_links() {
+        let doc = concat!(
+            "# 标题\n\n",
+            "- 第一项\n  - 子项\n\n",
+            "普通段落内容。\n\n",
+            "[commonmark]: https://commonmark.org\n",
+        );
+        // 编辑列表项（窗口不含 `[` 也不触碰定义行）应走同步增量重解析且与全文等价。
+        let at_list = doc.find("子项").unwrap() + "子项".len();
+        apply_and_check(doc, at_list..at_list, "\n    - 孙项", true);
+
+        // 在普通段落里输入方括号语法或编辑定义行本身应安全回退全文解析。
+        let at_para = doc.find("普通段落内容").unwrap();
+        apply_and_check(doc, at_para..at_para, "[commonmark] ", false);
+        let at_def = doc.find("https://commonmark.org").unwrap();
+        apply_and_check(doc, at_def..at_def, "docs/", false);
     }
 }

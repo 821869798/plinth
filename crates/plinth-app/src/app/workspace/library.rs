@@ -361,7 +361,16 @@ impl App {
 
     pub(in crate::app) fn browse_library_folder(&mut self, folder: PathBuf, focus: Focus) {
         self.remember_workspace_visit();
-        if self.writing_workspace() && !self.library_shown() && !self.prepare_writing_switch(None) {
+        if self.writing_workspace()
+            && !self.library_shown()
+            && !self.prepare_writing_switch(
+                None,
+                Some(CloseRequest::BrowseLibrary {
+                    folder: folder.clone(),
+                    focus,
+                }),
+            )
+        {
             return;
         }
         if self.notebook_sidebar() && focus == Focus::Editor {
