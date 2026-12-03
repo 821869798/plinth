@@ -316,7 +316,9 @@ impl App {
             }
             _ => None,
         };
-        let animate = self.library_shown() && self.window.handle.is_some() && self.animations_on();
+        let animate = self.library_shown()
+            && (cfg!(target_arch = "wasm32") || self.window.handle.is_some())
+            && self.animations_on();
         self.library
             .folders
             .update(hot, animate, web_time::Instant::now());

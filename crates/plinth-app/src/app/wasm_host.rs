@@ -269,6 +269,9 @@ impl WebApp {
 
     /// 推进定时状态与动画，返回下一次建议唤醒的毫秒数（`0` 表示立即重绘，`-1` 表示空闲）。
     pub fn tick(&mut self) -> i32 {
+        if self.app.frame.next_frame.take().is_some() {
+            self.app.request_redraw();
+        }
         let wake = self.app.tick();
         if self.app.frame.dirty {
             return 0;
@@ -284,7 +287,7 @@ impl WebApp {
 
     /// 是否存在尚未绘制到像素缓冲区的脏状态。
     pub fn needs_redraw(&self) -> bool {
-        self.app.frame.dirty
+        self.app.frame.dirty || self.app.frame.next_frame.is_some()
     }
 
     /// 打开设置浮层并直接定位到「连接 Agent」页。
