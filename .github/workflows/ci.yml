@@ -2,8 +2,8 @@
 # (warnings fail) on macOS, Linux, and Windows, for pull requests into `main` and for every push to
 # `main`. Pull requests that change only documentation or repository templates skip the builds.
 #
-# Clippy with the documentation build, and the tests, run as separate jobs on each platform, so
-# that neither waits for the other.
+# Clippy with the documentation build, and the tests, run as separate jobs on Linux and Windows,
+# while macOS runs Clippy and the tests in one job so each CI run needs only a single macOS runner.
 #
 # Caches: a pull request can read caches saved by its own branch or by `main`, but not by other pull
 # requests. Pushes to `main` save the dependency cache and pull requests only restore it, so they
@@ -91,8 +91,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: macOS
-            os: macos-26
           - name: Linux
             os: ubuntu-24.04
           - name: Windows
@@ -134,7 +132,7 @@ jobs:
       matrix:
         include:
           - name: macOS
-            os: macos-26
+            os: macos-15
           - name: Linux
             os: ubuntu-24.04
           - name: Windows
@@ -202,6 +200,10 @@ jobs:
       - name: Configure Linux linker
         if: runner.os == 'Linux'
         run: echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=lld" >> "$GITHUB_ENV"
+
+      - name: Clippy
+        if: runner.os == 'macOS'
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Install nextest
         uses: taiki-e/install-action@nextest

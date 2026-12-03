@@ -163,3 +163,37 @@ fn an_unfocused_window_hides_the_caret_and_shows_it_again_on_focus() {
 
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn hardware_caret_is_disabled_when_link_tooltip_or_drop_overlay_is_active() {
+    let dir = sample_folder("hardware-caret-overlays");
+    let mut app = app_with(&dir.join("short.rs"), false);
+    app.focus = Focus::Editor;
+    app.window.focused = true;
+    assert!(app.hardware_caret_eligible());
+
+    let doc = app.editor.active().unwrap().id;
+    let rect = Rect::new(20.0, 20.0, 120.0, 32.0);
+    *app.overlays.tooltip.link.borrow_mut() = Some(crate::app::animation::LinkTooltip {
+        card: rect,
+        anchor: rect,
+        source: (doc, 0),
+        pane: app.editor.panes.focused,
+        target: "https://example.com".into(),
+    });
+    assert!(!app.hardware_caret_eligible());
+
+    app.overlays.tooltip.link.borrow_mut().take();
+    assert!(app.hardware_caret_eligible());
+
+    app.panes.drop = Some((
+        crate::app::workspace::panes::TabDrop::Into {
+            pane: app.editor.panes.focused,
+            at: None,
+        },
+        rect,
+    ));
+    assert!(!app.hardware_caret_eligible());
+
+    std::fs::remove_dir_all(&dir).unwrap();
+}

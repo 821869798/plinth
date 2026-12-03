@@ -756,7 +756,7 @@ impl App {
         };
         let started = Instant::now();
         self.declare_base(&mut renderer);
-        renderer.set_hardware_caret_visible(self.blink.visible);
+        renderer.prepare_hardware_caret_visible(self.blink.visible);
         // Wayland 上随本帧向合成器请求帧回调：之后的重画在合成器发出帧回调后进行，动画跟随
         // 合成器的刷新，而不是计时器。本帧在 `renderer.draw` 中绘制并提交，因此在调用它之前请求。
         #[cfg(all(unix, not(target_os = "macos")))]

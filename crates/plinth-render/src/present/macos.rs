@@ -22,7 +22,7 @@ use objc2_quartz_core::{CALayer, CATransaction, kCAGravityTopLeft};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
 
-use crate::{CaretOverlay, Color, draw::canvas::Canvas};
+use crate::{CaretOverlay, Color, Rect, draw::canvas::Canvas};
 
 /// 像素格式 `kCVPixelFormatType_32BGRA`（四字符码 `BGRA`），每像素 4 字节。
 ///
@@ -229,6 +229,9 @@ impl Presenter {
         }
 
         self.layer.setContentsScale(scale);
+        for caret in &self.carets {
+            caret.setContentsScale(scale);
+        }
         let size = (width.max(1), height.max(1));
         if size != (self.width, self.height) {
             for caret in &self.carets {
@@ -356,22 +359,35 @@ impl Presenter {
 
     /// 把本帧采集到的硬件光标矩形同步到 `CALayer` 子层（须在已开启且禁用动画的 `CATransaction` 内调用）。
     fn apply_carets(&mut self, carets: &[CaretOverlay], zoom: f32, visible: bool) {
+        let scale = self.layer.contentsScale().max(1.0);
         while self.carets.len() < carets.len() {
             let caret = CALayer::new();
             caret.setAnchorPoint(CGPoint::new(0.0, 0.0));
+            caret.setContentsScale(scale);
             caret.setHidden(true);
             self.layer.addSublayer(&caret);
             self.carets.push(caret);
         }
 
+        let contents_flipped = self.layer.contentsAreFlipped();
+        let bounds_h = self.layer.bounds().size.height;
+        let layer_height = if bounds_h > 0.0 {
+            bounds_h
+        } else {
+            f64::from(self.height) / scale
+        };
         let z = f64::from(zoom);
         for (idx, overlay) in carets.iter().enumerate() {
             let cg_color = self.srgb_cg_color(overlay.color);
             let layer = &self.carets[idx];
-            layer.setFrame(CGRect {
-                origin: CGPoint::new(f64::from(overlay.rect.x) * z, f64::from(overlay.rect.y) * z),
-                size: CGSize::new(f64::from(overlay.rect.w) * z, f64::from(overlay.rect.h) * z),
-            });
+            layer.setContentsScale(scale);
+            layer.setFrame(caret_frame(
+                overlay.rect,
+                zoom,
+                scale,
+                layer_height,
+                contents_flipped,
+            ));
             layer.setCornerRadius(f64::from(overlay.radius) * z);
             layer.setBackgroundColor(Some(&cg_color));
             layer.setHidden(!visible);
@@ -511,5 +527,96 @@ impl Presenter {
         } else if !kept {
             self.idle_since = None;
         }
+    }
+}
+
+/// 把逻辑像素光标矩形换算为 `CALayer` 坐标系下对齐物理像素的 `CGRect`。
+///
+/// `winit` 的 `NSView` 是 `isFlipped = true`，根层几何也随之翻转；而呈现子层为了把
+/// 顶行在前的 `IOSurface` 正向显示而开启了 `geometryFlipped = true`，结果是呈现子层自身的
+/// `contentsAreFlipped()` 变为 `false`（原点在左下角、`y` 轴向上）。若直接把顶原点 `y`
+/// 传给挂在呈现子层下的光标 `CALayer`，光标会上下镜像错位或飞出可见区域。
+fn caret_frame(
+    rect: Rect,
+    zoom: f32,
+    backing_scale: f64,
+    layer_height: f64,
+    contents_flipped: bool,
+) -> CGRect {
+    let z = f64::from(zoom);
+    let scale = backing_scale.max(1.0);
+    let snap = |v: f64| (v * scale).round() / scale;
+    let x0 = snap(f64::from(rect.x) * z);
+    let y0 = snap(f64::from(rect.y) * z);
+    let x1 = snap(f64::from(rect.right()) * z);
+    let y1 = snap(f64::from(rect.bottom()) * z);
+    let w = (x1 - x0).max(0.0);
+    let h = (y1 - y0).max(0.0);
+    let y = if contents_flipped {
+        y0
+    } else {
+        layer_height - y0 - h
+    };
+    CGRect {
+        origin: CGPoint::new(x0, y),
+        size: CGSize::new(w, h),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn caret_frame_handles_flipped_and_unflipped_layers_with_pixel_snap() {
+        let rect = Rect::new(100.3, 240.0, 2.0, 20.0);
+
+        let unflipped = caret_frame(rect, 1.0, 2.0, 800.0, false);
+        assert_eq!(unflipped.origin.x, 100.5);
+        assert_eq!(unflipped.origin.y, 800.0 - 240.0 - 20.0);
+        assert_eq!(unflipped.size.width, 2.0);
+        assert_eq!(unflipped.size.height, 20.0);
+
+        let flipped = caret_frame(rect, 1.5, 2.0, 800.0, true);
+        assert_eq!(flipped.origin.x, 150.5);
+        assert_eq!(flipped.origin.y, 360.0);
+        assert_eq!(flipped.size.width, 3.0);
+        assert_eq!(flipped.size.height, 30.0);
+    }
+
+    #[test]
+    fn caret_sublayer_matches_flipped_root_coordinates_in_quartz_core() {
+        let root = CALayer::new();
+        root.setBounds(CGRect {
+            origin: CGPoint::new(0.0, 0.0),
+            size: CGSize::new(1000.0, 800.0),
+        });
+        root.setGeometryFlipped(true);
+
+        let layer = CALayer::new();
+        layer.setAnchorPoint(CGPoint::new(0.0, 0.0));
+        layer.setGeometryFlipped(true);
+        layer.setFrame(root.bounds());
+        layer.setContentsScale(2.0);
+        root.addSublayer(&layer);
+
+        let caret = CALayer::new();
+        caret.setAnchorPoint(CGPoint::new(0.0, 0.0));
+        caret.setContentsScale(layer.contentsScale());
+        let frame = caret_frame(
+            Rect::new(320.0, 540.0, 2.0, 22.0),
+            1.25,
+            layer.contentsScale(),
+            layer.bounds().size.height,
+            layer.contentsAreFlipped(),
+        );
+        caret.setFrame(frame);
+        layer.addSublayer(&caret);
+
+        let in_root = layer.convertRect_toLayer(caret.frame(), Some(&root));
+        assert!((in_root.origin.x - 400.0).abs() < 1e-6, "{in_root:?}");
+        assert!((in_root.origin.y - 675.0).abs() < 1e-6, "{in_root:?}");
+        assert!((in_root.size.width - 2.5).abs() < 1e-6, "{in_root:?}");
+        assert!((in_root.size.height - 27.5).abs() < 1e-6, "{in_root:?}");
     }
 }

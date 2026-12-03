@@ -528,6 +528,7 @@ impl Renderer {
             self.scale = scale as f32 * self.zoom;
             // 呈现缓冲的像素密度取决于屏幕，与界面缩放无关。
             presenter.resize(size.width, size.height, scale);
+            self.has_hardware_carets = false;
         }
     }
 
@@ -573,6 +574,14 @@ impl Renderer {
         if let Target::Window(_, presenter) = &mut self.target {
             presenter.set_caret_visible(visible);
         }
+    }
+
+    /// 记录下一帧提交时硬件光标层应处于的显隐状态，但不立即修改当前显示中的 `CALayer`。
+    ///
+    /// 在整帧绘制前调用，使显隐状态与新一帧收集到的光标几何在同一个 `CATransaction` 中原子提交，
+    /// 避免跳帧时把旧位置上的光标层提前显示出来。
+    pub fn prepare_hardware_caret_visible(&mut self, visible: bool) {
+        self.caret_visible = visible;
     }
 
     /// 处理空闲的呈现缓冲：macOS 上把当前显示的缓冲以外的缓冲标记为可清除（不计入进程内存，系统

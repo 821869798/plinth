@@ -84,7 +84,7 @@ jobs:
     secrets: inherit
 
   publish:
-    name: Assemble draft release
+    name: Publish release
     needs: [prepare, macos-arm64, macos-x64, linux-x64, windows-x64]
     if: needs.prepare.outputs.release-tag != ''
     runs-on: ubuntu-24.04
@@ -109,8 +109,8 @@ jobs:
           pattern: release-assets-*
           path: release-assets
           merge-multiple: true
-      # One writer creates the draft and SHA256SUMS only after all four targets pass
-      # verification. Publishing the draft, and deploying it to github.com/Loosand/plinth, remain human steps.
+      # One writer creates a draft, uploads all verified assets and SHA256SUMS, and then publishes
+      # the release once every target has succeeded.
       - name: Upload release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
