@@ -3,11 +3,15 @@ description: Verify the source commit and install the release toolchain for one 
 
 inputs:
   target:
-    description: Rust target triple.
+    description: One or comma-separated Rust target triples.
     required: true
   source-sha:
     description: Immutable source commit used by this build.
     required: true
+  cache-key:
+    description: Optional override for the rust-cache key suffix.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -37,5 +41,5 @@ runs:
     # while still restoring release dependency caches warmed on `main`.
     - uses: Swatinem/rust-cache@v2
       with:
-        key: release-${{ inputs.target }}
+        key: release-${{ inputs.cache-key || inputs.target }}
         save-if: ${{ github.ref == 'refs/heads/main' }}

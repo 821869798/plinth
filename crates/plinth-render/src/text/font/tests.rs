@@ -299,7 +299,7 @@ fn fonts_without_stated_heights_measure_their_letters() {
     let font = face.font();
     let stated = crate::text::glyphs::heights(font, &face.coords, 100.0);
 
-    // 同一字体的副本，OS/2 表的版本改为 1。
+    // 同一字体的副本，OS/2 表的版本改为 1，并清空 MVAR 度量变化记录。
     let mut data = font.data.to_vec();
     let offset = font.offset as usize;
     let count = usize::from(u16::from_be_bytes([data[offset + 4], data[offset + 5]]));
@@ -309,12 +309,21 @@ fn fonts_without_stated_heights_measure_their_letters() {
         .expect("字体有 OS/2 表");
     let table = u32::from_be_bytes(data[record + 8..record + 12].try_into().unwrap()) as usize;
     data[table..table + 2].copy_from_slice(&1u16.to_be_bytes());
+    if let Some(mvar_record) = (0..count)
+        .map(|i| offset + 12 + 16 * i)
+        .find(|&r| &data[r..r + 4] == b"MVAR")
+    {
+        let mvar = u32::from_be_bytes(data[mvar_record + 8..mvar_record + 12].try_into().unwrap())
+            as usize;
+        data[mvar + 8..mvar + 10].copy_from_slice(&0u16.to_be_bytes());
+    }
     let old = FontRef {
         data: &data,
         offset: font.offset,
         key: font.key,
     };
     assert_eq!(old.metrics(&face.coords).x_height, 0.0);
+    assert_eq!(old.metrics(&face.coords).cap_height, 0.0);
 
     let measured = crate::text::glyphs::heights(old, &face.coords, 100.0);
     // 字母的轮廓含过冲，与字体声明的值相差几个百分点。

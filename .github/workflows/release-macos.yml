@@ -6,10 +6,6 @@ on:
       source-sha:
         required: true
         type: string
-      arch:
-        description: arm64 or x64
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -17,11 +13,9 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       CARGO_INCREMENTAL: 0
-      ARCH: ${{ inputs.arch }}
-      TARGET: ${{ inputs.arch == 'arm64' && 'aarch64-apple-darwin' || 'x86_64-apple-darwin' }}
     defaults:
       run:
         shell: bash
@@ -29,11 +23,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
-      - name: Validate architecture
-        run: '[[ "$ARCH" == arm64 || "$ARCH" == x64 ]]'
       - uses: ./.github/actions/build-setup
         with:
-          target: ${{ env.TARGET }}
+          target: aarch64-apple-darwin,x86_64-apple-darwin
+          cache-key: macos
           source-sha: ${{ inputs.source-sha }}
       - name: Configure Apple signing
         env:
@@ -53,46 +46,67 @@ jobs:
           node release/common/config.mjs --output "$RUNNER_TEMP/build-config.json"
       - name: Compile
         run: |
-          cargo build --release --locked --target "$TARGET" -p plinth -p plinth-pty -p plinth-cli
-          cargo xtask icons "target/$TARGET/release/bundle/icons"
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release --locked --target "$target" -p plinth -p plinth-pty -p plinth-cli
+            cargo xtask icons "target/$target/release/bundle/icons"
+          done
       - name: Bundle app
         # The external provider receives an ad-hoc app; local Apple signing is
         # completed here before either final container is assembled.
         run: |
-          bash release/macos/package.sh app "$TARGET"
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            bash release/macos/package.sh app "$target"
+          done
       - name: Sign and notarize app (external service)
         if: env.SIGNING_MODE == 'external'
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           SIGN_AND_NOTARIZE_SCRIPT_URL: ${{ secrets.SIGN_AND_NOTARIZE_SCRIPT_URL }}
           SIGN_AND_NOTARIZE_BASE_URL: ${{ secrets.SIGN_AND_NOTARIZE_BASE_URL }}
           SIGN_AND_NOTARIZE_API_TOKEN: ${{ secrets.SIGN_AND_NOTARIZE_API_TOKEN }}
           SIGN_AND_NOTARIZE_HELPER_URL: ${{ secrets.SIGN_AND_NOTARIZE_HELPER_URL }}
-        run: bash release/macos/package.sh sign-app "$TARGET"
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            bash release/macos/package.sh sign-app "$target"
+          done
       - name: Create final DMG
-        run: bash release/macos/package.sh dmg "$TARGET"
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            bash release/macos/package.sh dmg "$target"
+          done
       - name: Sign and notarize DMG
         if: env.SIGNING_MODE != 'adhoc'
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           SIGN_AND_NOTARIZE_SCRIPT_URL: ${{ secrets.SIGN_AND_NOTARIZE_SCRIPT_URL }}
           SIGN_AND_NOTARIZE_BASE_URL: ${{ secrets.SIGN_AND_NOTARIZE_BASE_URL }}
           SIGN_AND_NOTARIZE_API_TOKEN: ${{ secrets.SIGN_AND_NOTARIZE_API_TOKEN }}
           SIGN_AND_NOTARIZE_HELPER_URL: ${{ secrets.SIGN_AND_NOTARIZE_HELPER_URL }}
-        run: bash release/macos/package.sh sign-dmg "$TARGET"
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            bash release/macos/package.sh sign-dmg "$target"
+          done
       - name: Sign the update feed
         env:
           PLINTH_UPDATE_PRIVATE_KEY: ${{ secrets.PLINTH_UPDATE_PRIVATE_KEY }}
-        run: bash release/macos/package.sh appcast "$TARGET"
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            bash release/macos/package.sh appcast "$target"
+          done
       - name: Verify DMG
-        run: bash release/macos/package.sh verify "$TARGET"
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            bash release/macos/package.sh verify "$target"
+          done
       - name: Stage release assets
         run: |
-          node release/common/collect-assets.mjs --platform "macos-$ARCH" \
-            --bundle "target/$TARGET/release/bundle" --out "$RUNNER_TEMP/release-assets"
+          node release/common/collect-assets.mjs --platform macos-arm64 \
+            --bundle "target/aarch64-apple-darwin/release/bundle" --out "$RUNNER_TEMP/release-assets"
+          node release/common/collect-assets.mjs --platform macos-x64 \
+            --bundle "target/x86_64-apple-darwin/release/bundle" --out "$RUNNER_TEMP/release-assets"
       - uses: actions/upload-artifact@v7
         with:
-          name: release-assets-macos-${{ inputs.arch }}
+          name: release-assets-macos
           path: ${{ runner.temp }}/release-assets
           compression-level: 0
           if-no-files-found: error
