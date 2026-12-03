@@ -48,6 +48,8 @@ pub struct Config {
     ///
     /// 没写时跟随系统的「减弱动态效果」设置；系统没有该设置或未读取时为是。
     pub ui_animations: Option<bool>,
+    /// 是否在窗口右下角显示性能悬浮监控（FPS、单帧各阶段耗时与内存占用）。
+    pub ui_perf_hud: Option<bool>,
     /// 制表符的显示宽度（空格数）；文件用制表符缩进时，也是每级缩进的宽度。
     ///
     /// 空格缩进的宽度不取此值，按文件内容判断，判断不出时用语言的默认缩进。
@@ -610,6 +612,7 @@ impl Config {
     const UI: &[Field<Self>] = &[
         string_field!("font", ui_font),
         bool_field!("animations", ui_animations),
+        bool_field!("perfHud", ui_perf_hud),
         Field {
             key: "size",
             read: |config, value, name, problems| {

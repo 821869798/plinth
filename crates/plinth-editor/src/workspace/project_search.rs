@@ -96,6 +96,10 @@ pub struct Query {
     pub regex: bool,
     /// Match file names without reading file contents.
     pub file_names: bool,
+    /// Match both file contents and file names (falling back to file name match if contents have no match).
+    pub hybrid: bool,
+    /// 按分层相关性排序结果（笔记在前、文件名/标题命中优先，同层内保持自然路径序）。
+    pub rank_relevance: bool,
     /// 只搜索匹配的文件：逗号分隔的 glob，例如 `src, *.rs`；为空时不限制。
     pub include: String,
     /// 是否也搜索被 `.gitignore`、`.ignore` 和全局规则忽略的文件。
@@ -377,7 +381,12 @@ impl ProjectSearch {
 
         let mut changed = !batch.is_empty();
         if changed {
-            merge_sorted(&mut self.results, &mut self.total, batch);
+            let rank = self
+                .query
+                .as_ref()
+                .filter(|q| q.rank_relevance && !q.text.is_empty())
+                .map(|q| (q.text.as_str(), q.case_sensitive));
+            merge_sorted(&mut self.results, &mut self.total, batch, rank);
             self.version += 1;
         }
 
@@ -483,7 +492,12 @@ impl ProjectSearch {
                     &AtomicBool::new(false),
                 ),
             };
-            found.and_then(|(matches, lossy)| file_result(roots, path, matches, lossy))
+            let content = found.and_then(|(matches, lossy)| file_result(roots, path, matches, lossy));
+            if self.query.as_ref().is_some_and(|query| query.hybrid) {
+                content.or_else(|| name_result(roots, matcher, path))
+            } else {
+                content
+            }
         };
 
         if let Some(refresh) = self.job.as_mut().and_then(|job| job.refresh.as_mut()) {
@@ -543,18 +557,28 @@ impl ProjectSearch {
         });
 
         if self.results.len() != before || !fresh.is_empty() {
-            merge_sorted(&mut self.results, &mut self.total, fresh);
+            let rank = self
+                .query
+                .as_ref()
+                .filter(|q| q.rank_relevance && !q.text.is_empty())
+                .map(|q| (q.text.as_str(), q.case_sensitive));
+            merge_sorted(&mut self.results, &mut self.total, fresh, rank);
             self.version += 1;
         }
     }
 }
 
-/// 把一批文件的结果按路径合并进 `results`；与已有结果路径相同时，新结果排在前面。
+/// 把一批文件的结果按指定顺序合并进 `results`；与已有结果位置相同时，新结果排在前面。
 ///
 /// 逐个插入时每次都要移动后面的元素，总的移动次数与文件数的平方成正比，一次搜出上万个文件时
 /// 会占用界面线程。归并只遍历一遍。
-fn merge_sorted(results: &mut Vec<FileResult>, total: &mut usize, mut batch: Vec<FileResult>) {
-    batch.sort_by(|a, b| path_cmp(&a.relative, &b.relative));
+fn merge_sorted(
+    results: &mut Vec<FileResult>,
+    total: &mut usize,
+    mut batch: Vec<FileResult>,
+    rank: Option<(&str, bool)>,
+) {
+    batch.sort_by(|a, b| file_cmp(a, b, rank));
     *total += batch.iter().map(|f| f.matches.len()).sum::<usize>();
     let capacity = results.len() + batch.len();
     let mut old = std::mem::replace(results, Vec::with_capacity(capacity))
@@ -562,13 +586,88 @@ fn merge_sorted(results: &mut Vec<FileResult>, total: &mut usize, mut batch: Vec
         .peekable();
     for file in batch {
         while let Some(prev) =
-            old.next_if(|f| path_cmp(&f.relative, &file.relative) == Ordering::Less)
+            old.next_if(|f| file_cmp(f, &file, rank) == Ordering::Less)
         {
             results.push(prev);
         }
         results.push(file);
     }
     results.extend(old);
+}
+
+fn file_cmp(a: &FileResult, b: &FileResult, rank: Option<(&str, bool)>) -> Ordering {
+    let Some((needle, case_sensitive)) = rank else {
+        return path_cmp(&a.relative, &b.relative);
+    };
+    file_rank_key(a, needle, case_sensitive)
+        .cmp(&file_rank_key(b, needle, case_sensitive))
+        .then_with(|| path_cmp(&a.relative, &b.relative))
+}
+
+fn file_rank_key(file: &FileResult, needle: &str, case_sensitive: bool) -> (u8, u8, usize) {
+    let path = Path::new(&file.relative);
+    let is_note = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|ext| {
+            matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "md" | "markdown" | "txt" | "text" | "org" | "rst" | "adoc" | "asciidoc"
+            )
+        });
+    let kind_bucket = u8::from(!is_note);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    let file_name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+
+    if eq_str(stem, needle, case_sensitive) {
+        (kind_bucket, 0, 0)
+    } else if find_substr_char_offset(stem, needle, case_sensitive) == Some(0) {
+        (kind_bucket, 1, 0)
+    } else if let Some(pos) = find_substr_char_offset(file_name, needle, case_sensitive) {
+        (kind_bucket, 2, pos)
+    } else if file.matches.iter().any(|m| {
+        let trimmed = m.preview.trim_start();
+        trimmed.starts_with("# ") || trimmed.starts_with("## ")
+    }) {
+        (kind_bucket, 3, 0)
+    } else {
+        (kind_bucket, 4, 0)
+    }
+}
+
+fn eq_str(a: &str, b: &str, case_sensitive: bool) -> bool {
+    if case_sensitive {
+        a == b
+    } else {
+        let mut ac = a.chars().flat_map(char::to_lowercase);
+        let mut bc = b.chars().flat_map(char::to_lowercase);
+        ac.by_ref().zip(bc.by_ref()).all(|(x, y)| x == y)
+            && ac.next().is_none()
+            && bc.next().is_none()
+    }
+}
+
+fn find_substr_char_offset(haystack: &str, needle: &str, case_sensitive: bool) -> Option<usize> {
+    if needle.is_empty() {
+        return None;
+    }
+    if case_sensitive {
+        let byte_pos = haystack.find(needle)?;
+        return Some(haystack[..byte_pos].chars().count());
+    }
+    let needle_lower: Vec<char> = needle.chars().flat_map(char::to_lowercase).collect();
+    let hay_lower: Vec<(usize, char)> = haystack
+        .chars()
+        .enumerate()
+        .flat_map(|(char_idx, c)| c.to_lowercase().map(move |lc| (char_idx, lc)))
+        .collect();
+    if needle_lower.is_empty() || hay_lower.len() < needle_lower.len() {
+        return None;
+    }
+    hay_lower
+        .windows(needle_lower.len())
+        .position(|w| w.iter().map(|&(_, c)| c).eq(needle_lower.iter().copied()))
+        .map(|start| hay_lower[start].0)
 }
 
 /// 按路径排序：逐级比较，每一级用自然排序。

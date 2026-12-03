@@ -807,14 +807,14 @@ fn batches_merge_in_the_same_order_as_all_at_once() {
         .enumerate()
         .map(|(i, name)| file(name, i + 1))
         .collect();
-    merge_sorted(&mut one, &mut one_total, all);
+    merge_sorted(&mut one, &mut one_total, all, None);
     // 分批合并：第一批合并进空列表，之后几批插在已有结果的中间和两端。
     for batch in [&names[..3], &names[3..4], &names[4..]] {
         let batch = batch
             .iter()
             .map(|name| file(name, names.iter().position(|n| n == name).unwrap() + 1))
             .collect();
-        merge_sorted(&mut merged, &mut merged_total, batch);
+        merge_sorted(&mut merged, &mut merged_total, batch, None);
     }
     let order = |results: &[FileResult]| -> Vec<String> {
         results.iter().map(|f| f.relative.clone()).collect()
@@ -994,5 +994,48 @@ fn dependency_folders_are_found_two_levels_down() {
     assert_eq!(found, [dir.join(".venv"), dir.join("node_modules")]);
     let nested = walk::dependency_folders(&dir.join("packages"));
     assert_eq!(nested, [dir.join("packages/app/node_modules")]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn rank_relevance_prioritizes_notes_and_filename_hits_while_preserving_series_order() {
+    let dir = scratch("rank-relevance");
+    write(&dir, "meta.json", "{\"title\":\"女人啊\"}\n".as_bytes());
+    write(
+        &dir,
+        "01_主题内核与设计物料解析.md",
+        "正文提及女人啊。\n".as_bytes(),
+    );
+    write(
+        &dir,
+        "02_视觉风格与美术工艺解析.md",
+        "这里也写到了女人啊。\n".as_bytes(),
+    );
+    write(
+        &dir,
+        "03_歌词文学与词画转译解析.md",
+        "女人啊 出现多次。\n".as_bytes(),
+    );
+    write(
+        &dir,
+        "《女人啊》深度拉片完整总档.md",
+        "# 《女人啊》MV 生产级深度拉片总档\n".as_bytes(),
+    );
+
+    let q = Query {
+        rank_relevance: true,
+        ..query("女人啊")
+    };
+    let found = search(&dir, &q);
+    assert_eq!(
+        files(&found),
+        [
+            "《女人啊》深度拉片完整总档.md",
+            "01_主题内核与设计物料解析.md",
+            "02_视觉风格与美术工艺解析.md",
+            "03_歌词文学与词画转译解析.md",
+            "meta.json",
+        ]
+    );
     let _ = fs::remove_dir_all(&dir);
 }

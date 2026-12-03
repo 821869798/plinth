@@ -27,6 +27,7 @@ impl ProjectSearch {
             extra: Arc::clone(&self.labelled),
             matcher: matcher.clone(),
             file_names: self.query.as_ref().is_some_and(|query| query.file_names),
+            hybrid: self.query.as_ref().is_some_and(|query| query.hybrid),
             source,
             dirty,
             cancel: Arc::clone(&job.cancel),
@@ -92,6 +93,7 @@ pub(super) struct Walk {
     extra: Arc<[(String, PathBuf)]>,
     matcher: Matcher,
     file_names: bool,
+    hybrid: bool,
     source: Source,
     dirty: Arc<HashMap<PathBuf, Rope>>,
     cancel: Arc<AtomicBool>,
@@ -329,9 +331,16 @@ impl<'a> Worker<'a> {
         let file = if self.walk.file_names {
             name_result((&self.walk.root, &self.walk.extra), &self.matcher, path)
         } else {
-            match self.walk.dirty.get(path) {
+            let content = match self.walk.dirty.get(path) {
                 Some(rope) => self.search_rope(path, rope),
                 None => self.search_file(path),
+            };
+            if self.walk.hybrid {
+                content.or_else(|| {
+                    name_result((&self.walk.root, &self.walk.extra), &self.matcher, path)
+                })
+            } else {
+                content
             }
         };
 
