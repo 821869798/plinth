@@ -182,6 +182,69 @@ pub enum NextLine {
     Block,
 }
 
+/// 按 `CommonMark` Tab Stop（4 列对齐）计算缩进前缀的列宽。
+pub fn indent_columns(s: &str) -> usize {
+    let mut cols = 0;
+    for b in s.bytes() {
+        match b {
+            b'\t' => cols += 4 - (cols % 4),
+            _ => cols += 1,
+        }
+    }
+    cols
+}
+
+fn parse_fence_line(line: &str) -> Option<(char, usize, bool)> {
+    let body = line.trim_start_matches([' ', '\t', '>']).trim_end();
+    let ch = body.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+    let len = body.bytes().take_while(|&b| b == ch as u8).count();
+    if len < 3 {
+        return None;
+    }
+    let rest = &body[len..];
+    if ch == '`' && rest.contains('`') {
+        return None;
+    }
+    Some((ch, len, !rest.trim().is_empty()))
+}
+
+/// 收集上方至多 `LOOKBACK` 行中位于围栏代码块之外且引用层数匹配的列表前缀（按从近到远排列）。
+fn active_above_items<'a>(
+    above: impl Iterator<Item = &'a str>,
+    target_quote_depth: usize,
+) -> Vec<(Prefix<'a>, usize)> {
+    let raw: Vec<&str> = above.take(LOOKBACK).collect();
+    let mut fence: Option<(char, usize)> = None;
+    let mut active = Vec::with_capacity(raw.len());
+    for &line in raw.iter().rev() {
+        if let Some((open_ch, open_len)) = fence {
+            if let Some((c, len, has_info)) = parse_fence_line(line)
+                && c == open_ch
+                && len >= open_len
+                && !has_info
+            {
+                fence = None;
+            }
+            continue;
+        }
+        if let Some((c, len, _)) = parse_fence_line(line) {
+            fence = Some((c, len));
+            continue;
+        }
+        active.push(line);
+    }
+    active
+        .into_iter()
+        .rev()
+        .map(parse)
+        .filter(|q| q.marker.is_some() && depth(q.quote) == target_quote_depth)
+        .map(|q| {
+            let cols = indent_columns(q.indent);
+            (q, cols)
+        })
+        .collect()
+}
+
 /// 返回在正文里按回车要做的修改，以及要追加在新光标后的换行符。
 ///
 /// `before` 是光标所在的行从行首到光标的文字，`after` 是光标到行尾（不含换行符）的文字，
@@ -197,11 +260,9 @@ pub fn enter<'a>(
     let edit = match &p.marker {
         // 空的嵌套项：退到上一层，记号延续上一层的编号。
         Some(m) if empty && !p.indent.is_empty() => {
-            let parent = above.take(LOOKBACK).map(parse).find(|q| {
-                q.marker.is_some()
-                    && depth(q.quote) == depth(p.quote)
-                    && q.indent.len() < p.indent.len()
-            });
+            let p_cols = indent_columns(p.indent);
+            let items = active_above_items(above, depth(p.quote));
+            let parent = items.into_iter().find(|(_, cols)| *cols < p_cols).map(|(q, _)| q);
             let text = match parent {
                 Some(q) => format!(
                     "{}{}{}",
@@ -275,9 +336,25 @@ pub fn renumber<S: AsRef<str>>(
     let Some(mut next) = p.marker.as_ref().and_then(Marker::number) else {
         return Vec::new();
     };
+    let p_cols = indent_columns(p.indent);
     let mut changes = Vec::new();
+    let mut fence: Option<(char, usize)> = None;
     for (i, line) in below.enumerate() {
         let line = line.as_ref();
+        if let Some((open_ch, open_len)) = fence {
+            if let Some((c, len, has_info)) = parse_fence_line(line)
+                && c == open_ch
+                && len >= open_len
+                && !has_info
+            {
+                fence = None;
+            }
+            continue;
+        }
+        if let Some((c, len, _)) = parse_fence_line(line) {
+            fence = Some((c, len));
+            continue;
+        }
         if line.trim().is_empty() {
             continue;
         }
@@ -286,17 +363,19 @@ pub fn renumber<S: AsRef<str>>(
             break;
         }
         let indent = match &q.marker {
-            Some(_) => q.indent.len(),
-            None => q.rest.len() - q.rest.trim_start().len(),
+            Some(_) => indent_columns(q.indent),
+            None => indent_columns(
+                &q.rest[..q.rest.len() - q.rest.trim_start_matches([' ', '\t']).len()],
+            ),
         };
-        if indent > p.indent.len() {
+        if indent > p_cols {
             continue;
         }
         let Some((m, number)) = q.marker.as_ref().and_then(|m| Some((m, m.number()?))) else {
             break;
         };
         next += 1;
-        if indent < p.indent.len() || number == next {
+        if indent < p_cols || number == next {
             break;
         }
         let start = q.quote.len() + q.indent.len();
@@ -318,9 +397,25 @@ pub fn renumber_after_removal<S: AsRef<str>>(
     let Some(mut next) = p.marker.as_ref().and_then(Marker::number) else {
         return Vec::new();
     };
+    let p_cols = indent_columns(p.indent);
     let mut changes = Vec::new();
+    let mut fence: Option<(char, usize)> = None;
     for (i, line) in below.enumerate() {
         let line = line.as_ref();
+        if let Some((open_ch, open_len)) = fence {
+            if let Some((c, len, has_info)) = parse_fence_line(line)
+                && c == open_ch
+                && len >= open_len
+                && !has_info
+            {
+                fence = None;
+            }
+            continue;
+        }
+        if let Some((c, len, _)) = parse_fence_line(line) {
+            fence = Some((c, len));
+            continue;
+        }
         if line.trim().is_empty() {
             continue;
         }
@@ -329,16 +424,18 @@ pub fn renumber_after_removal<S: AsRef<str>>(
             break;
         }
         let indent = match &q.marker {
-            Some(_) => q.indent.len(),
-            None => q.rest.len() - q.rest.trim_start().len(),
+            Some(_) => indent_columns(q.indent),
+            None => indent_columns(
+                &q.rest[..q.rest.len() - q.rest.trim_start_matches([' ', '\t']).len()],
+            ),
         };
-        if indent > p.indent.len() {
+        if indent > p_cols {
             continue;
         }
         let Some((m, number)) = q.marker.as_ref().and_then(|m| Some((m, m.number()?))) else {
             break;
         };
-        if indent < p.indent.len() || number == next {
+        if indent < p_cols || number == next {
             break;
         }
         let start = q.quote.len() + q.indent.len();
@@ -371,6 +468,16 @@ pub fn margins(line: &str) -> (usize, usize) {
         None => p.rest.len() - p.rest.trim_start_matches([' ', '\t']).len(),
     };
     (p.quote.len(), indent)
+}
+
+/// 返回 `line` 开头引用标记长度（字节）及其后缩进的列宽（按 4 格 Tab Stop 换算）。
+pub fn margin_columns(line: &str) -> (usize, usize) {
+    let p = parse(line);
+    let indent = match p.marker {
+        Some(_) => p.indent,
+        None => &p.rest[..p.rest.len() - p.rest.trim_start_matches([' ', '\t']).len()],
+    };
+    (p.quote.len(), indent_columns(indent))
 }
 
 /// 返回在行首的任务框简写之后输入空格时要做的修改；不是简写时返回 `None`，按普通输入处理。
@@ -479,15 +586,12 @@ pub fn shift<'a>(
 ) -> Option<(std::ops::Range<usize>, String)> {
     let p = parse(line);
     let marker = p.marker.as_ref()?;
-    let items: Vec<Prefix<'_>> = above
-        .take(LOOKBACK)
-        .map(parse)
-        .filter(|q| q.marker.is_some() && depth(q.quote) == depth(p.quote))
-        .collect();
+    let p_cols = indent_columns(p.indent);
+    let items = active_above_items(above, depth(p.quote));
     let (indent, number) = if outdent {
         // 上一层：向上找到的第一个缩进更少的项，移动后接在它之后。
-        match items.iter().find(|q| q.indent.len() < p.indent.len()) {
-            Some(q) => (
+        match items.iter().find(|(_, cols)| *cols < p_cols) {
+            Some((q, _)) => (
                 q.indent.to_owned(),
                 q.marker.as_ref().and_then(Marker::number).map(|n| n + 1),
             ),
@@ -495,17 +599,18 @@ pub fn shift<'a>(
         }
     } else {
         // 子项的缩进与上一项的内容对齐：`1. ` 之下缩进 3 个空格，`- ` 之下缩进 2 个空格。
-        match items.iter().find(|q| q.indent.len() <= p.indent.len()) {
-            Some(q) if q.indent.len() == p.indent.len() => {
+        match items.iter().find(|(_, cols)| *cols <= p_cols) {
+            Some((q, q_cols)) if *q_cols == p_cols => {
                 let m = q.marker.as_ref()?;
                 let indent = format!("{}{}", q.indent, " ".repeat(m.bullet.len() + m.gap.len()));
-                // 新的一层里已有的上一项：在上一层的那一项之下、缩进相同的项。
+                let target_cols = q_cols + m.bullet.len() + m.gap.len();
+                // 新的一层里已有的上一项：在上一层的那一项之下、缩进列宽相同的项。
                 let sibling = items
                     .iter()
-                    .take_while(|r| r.indent.len() >= indent.len())
-                    .find(|r| r.indent.len() == indent.len());
+                    .take_while(|(_, cols)| *cols >= target_cols)
+                    .find(|(_, cols)| *cols == target_cols);
                 let number = sibling
-                    .and_then(|r| r.marker.as_ref())
+                    .and_then(|(r, _)| r.marker.as_ref())
                     .and_then(Marker::number)
                     .map_or(1, |n| n + 1);
                 (indent, Some(number))

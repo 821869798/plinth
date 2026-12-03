@@ -1344,9 +1344,9 @@ pub const BODY_LINE: f32 = 1.5;
 pub const PARAGRAPH_GAP: f32 = 1.0;
 const LIST_GAP: f32 = 0.25;
 
-/// 分隔线的粗细（逻辑像素）：正文字号的四分之一。
-fn rule_height(base: f32) -> f32 {
-    (base * 0.25).round()
+/// 分隔线的粗细（逻辑像素）：略粗于 1px 的一级/二级标题底线。
+fn rule_height(_base: f32) -> f32 {
+    2.0
 }
 
 /// Height of an extra source blank row in the editable Markdown view.

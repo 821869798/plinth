@@ -2603,7 +2603,7 @@ fn b09_ordered_list_enter_and_empty_backspace_renumber() {
     let caret = rope.byte_to_char(byte);
     let leaf = SourceBridge::new(&rope, &parsed, 1, Some(1)).leaf_at(byte);
     let action = commands::plan_backspace(&rope, Some(&parsed), leaf.as_ref(), caret, 1, None).unwrap();
-    assert_eq!(apply_bs(bs_doc, action), "1. 一\n   \n2. 二\n3. 三");
+    assert_eq!(apply_bs(bs_doc, action), "1. 一\n\n2. 二\n3. 三");
 
     // 带内容的 `"1. 序号"` 退格去标记仍只去掉本行前缀，保持原有行为边界。
     let non_empty = "1. 序号\n2. 下项";
@@ -2650,4 +2650,266 @@ fn b10_fenced_first_line_backspace_protection_crlf() {
         .unwrap();
     let strip = commands::plan_fenced_backspace(&rope_bare, &fenced_bare, 3).unwrap();
     assert_eq!(apply_bs(bare, strip), "const a = 1;");
+}
+
+// ---------------------------------------------------------------------------
+// M-7: 多步交互组合链路（列表树 / 表格 / 实时中间态抗抖动）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn m7_1_list_multilevel_enter_tab_backspace_renumber_and_undo_roundtrip() {
+    use plinth_core::{EditKind, Transaction};
+    let initial = "1. 第一项\n2. 第二项\n";
+    let mut rope = Rope::from_str(initial);
+    let mut history = History::default();
+    let mut caret = rope.byte_to_char(initial.find('\n').unwrap());
+
+    let push_tx = |rope: &mut Rope, history: &mut History, tx: Transaction| -> usize {
+        let next = tx.after.head;
+        tx.apply(rope);
+        history.push(tx);
+        next
+    };
+
+    // Step 1: 在 "1. 第一项" 末尾 Enter，生成 "2. " 且下方重排为 "3. 第二项"
+    let parsed = markdown::parse(&rope.to_string());
+    let leaf = SourceBridge::new(&rope, &parsed, 1, Some(1)).leaf_at(rope.char_to_byte(caret));
+    let p1 = commands::plan_enter(
+        &rope,
+        leaf.as_ref(),
+        Selection::point(caret),
+        None,
+        false,
+        LineEnding::Lf,
+    )
+    .unwrap();
+    let tx1 = p1.into_transaction(&rope, Selection::point(caret), LineEnding::Lf);
+    caret = push_tx(&mut rope, &mut history, tx1);
+    assert_eq!(rope.to_string(), "1. 第一项\n2. \n3. 第二项\n");
+
+    // Step 2: 对新建空项 "2. " 按 Tab 缩进为 "   1. "，并把下方 "3. 第二项" 回编为 "2. 第二项"
+    let parsed = markdown::parse(&rope.to_string());
+    let leaf = SourceBridge::new(&rope, &parsed, 2, Some(2)).leaf_at(rope.char_to_byte(caret));
+    let shift_plan = commands::plan_list_shift(&rope, Selection::point(caret), leaf.as_ref(), false)
+        .unwrap()
+        .unwrap();
+    let tx2 = Transaction::new(
+        vec![Change {
+            start: shift_plan.replace.start,
+            removed: rope.slice(shift_plan.replace.clone()).to_string(),
+            inserted: shift_plan.insert,
+        }],
+        Selection::point(caret),
+        shift_plan.selection,
+        EditKind::Other,
+    );
+    caret = push_tx(&mut rope, &mut history, tx2);
+    assert_eq!(rope.to_string(), "1. 第一项\n   1. \n2. 第二项\n");
+
+    // Step 3: 键入子项正文并回车续子项，确认未触发任何标题畸变
+    let tx_type = Transaction::new(
+        vec![Change {
+            start: caret,
+            removed: String::new(),
+            inserted: "子条目".to_owned(),
+        }],
+        Selection::point(caret),
+        Selection::point(caret + 3),
+        EditKind::Other,
+    );
+    caret = push_tx(&mut rope, &mut history, tx_type);
+    let parsed = markdown::parse(&rope.to_string());
+    let leaf = SourceBridge::new(&rope, &parsed, 4, Some(4)).leaf_at(rope.char_to_byte(caret));
+    let p2 = commands::plan_enter(
+        &rope,
+        leaf.as_ref(),
+        Selection::point(caret),
+        None,
+        false,
+        LineEnding::Lf,
+    )
+    .unwrap();
+    let tx3 = p2.into_transaction(&rope, Selection::point(caret), LineEnding::Lf);
+    caret = push_tx(&mut rope, &mut history, tx3);
+    assert_eq!(
+        rope.to_string(),
+        "1. 第一项\n   1. 子条目\n   2. \n2. 第二项\n"
+    );
+
+    // Step 4: 对空子项 "   2. " 连按两次 Backspace：先退层为 "2. "（下方变 "3. 第二项"），再剥离为空行（不残余空格）
+    for expected in [
+        "1. 第一项\n   1. 子条目\n2. \n3. 第二项\n",
+        "1. 第一项\n   1. 子条目\n\n2. 第二项\n",
+    ] {
+        let text_now = rope.to_string();
+        let parsed = markdown::parse(&text_now);
+        let leaf =
+            SourceBridge::new(&rope, &parsed, 5, Some(5)).leaf_at(rope.char_to_byte(caret));
+        let BackspaceAction::Replace {
+            range,
+            insert,
+            caret: next_caret,
+        } = commands::plan_backspace(&rope, Some(&parsed), leaf.as_ref(), caret, 5, Some(5))
+            .unwrap()
+        else {
+            panic!("预期 Replace 退格动作");
+        };
+        let end_c = next_caret.unwrap_or(range.start + insert.chars().count());
+        let tx = Transaction::new(
+            vec![Change {
+                start: range.start,
+                removed: rope.slice(range).to_string(),
+                inserted: insert,
+            }],
+            Selection::point(caret),
+            Selection::point(end_c),
+            EditKind::Other,
+        );
+        caret = push_tx(&mut rope, &mut history, tx);
+        assert_eq!(rope.to_string(), expected);
+    }
+
+    // Step 5: 连续 Undo 全部回放，100% 无损恢复初始原文
+    while history.undo(&mut rope).is_some() {}
+    assert_eq!(rope.to_string(), initial);
+}
+
+#[test]
+fn m7_2_table_quick_create_code_pipe_boundary_guard_br_and_undo_roundtrip() {
+    use plinth_core::{EditKind, Transaction};
+    use plinth_preview::markdown::cells::Step;
+
+    // 1. 输入 "| 列1 | 列2 |" 后按回车快捷建表，并支持两段式 Undo
+    let src = "| 列1 | 列2 |";
+    let mut rope = Rope::from_str(src);
+    let mut history = History::default();
+    let parsed = markdown::parse(src);
+    let caret_end = src.chars().count();
+    let leaf = SourceBridge::new(&rope, &parsed, 1, Some(1)).leaf_at(src.len());
+    let rule = input_rules::plan_table_header_enter_rule(
+        &rope,
+        leaf.as_ref(),
+        Selection::point(caret_end),
+        LineEnding::Lf,
+    )
+    .unwrap();
+    rule.raw.apply(&mut rope);
+    history.push(rule.raw);
+    rule.transform.apply(&mut rope);
+    let mut sel = rule.transform.after;
+    history.push(rule.transform);
+    assert_eq!(rope.to_string(), "| 列1 | 列2 |\n| --- | --- |\n|  |  |");
+
+    // 2. 在首格输入含竖线的行内代码 "`x | y`"，再按 Tab 应精准跳到第二列而非误拆列
+    let insert_code = Transaction::new(
+        vec![Change {
+            start: sel.head,
+            removed: String::new(),
+            inserted: "`x | y`".to_owned(),
+        }],
+        sel,
+        Selection::point(sel.head + "`x | y`".chars().count()),
+        EditKind::Other,
+    );
+    sel = insert_code.after;
+    insert_code.apply(&mut rope);
+    history.push(insert_code);
+
+    let now = rope.to_string();
+    let parsed = markdown::parse(&now);
+    let caret_byte = rope.char_to_byte(sel.head);
+    let table_leaf = SourceBridge::new(&rope, &parsed, 2, Some(2))
+        .leaf_at(caret_byte)
+        .unwrap();
+    let step_plan = commands::plan_table_step(&rope, &table_leaf, caret_byte, Step::Next).unwrap();
+    let (step_tx, next_sel) = step_plan.into_transaction(&rope, sel, LineEnding::Lf);
+    assert!(step_tx.is_none());
+    sel = next_sel;
+
+    // 3. 在第二格左边界按 Backspace：只跳回第一格末尾，不删穿 `|`
+    let now = rope.to_string();
+    let parsed = markdown::parse(&now);
+    let table_leaf = SourceBridge::new(&rope, &parsed, 3, Some(3))
+        .leaf_at(rope.char_to_byte(sel.head))
+        .unwrap();
+    let BackspaceAction::MoveCaret(prev_end) = commands::plan_backspace(
+        &rope,
+        Some(&parsed),
+        Some(&table_leaf),
+        sel.head,
+        3,
+        Some(3),
+    )
+    .unwrap() else {
+        panic!("第二格空/左边界按 Backspace 应跳回上一格末尾");
+    };
+    assert_eq!(prev_end, rope.byte_to_char(now.find("`x | y`").unwrap() + "`x | y`".len()));
+
+    // 4. 在表格格内按 Shift+Enter 插入 `<br>`，并用 Enter 新增一行（CRLFs 与 LF 同构单事务）
+    let br_plan = commands::plan_table_line_break(&rope, Some(&table_leaf), sel).unwrap();
+    let br_tx = Transaction::new(
+        vec![Change {
+            start: br_plan.replace.start,
+            removed: rope.slice(br_plan.replace.clone()).to_string(),
+            inserted: br_plan.insert,
+        }],
+        sel,
+        br_plan.selection,
+        EditKind::Other,
+    );
+    sel = br_tx.after;
+    br_tx.apply(&mut rope);
+    history.push(br_tx);
+    assert_eq!(
+        rope.to_string(),
+        "| 列1 | 列2 |\n| --- | --- |\n| `x | y` | <br> |"
+    );
+
+    let now = rope.to_string();
+    let parsed = markdown::parse(&now);
+    let table_leaf = SourceBridge::new(&rope, &parsed, 4, Some(4))
+        .leaf_at(rope.char_to_byte(sel.head))
+        .unwrap();
+    let down_plan = commands::plan_table_step(
+        &rope,
+        &table_leaf,
+        rope.char_to_byte(sel.head),
+        Step::Down,
+    )
+    .unwrap();
+    let (Some(down_tx), _) = down_plan.into_transaction(&rope, sel, LineEnding::Lf) else {
+        panic!("末行按 Enter 应产出单个插行 Transaction");
+    };
+    down_tx.apply(&mut rope);
+    history.push(down_tx);
+    assert_eq!(
+        rope.to_string(),
+        "| 列1 | 列2 |\n| --- | --- |\n| `x | y` | <br> |\n|  |  |"
+    );
+
+    // 5. 连续 Undo 全部回放，100% 恢复输入表格头之前的状态
+    while history.undo(&mut rope).is_some() {}
+    assert_eq!(rope.to_string(), src);
+}
+
+#[test]
+fn m7_3_transient_setext_hyphen_and_equals_do_not_corrupt_paragraph_or_list() {
+    for src in [
+        "第一段正文\n-",
+        "第一段正文\n--",
+        "第一段正文\n=",
+        "第一段正文\n==",
+        "- 列表正文\n  ---",
+        "- 列表正文\n  ===",
+    ] {
+        let doc = markdown::parse(src);
+        let has_heading = doc.blocks.iter().any(|b| match b {
+            markdown::Block::Heading(..) => true,
+            markdown::Block::List(_, items) => items
+                .iter()
+                .any(|item| item.blocks.iter().any(|ib| matches!(ib, markdown::Block::Heading(..)))),
+            _ => false,
+        });
+        assert!(!has_heading, "实时编辑态不应出现 Setext 标题: {src:?}");
+    }
 }

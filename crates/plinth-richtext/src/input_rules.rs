@@ -8,7 +8,10 @@
 //! 由此保证按第 1 次撤销只退回自动转换、保留用户原始输入；按第 2 次撤销才撤回原始输入。
 
 use plinth_core::{Change, EditKind, LineEnding, Selection, Transaction};
-use plinth_preview::markdown::enter::{self, Fence};
+use plinth_preview::markdown::{
+    cells,
+    enter::{self, Fence},
+};
 use ropey::Rope;
 
 use crate::mapping::LiveLeaf;
@@ -321,6 +324,98 @@ pub fn plan_rule_enter_rule(
         }],
         Selection::point(after_raw),
         Selection::point(after_raw + step),
+        EditKind::Other,
+    );
+
+    Some(InputRulePlan { raw, transform })
+}
+
+fn ends_with_unescaped_pipe(s: &str) -> bool {
+    if !s.ends_with('|') {
+        return false;
+    }
+    let backslashes = s[..s.len() - 1]
+        .bytes()
+        .rev()
+        .take_while(|&b| b == b'\\')
+        .count();
+    backslashes % 2 == 0
+}
+
+/// 规划在快捷表头行（如 `| 列1 | 列2 |`）末尾按回车自动补齐分隔行与首数据行的两段式规则。
+///
+/// 第 1 次撤销移除自动生成的分隔行与空数据行并保留回车；第 2 次撤销撤回回车。
+pub fn plan_table_header_enter_rule(
+    rope: &Rope,
+    leaf: Option<&LiveLeaf>,
+    selection: Selection,
+    line_ending: LineEnding,
+) -> Option<InputRulePlan> {
+    if !selection.is_empty() || leaf.is_some_and(|l| l.table || !l.prose) {
+        return None;
+    }
+    let caret_char = selection.head.min(rope.len_chars());
+    let caret = rope.char_to_byte(caret_char);
+    let line = rope.byte_to_line(caret);
+    let text = line_text(rope, line);
+    let at = (caret - rope.line_to_byte(line)).min(text.len());
+    let trailing = &text[at..];
+    if !trailing.trim().is_empty() {
+        return None;
+    }
+    let before = &text[..at];
+    let lead_spaces = before.len() - before.trim_start_matches(' ').len();
+    let trimmed = before.trim();
+    if lead_spaces > 3
+        || !trimmed.starts_with('|')
+        || trimmed.len() < 3
+        || !ends_with_unescaped_pipe(trimmed)
+        || cells::is_delimiter(trimmed)
+    {
+        return None;
+    }
+    let row = cells::cells(trimmed);
+    if row.len() < 2
+        || row
+            .iter()
+            .all(|c| trimmed[c.content.clone()].trim().is_empty())
+    {
+        return None;
+    }
+    if line + 1 < rope.len_lines() && cells::is_delimiter(&line_text(rope, line + 1)) {
+        return None;
+    }
+    if line > 0 && cells::is_delimiter(&line_text(rope, line - 1)) {
+        return None;
+    }
+
+    let ending = line_ending.as_str();
+    let step = ending.chars().count();
+    let after_raw = caret_char + step;
+    let raw = Transaction::new(
+        vec![Change {
+            start: caret_char,
+            removed: String::new(),
+            inserted: ending.to_owned(),
+        }],
+        selection,
+        Selection::point(after_raw),
+        EditKind::Typing,
+    );
+
+    let cols = row.len();
+    let delim = format!("|{}|", vec![" --- "; cols].join("|"));
+    let body = format!("|{}", "  |".repeat(cols));
+    let inserted = format!("{delim}{ending}{body}");
+    let after_caret = after_raw + delim.chars().count() + step + 2;
+    let transform = Transaction::new(
+        vec![Change {
+            start: after_raw,
+            removed: trailing.to_owned(),
+            inserted,
+        }],
+        Selection::point(after_raw),
+        Selection::point(after_caret),
         EditKind::Other,
     );
 

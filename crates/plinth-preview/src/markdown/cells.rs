@@ -22,11 +22,29 @@ pub fn cells(line: &str) -> Vec<Cell> {
     let bytes = line.as_bytes();
     let mut pipes = Vec::new();
     let mut escaped = false;
-    for (i, &b) in bytes.iter().enumerate() {
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'`' && !escaped {
+            let mut open_end = i + 1;
+            while open_end < bytes.len() && bytes[open_end] == b'`' {
+                open_end += 1;
+            }
+            let open_len = open_end - i;
+            if let Some(close_end) = find_closing_backticks(bytes, open_end, open_len) {
+                i = close_end;
+                escaped = false;
+                continue;
+            }
+            i = open_end;
+            escaped = false;
+            continue;
+        }
         if b == b'|' && !escaped {
             pipes.push(i);
         }
         escaped = b == b'\\' && !escaped;
+        i += 1;
     }
     let lead = line.len() - line.trim_start().len();
     let trail = line.trim_end().len();
@@ -195,10 +213,13 @@ pub fn step(text: &str, caret: usize, step: Step) -> Option<Target> {
 /// 在最后一行 `last` 之后添加一行同样多格的空行，并返回光标移到第 `col` 格的 `Target`。
 fn append(text: &str, (offset, cells): &(usize, Vec<Cell>), col: usize) -> Target {
     let end = cells.last().map_or(*offset, |c| offset + c.segment.end + 1);
-    let end = text[*offset..]
+    let mut line_end = text[*offset..]
         .find('\n')
-        .map_or(text.len(), |i| offset + i)
-        .max(end.min(text.len()));
+        .map_or(text.len(), |i| offset + i);
+    while line_end > *offset && text.as_bytes().get(line_end - 1) == Some(&b'\r') {
+        line_end -= 1;
+    }
+    let end = line_end.max(end.min(text.len()));
     // 新行以 `\n|` 开头，之后每格是两个空格加一个 `|`：第 `col` 格的内容从 `\n` 起第
     // `3 + 3 * col` 个字节处开始。
     let row = format!("\n|{}", "  |".repeat(cells.len().max(1)));
@@ -388,3 +409,23 @@ pub fn from_tsv(text: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests;
+
+/// 在 `bytes[from..]` 中查找长度恰好等于 `len` 的反引号闭合串；命中时返回闭合串之后的位置。
+fn find_closing_backticks(bytes: &[u8], from: usize, len: usize) -> Option<usize> {
+    let mut i = from;
+    while i < bytes.len() {
+        if bytes[i] == b'`' {
+            let mut end = i + 1;
+            while end < bytes.len() && bytes[end] == b'`' {
+                end += 1;
+            }
+            if end - i == len {
+                return Some(end);
+            }
+            i = end;
+        } else {
+            i += 1;
+        }
+    }
+    None
+}

@@ -280,6 +280,56 @@ pub struct TableStepPlan {
     pub leaf_start_byte: usize,
 }
 
+impl TableStepPlan {
+    /// 按给定文档行尾风格将表格步进结果物化为可选原子 [`Transaction`] 与目标选区。
+    pub fn into_transaction(
+        &self,
+        rope: &Rope,
+        before: Selection,
+        line_ending: LineEnding,
+    ) -> (Option<Transaction>, Selection) {
+        let ending = line_ending.as_str();
+        let Some((pos_char, row)) = &self.insert else {
+            let char_at =
+                |b: usize| rope.byte_to_char((self.leaf_start_byte + b).min(rope.len_bytes()));
+            let after = Selection::new(
+                char_at(self.select_bytes.start),
+                char_at(self.select_bytes.end),
+            );
+            return (None, after);
+        };
+        let insert_char = (*pos_char).min(rope.len_chars());
+        let insert_byte = rope.char_to_byte(insert_char);
+        let row_start_in_leaf = insert_byte.saturating_sub(self.leaf_start_byte);
+        let char_after = |b: usize| {
+            if b <= row_start_in_leaf {
+                rope.byte_to_char((self.leaf_start_byte + b).min(rope.len_bytes()))
+            } else {
+                let rel = (b - row_start_in_leaf).min(row.len());
+                insert_char + row[..rel].replace('\n', ending).chars().count()
+            }
+        };
+        let after = Selection::new(
+            char_after(self.select_bytes.start),
+            char_after(self.select_bytes.end),
+        );
+        let change = Change {
+            start: insert_char,
+            removed: String::new(),
+            inserted: row.replace('\n', ending),
+        };
+        (
+            Some(Transaction::new(
+                vec![change],
+                before,
+                after,
+                EditKind::Other,
+            )),
+            after,
+        )
+    }
+}
+
 /// 正文回车的编辑规划结果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnterPlan {
@@ -534,6 +584,42 @@ pub fn plan_table_step(
     })
 }
 
+/// 规划表格单元格内 ⇧↩ 插入 `<br>` 软换行（仅限单个非分隔单元格内部）。
+pub fn plan_table_line_break(
+    rope: &Rope,
+    leaf: Option<&LiveLeaf>,
+    selection: Selection,
+) -> Option<EditPlan> {
+    let leaf = leaf.filter(|l| l.table)?;
+    let chars = rope.len_chars();
+    let (from, to) = (selection.from().min(chars), selection.to().min(chars));
+    let line = rope.char_to_line(from);
+    if rope.char_to_line(to) != line {
+        return None;
+    }
+    let start = rope.line_to_byte(line);
+    let end_byte = rope.char_to_byte(line_end(rope, line));
+    if end_byte < leaf.leaf.start || start > leaf.leaf.end {
+        return None;
+    }
+    let text = line_text(rope, line);
+    if cells::is_delimiter(&text) {
+        return None;
+    }
+    let a = (rope.char_to_byte(from) - start).min(text.len());
+    let b = (rope.char_to_byte(to) - start).min(text.len());
+    cells::cells(&text)
+        .into_iter()
+        .find(|c| c.segment.start <= a && b <= c.segment.end)?;
+    Some(EditPlan {
+        replace: from..to,
+        insert: "<br>".to_owned(),
+        selection: Selection::point(from + 4),
+        paste: false,
+        slide: false,
+    })
+}
+
 /// 规划正文中的回车（另起一段、列表续项、空项退层、⇧↩ 硬换行、有序列表顺延重编号）。
 pub fn plan_enter(
     rope: &Rope,
@@ -666,8 +752,9 @@ pub fn plan_list_shift(
         }
     };
     let after = Selection::new(moved(selection.anchor), moved(selection.head));
-    let (quote, old) = enter::margins(&text);
-    let new = indent.len() - indent.trim_start_matches([' ', '\t']).len();
+    let (quote, old_cols) = enter::margin_columns(&text);
+    let (_, indent_cols_only) = enter::margin_columns(&indent);
+    let new_cols = indent_cols_only;
     let mut lines = vec![format!(
         "{}{indent}{}",
         &text[..range.start],
@@ -680,25 +767,50 @@ pub fn plan_list_shift(
             blanks += 1;
             continue;
         }
-        let (q, i) = enter::margins(&child);
-        if q != quote || i <= old {
+        let (q, child_cols) = enter::margin_columns(&child);
+        if q != quote || child_cols <= old_cols {
             break;
         }
         lines.extend(std::iter::repeat_n(String::new(), blanks));
         blanks = 0;
         let (head, tail) = child.split_at(q);
-        lines.push(if new >= old {
-            format!("{head}{}{tail}", " ".repeat(new - old))
+        lines.push(if new_cols >= old_cols {
+            format!("{head}{}{tail}", " ".repeat(new_cols - old_cols))
         } else {
-            format!("{head}{}", &tail[(old - new).min(i)..])
+            format!("{head}{}", trim_leading_columns(tail, old_cols - new_cols))
         });
         last = l;
     }
-    let (replace, insert) = if last == line {
+    let (mut replace, mut insert) = if last == line {
         (a..b, indent)
     } else {
         (start..line_end(rope, last), lines.join("\n"))
     };
+    let below: Vec<String> = (last + 1..rope.len_lines())
+        .map(|l| line_text(rope, l))
+        .collect();
+    let mut changes = if new_cols != old_cols {
+        enter::renumber_after_removal(&text, below.iter().map(String::as_str))
+    } else {
+        Vec::new()
+    };
+    changes.extend(enter::renumber(&lines[0], below.iter().map(String::as_str)));
+    changes.sort_by_key(|(i, range, _)| (*i, range.start));
+    if !changes.is_empty() {
+        let mut end_byte = rope.char_to_byte(replace.end);
+        for (i, range, number) in changes {
+            let line_start = rope.line_to_byte(last + 1 + i);
+            let from = line_start + range.start;
+            let to = line_start + range.end;
+            if from < end_byte {
+                continue;
+            }
+            insert.push_str(&rope.byte_slice(end_byte..from).to_string());
+            insert.push_str(&number.to_string());
+            end_byte = to;
+        }
+        replace.end = rope.byte_to_char(end_byte);
+    }
     Some(Some(EditPlan {
         replace,
         insert,
@@ -706,6 +818,27 @@ pub fn plan_list_shift(
         paste: false,
         slide: false,
     }))
+}
+
+fn trim_leading_columns(s: &str, drop_cols: usize) -> String {
+    let mut dropped = 0;
+    for (idx, ch) in s.char_indices() {
+        if dropped >= drop_cols {
+            return s[idx..].to_owned();
+        }
+        match ch {
+            ' ' => dropped += 1,
+            '\t' => {
+                let next = dropped + (4 - (dropped % 4));
+                if next > drop_cols {
+                    return format!("{}{}", " ".repeat(next - drop_cols), &s[idx + 1..]);
+                }
+                dropped = next;
+            }
+            _ => return s[idx..].to_owned(),
+        }
+    }
+    String::new()
 }
 
 /// 规划围栏代码块或公式块中的退格键保护与拆块逻辑。
@@ -753,6 +886,80 @@ pub fn fenced_delete_blocked(rope: &Rope, fenced: &Fenced, caret_char: usize) ->
     head == line_end(rope, line) && (line == fenced.first || before_close)
 }
 
+/// 规划表格内的退格边界保护：禁止删穿 `|` 或分隔行，在左边界处回退至上一格末尾。
+fn plan_table_backspace(rope: &Rope, caret_char: usize) -> Option<BackspaceAction> {
+    let caret = rope.char_to_byte(caret_char.min(rope.len_chars()));
+    let line = rope.byte_to_line(caret);
+    let start = rope.line_to_byte(line);
+    let text = line_text(rope, line);
+    let at = (caret - start).min(text.len());
+    if cells::is_delimiter(&text) || at == 0 {
+        return Some(BackspaceAction::Consume);
+    }
+    let row = cells::cells(&text);
+    let Some(last) = row.last() else {
+        return Some(BackspaceAction::Consume);
+    };
+    if at > last.segment.end {
+        let target = rope.byte_to_char(start + last.content.end);
+        return Some(BackspaceAction::MoveCaret(target));
+    }
+    let Some(col) = row.iter().position(|c| at <= c.segment.end) else {
+        return Some(BackspaceAction::Consume);
+    };
+    let cell = &row[col];
+    let left_guard = at <= cell.segment.start
+        || (at == cell.segment.start + 1
+            && text.as_bytes().get(cell.segment.start) == Some(&b' ')
+            && (cell.content.is_empty() || cell.content.start == at));
+    if !left_guard {
+        return None;
+    }
+    if col > 0 {
+        let prev = rope.byte_to_char(start + row[col - 1].content.end);
+        Some(BackspaceAction::MoveCaret(prev))
+    } else {
+        Some(BackspaceAction::Consume)
+    }
+}
+
+/// 规划表格内的向前删除边界保护：禁止删穿 `|` 或分隔行，在右边界处跳至下一格开头。
+fn plan_table_delete(rope: &Rope, caret_char: usize) -> Option<DeleteAction> {
+    let caret = rope.char_to_byte(caret_char.min(rope.len_chars()));
+    let line = rope.byte_to_line(caret);
+    let start = rope.line_to_byte(line);
+    let text = line_text(rope, line);
+    let at = (caret - start).min(text.len());
+    if cells::is_delimiter(&text) || at >= text.len() {
+        return Some(DeleteAction::Consume);
+    }
+    let row = cells::cells(&text);
+    let Some(first) = row.first() else {
+        return Some(DeleteAction::Consume);
+    };
+    if at < first.segment.start {
+        let target = rope.byte_to_char(start + first.content.start);
+        return Some(DeleteAction::MoveCaret(target));
+    }
+    let Some(col) = row.iter().position(|c| at <= c.segment.end) else {
+        return Some(DeleteAction::Consume);
+    };
+    let cell = &row[col];
+    let right_guard = at >= cell.segment.end
+        || (at + 1 == cell.segment.end
+            && text.as_bytes().get(at) == Some(&b' ')
+            && (cell.content.is_empty() || cell.content.end == at));
+    if !right_guard {
+        return None;
+    }
+    if col + 1 < row.len() {
+        let next = rope.byte_to_char(start + row[col + 1].content.start);
+        Some(DeleteAction::MoveCaret(next))
+    } else {
+        Some(DeleteAction::Consume)
+    }
+}
+
 /// 规划正文中的退格键（移除块标记、跨空行合并上一段、遇代码块/表格时仅移光标）。
 pub fn plan_backspace(
     rope: &Rope,
@@ -762,6 +969,9 @@ pub fn plan_backspace(
     revision: u64,
     checked: Option<u64>,
 ) -> Option<BackspaceAction> {
+    if leaf.is_some_and(|l| l.table) {
+        return plan_table_backspace(rope, caret_char);
+    }
     if leaf.is_some_and(|l| !l.prose) {
         return None;
     }
@@ -779,6 +989,46 @@ pub fn plan_backspace(
             let mut stripped = before[..before.len() - edit.before].to_owned();
             stripped.push_str(&edit.text);
             if enter::list_prefix(&stripped).is_none() {
+                if enter::list_prefix(&before).is_some() {
+                    let (_, indent_len) = enter::margins(&before);
+                    if indent_len > 0
+                        && let Some(Some(plan)) =
+                            plan_list_shift(rope, Selection::point(caret_char), leaf, true)
+                    {
+                        return Some(BackspaceAction::Replace {
+                            range: plan.replace,
+                            insert: plan.insert,
+                            caret: Some(plan.selection.head),
+                        });
+                    }
+                    let below = (line + 1..rope.len_lines()).map(|l| line_text(rope, l));
+                    let changes = enter::renumber_after_removal(&before, below);
+                    if !changes.is_empty() {
+                        let mut combined = String::new();
+                        let mut end_byte = caret;
+                        for (i, range, number) in changes {
+                            let line_start = rope.line_to_byte(line + 1 + i);
+                            combined.push_str(
+                                &rope
+                                    .byte_slice(end_byte..line_start + range.start)
+                                    .to_string(),
+                            );
+                            combined.push_str(&number.to_string());
+                            end_byte = line_start + range.end;
+                        }
+                        let end = rope.byte_to_char(end_byte);
+                        return Some(BackspaceAction::Replace {
+                            range: a..end,
+                            insert: combined,
+                            caret: Some(a),
+                        });
+                    }
+                    return Some(BackspaceAction::Replace {
+                        range: a..b,
+                        insert: String::new(),
+                        caret: Some(a),
+                    });
+                }
                 let below = (line + 1..rope.len_lines()).map(|l| line_text(rope, l));
                 let changes = enter::renumber_after_removal(&before, below);
                 if !changes.is_empty() {
@@ -920,6 +1170,9 @@ pub fn plan_delete(
     revision: u64,
     checked: Option<u64>,
 ) -> Option<DeleteAction> {
+    if leaf.is_some_and(|l| l.table) {
+        return plan_table_delete(rope, caret_char);
+    }
     if leaf.is_none_or(|l| !l.prose) {
         return None;
     }
@@ -1359,5 +1612,59 @@ mod tests {
             ),
             Some(BackspaceAction::MoveCaret(line_end(&sep_rope, 0)))
         );
+    }
+
+    #[test]
+    fn list_backspace_and_tab_shift_preserve_clean_markers_and_numbering() {
+        // 空的嵌套列表项退格：先退缩进一层，不残留多余空格。
+        let nested = "- 甲\n  - ";
+        let rope = Rope::from_str(nested);
+        let caret = rope.len_chars();
+        let parsed = markdown::parse(nested);
+        let leaf = SourceBridge::new(&rope, &parsed, 1, Some(1)).leaf_at(nested.len());
+        let action =
+            plan_backspace(&rope, Some(&parsed), leaf.as_ref(), caret, 1, Some(1)).unwrap();
+        assert_eq!(
+            action,
+            BackspaceAction::Replace {
+                range: rope.line_to_char(1)..rope.line_to_char(1) + 2,
+                insert: String::new(),
+                caret: Some(rope.line_to_char(1) + 2),
+            }
+        );
+
+        // 空的顶层有序列表项退格：彻底移除记号（空字符串），并重编后续序号。
+        let ordered = "1. 甲\n2. \n3. 丙\n";
+        let o_rope = Rope::from_str(ordered);
+        let o_parsed = markdown::parse(ordered);
+        let o_caret = o_rope.line_to_char(1) + 3;
+        let o_leaf = SourceBridge::new(&o_rope, &o_parsed, 1, Some(1))
+            .leaf_at(o_rope.char_to_byte(o_caret));
+        let BackspaceAction::Replace {
+            range,
+            insert,
+            caret: next_caret,
+        } = plan_backspace(&o_rope, Some(&o_parsed), o_leaf.as_ref(), o_caret, 1, Some(1)).unwrap()
+        else {
+            panic!("expected Replace");
+        };
+        let mut after_bs = ordered.to_owned();
+        let b0 = o_rope.char_to_byte(range.start);
+        let b1 = o_rope.char_to_byte(range.end);
+        after_bs.replace_range(b0..b1, &insert);
+        assert_eq!(after_bs, "1. 甲\n\n2. 丙\n");
+        assert_eq!(next_caret, Some(o_rope.line_to_char(1)));
+
+        // 有序列表 Tab 缩进为子项后，后续同层序号自动减 1。
+        let shift_src = "1. 甲\n2. 乙\n3. 丙\n";
+        let s_rope = Rope::from_str(shift_src);
+        let s_parsed = markdown::parse(shift_src);
+        let s_pos = s_rope.line_to_char(1) + 3;
+        let s_leaf =
+            SourceBridge::new(&s_rope, &s_parsed, 1, Some(1)).leaf_at(s_rope.char_to_byte(s_pos));
+        let plan = plan_list_shift(&s_rope, Selection::point(s_pos), s_leaf.as_ref(), false)
+            .flatten()
+            .expect("Tab 应能将 2. 缩进为子项");
+        assert_eq!(apply_plan(shift_src, &plan), "1. 甲\n   1. 乙\n2. 丙\n");
     }
 }

@@ -249,3 +249,25 @@ fn margins_split_quote_marks_from_indentation() {
     assert_eq!(margins("    - 子项"), (0, 4));
     assert_eq!(indent("  续行"), 2);
 }
+
+#[test]
+fn tab_stop_columns_and_nested_fences_keep_list_tree_accurate() {
+    // 制表符按 4 列 Tab Stop 换算，能识别 `\t` 与 4 空格等价并对齐兄弟/父级层级。
+    assert_eq!(tab("\t- 一\n\t- 二", false).as_deref(), Some("\t- 一\n\t  - 二"));
+    assert_eq!(
+        press("1. 一\n\t- 甲\n    - |"),
+        "1. 一\n\t- 甲\n2. |"
+    );
+    // 列表项内嵌套的围栏代码块中的 `- fake` 不得被误认为父级列表项。
+    assert_eq!(
+        tab("- 一\n  ```rust\n  - fake\n  ```\n- 二", false).as_deref(),
+        Some("- 一\n  ```rust\n  - fake\n  ```\n  - 二")
+    );
+    assert_eq!(
+        press("- 一\n  ```\n  1. fake\n  ```\n  - |"),
+        "- 一\n  ```\n  1. fake\n  ```\n- |"
+    );
+    // 有序列表向后重排时跳过嵌在列表项里的围栏代码块。
+    let below = ["  ```", "  2. fake", "  ```", "1. 二"];
+    assert_eq!(renumber("1. 一", below.iter()), vec![(3, 0..1, 2)]);
+}

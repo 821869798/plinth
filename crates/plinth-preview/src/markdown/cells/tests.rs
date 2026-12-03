@@ -14,6 +14,9 @@ fn rows_split_into_cells() {
     assert_eq!(contents("| a | b |"), ["a", "b"]);
     assert_eq!(contents("a | b"), ["a", "b"]);
     assert_eq!(contents("| a \\| b | `c` |"), ["a \\| b", "`c`"]);
+    assert_eq!(contents("| `a | b` | c |"), ["`a | b`", "c"]);
+    assert_eq!(contents("| ``a | ` | b`` | c |"), ["``a | ` | b``", "c"]);
+    assert_eq!(contents("| a \\\\| b |"), ["a \\\\", "b"]);
     assert_eq!(cells("|  | x |")[0].content, 2..2);
     assert!(is_delimiter("|---|:-:|"));
     assert!(is_delimiter("--- | ---"));
@@ -64,6 +67,11 @@ fn tab_and_enter_move_between_cells() {
     );
     // 表头下面那一行不在任何单元格中。
     assert!(step("| a |\n|---|\n| b |", 7, Step::Next).is_none());
+    // 单元格内行内代码的竖线不被误拆为列分隔符。
+    assert_eq!(
+        walk("| `a | b`^ | c |\n|---|---|\n| 1 | 2 |", Step::Next),
+        "| `a | b` | [c] |\n|---|---|\n| 1 | 2 |"
+    );
 }
 
 /// 在 `text` 的 `^` 处按 `how` 修改表格，返回修改后的文字，光标位置用 `^` 标出。

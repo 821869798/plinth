@@ -809,3 +809,87 @@ fn image_sizes_written_by_other_editors_are_read() {
     let d = image("<img src=\"a.png\" width=\"100\" style=\"width: 70%; height: 40px\">");
     assert_eq!((d.width, d.height), (Some(Length::Percent(7000)), Some(40)));
 }
+
+#[test]
+fn nested_single_hyphen_in_list_does_not_become_setext_heading() {
+    let doc = parse("- 第一项\n  - ");
+    let Block::List(None, items) = &doc.blocks[0] else {
+        panic!("expected outer list, got {:?}", doc.blocks[0]);
+    };
+    assert_eq!(items.len(), 1);
+    assert!(matches!(&items[0].blocks[0], Block::Paragraph(p) if p.text == "第一项"));
+    let Block::List(None, nested) = &items[0].blocks[1] else {
+        panic!("expected nested list, got {:?}", items[0].blocks);
+    };
+    assert_eq!(nested.len(), 1);
+    assert!(!nested[0].bare);
+    assert!(paragraph(&nested[0].blocks[0]).text.is_empty());
+
+    // 常规 `---` 下划线仍应解析为二级 Setext 标题。
+    let h2 = parse("二级标题\n---");
+    assert!(matches!(&h2.blocks[0], Block::Heading(2, p) if p.text == "二级标题"));
+}
+
+#[test]
+fn transient_setext_underlines_and_list_setext_do_not_become_headings() {
+    for src in ["正文\n-", "正文\n--", "正文\n=", "正文\n=="] {
+        let doc = parse(src);
+        assert!(
+            doc.blocks
+                .iter()
+                .all(|b| matches!(b, Block::Paragraph(_))),
+            "临时 Setext 前缀不应变成标题 ({src:?}): {:?}",
+            doc.blocks
+        );
+    }
+
+    for src in ["- 列表项\n  ---", "- 列表项\n  ==="] {
+        let doc = parse(src);
+        let Block::List(None, items) = &doc.blocks[0] else {
+            panic!("列表内下划线不应拆坏列表 ({src:?}): {:?}", doc.blocks);
+        };
+        assert!(
+            items[0].blocks.iter().all(|b| matches!(b, Block::Paragraph(_))),
+            "列表项内的 ---/=== 不应触发 Setext 标题: {:?}",
+            items[0].blocks
+        );
+    }
+
+    let h1 = parse("一级标题\n====");
+    assert!(matches!(&h1.blocks[0], Block::Heading(1, p) if p.text == "一级标题"));
+    let h2 = parse("二级标题\n----");
+    assert!(matches!(&h2.blocks[0], Block::Heading(2, p) if p.text == "二级标题"));
+}
+
+#[test]
+fn obsidian_callouts_with_custom_title_or_fold_marker_keep_alert_kind() {
+    let note = parse("> [!NOTE] 自定义标题\n> 正文内容");
+    let Block::Quote(Some(Alert::Note), blocks) = &note.blocks[0] else {
+        panic!("expected Alert::Note, got {:?}", note.blocks[0]);
+    };
+    assert_eq!(paragraph(&blocks[0]).text, "自定义标题正文内容");
+    assert!(!paragraph(&blocks[0]).text.contains("[!NOTE]"));
+
+    let tip = parse("> [!TIP]- 折叠提示\n> 内容");
+    let Block::Quote(Some(Alert::Tip), blocks) = &tip.blocks[0] else {
+        panic!("expected Alert::Tip, got {:?}", tip.blocks[0]);
+    };
+    assert_eq!(paragraph(&blocks[0]).text, "折叠提示内容");
+}
+
+#[test]
+fn toc_bolds_level_one_headings_only() {
+    let doc = parse("[TOC]\n\n# 一级标题\n\n## 二级标题\n");
+    let Block::List(None, items) = &doc.blocks[0] else {
+        panic!("expected TOC list, got {:?}", doc.blocks[0]);
+    };
+    let h1 = paragraph(&items[0].blocks[0]);
+    assert_eq!(h1.text, "一级标题");
+    assert!(h1.runs().all(|(_, s)| s.has(Style::STRONG)));
+    let Block::List(None, sub) = &items[0].blocks[1] else {
+        panic!("expected nested TOC list");
+    };
+    let h2 = paragraph(&sub[0].blocks[0]);
+    assert_eq!(h2.text, "二级标题");
+    assert!(h2.runs().all(|(_, s)| !s.has(Style::STRONG)));
+}

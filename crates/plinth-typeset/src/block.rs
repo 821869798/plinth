@@ -3,7 +3,7 @@
 use super::*;
 
 impl Cx<'_, '_> {
-    /// 排一个 `level` 级标题；一级标题下方加一道横线，并在 `out` 中记下标题的锚点。
+    /// 排一个 `level` 级标题；一级、二级标题下方加一道横线，并在 `out` 中记下标题的锚点。
     #[allow(clippy::too_many_arguments)]
     pub(super) fn heading(
         &mut self,
@@ -63,7 +63,7 @@ impl Cx<'_, '_> {
         };
         out.anchors.push((slug(&inline.text), y));
         let mut flow = self.flow(inline, x, y, width, para, &mut out.items);
-        if level == 1 {
+        if level <= 2 {
             let line_y = y + flow.height + size * 0.3;
             out.items.push(Item::Fill {
                 rect: Rect::new(x, line_y, width, 1.0),
@@ -75,7 +75,7 @@ impl Cx<'_, '_> {
         flow
     }
 
-    /// 排一段引用：左侧一道竖线，内容缩进；`alert` 不为 `None` 时是提示块，竖线和标题用其颜色。
+    /// 排一段引用：左侧一道竖线，内容缩进；`alert` 不为 `None` 时是提示块，带淡色底纹、彩色竖线与标题。
     #[allow(clippy::too_many_arguments)]
     pub(super) fn quote(
         &mut self,
@@ -90,19 +90,36 @@ impl Cx<'_, '_> {
         let base = self.base;
         let para = self.body_para(env);
         let bar = (base * 0.25).round();
-        let inner = x + bar + base;
-        let room = (width - bar - base).max(1.0);
-        let (bar_color, env) = match alert {
-            Some(alert) => (Colors::alert(self.dark, alert), env),
+        let (bar_color, env, pad_x, pad_y) = match alert {
+            Some(alert) => (
+                Colors::alert(self.dark, alert),
+                env,
+                base * 0.75,
+                (base * 0.55).round(),
+            ),
             None => (
                 self.colors.border,
                 Env {
                     color: self.colors.muted,
                     ..env
                 },
+                0.0,
+                0.0,
             ),
         };
-        let mut top = y;
+        let inner = x + bar + if alert.is_some() { base * 0.85 } else { base };
+        let room = (width - (inner - x) - pad_x).max(1.0);
+        let bg_index = alert.map(|_| {
+            let idx = out.items.len();
+            out.items.push(Item::Fill {
+                rect: Rect::default(),
+                color: bar_color.alpha(if self.dark { 0.12 } else { 0.06 }),
+                radius: 4.0,
+            });
+            idx
+        });
+        let mut top = y + pad_y;
+        let mut title_baseline = None;
         if let Some(alert) = alert {
             let title = match alert {
                 Alert::Note => "Note",
@@ -125,18 +142,32 @@ impl Cx<'_, '_> {
                 ..para
             };
             let flow = self.flow(&inline, inner, top, room, para, &mut out.items);
-            top += flow.height + base * 0.25;
+            title_baseline = flow.first_baseline;
+            top += flow.height + if blocks.is_empty() { 0.0 } else { base * 0.25 };
         }
         let flow = self.blocks(blocks, inner, top, room, env, out);
-        let height = top + flow.height - y;
-        out.items.push(Item::Fill {
-            rect: Rect::new(x, y, bar, height),
-            color: bar_color,
-            radius: 0.0,
-        });
+        let height = top + flow.height + pad_y - y;
+        if let Some(idx) = bg_index {
+            out.items[idx] = Item::Fill {
+                rect: Rect::new(x, y, width, height),
+                color: bar_color.alpha(if self.dark { 0.12 } else { 0.06 }),
+                radius: 4.0,
+            };
+            out.items.push(Item::Corners {
+                rect: Rect::new(x, y, bar, height),
+                color: bar_color,
+                radii: [4.0, 0.0, 0.0, 4.0],
+            });
+        } else {
+            out.items.push(Item::Fill {
+                rect: Rect::new(x, y, bar, height),
+                color: bar_color,
+                radius: 0.0,
+            });
+        }
         Flow {
             height,
-            first_baseline: flow.first_baseline,
+            first_baseline: flow.first_baseline.or(title_baseline),
         }
     }
 

@@ -823,6 +823,87 @@ impl Builder<'_> {
         self.place(block);
     }
 
+    /// 只有 `#`、后面没有空格时已按文字显示；在实时编辑中间态（下一行仅输入 1–2 个 `-` / `=`，
+    /// 或位于列表项容器内部由 `-` / `=` 触发的 Setext 标题）时，拆回段落与普通字面行/嵌套空列表项，
+    /// 避免上方文本骤变为 H1/H2 标题。顶层普通段落下方完整的 `---` / `===`（≥ 3 个）仍按 Setext 标题处理。
+    fn split_transient_setext_heading(&mut self, level: u8, inline: &mut Inline) -> bool {
+        let expected_ch = match level {
+            1 => '=',
+            2 => '-',
+            _ => return false,
+        };
+        let Some(range) = self.leaf.clone() else {
+            return false;
+        };
+        let raw = self.source.get(range.clone()).unwrap_or_default();
+        if raw.trim_start_matches([' ', '\t']).starts_with('#') {
+            return false;
+        }
+        let Some(last_nl) = raw.rfind('\n') else {
+            return false;
+        };
+        let tail_line = &raw[last_nl + 1..];
+        let tail_clean = tail_line.trim_end_matches('\r');
+        let trimmed = tail_clean.trim_start_matches([' ', '\t', '>']);
+        let underline = trimmed.trim_end_matches([' ', '\t']);
+        if underline.is_empty() || !underline.chars().all(|c| c == expected_ch) {
+            return false;
+        }
+        let in_list = self.stack.iter().any(|c| matches!(c, Container::Item(..)));
+        if underline.len() >= 3 && !in_list {
+            return false;
+        }
+        let split = range.start + last_nl;
+        let para_end = if raw[..last_nl].ends_with('\r') {
+            split - 1
+        } else {
+            split
+        };
+        let saved_start_at = self.start_at;
+        let saved_end = self.end;
+        if self.stack.is_empty() {
+            self.end = para_end;
+        }
+        self.leaf = Some(range.start..para_end);
+        self.push_block(Block::Paragraph(std::mem::take(inline)));
+        if self.stack.is_empty() {
+            self.start_at = split + 1;
+            self.end = saved_end;
+        }
+        if expected_ch == '-'
+            && underline.len() == 1
+            && (trimmed.starts_with("- ") || trimmed.starts_with("-\t"))
+        {
+            let at = split + 1 + tail_clean.len();
+            let mut empty_inline = Inline::default();
+            empty_inline.map.push(0, at, 0);
+            if !self.in_html {
+                self.leaves.push(LeafRange {
+                    range: at..at,
+                    prose: true,
+                    table: false,
+                });
+            }
+            self.leaf = None;
+            let item = Item {
+                task: None,
+                task_source: 0,
+                blocks: vec![Block::Paragraph(empty_inline)],
+                bare: false,
+            };
+            self.place(Block::List(None, vec![item]));
+        } else {
+            let lead_off = tail_clean.len() - trimmed.len();
+            let mark_start = split + 1 + lead_off;
+            let mark_end = mark_start + underline.len();
+            self.literal(mark_start..mark_end);
+        }
+        self.start_at = saved_start_at;
+        self.end = saved_end;
+        self.leaf = None;
+        true
+    }
+
     /// 把块放进最内层的容器；没有打开的容器时作为顶层块。
     fn place(&mut self, block: Block) {
         match self.stack.last_mut() {
@@ -882,6 +963,8 @@ impl Builder<'_> {
                 Some(range) if inline.is_blank() && inline.images.is_empty() => {
                     self.literal(range);
                 }
+                _ if matches!(level, 1 | 2)
+                    && self.split_transient_setext_heading(level, &mut inline) => {}
                 _ => self.push_block(Block::Heading(level, inline)),
             },
             Leaf::Summary => match self.stack.last_mut() {
@@ -1072,11 +1155,16 @@ impl Builder<'_> {
                     let line = block.lines().next().unwrap_or_default();
                     self.anchor(self.start + line.len());
                 }
-                if let Some(Container::Quote(kind, blocks)) = self.stack.pop() {
+                if let Some(Container::Quote(mut kind, mut blocks)) = self.stack.pop() {
                     // 只有 `>`、后面没有空格：按文字显示，输入空格后才成为引用。
                     match bare {
                         Some(range) if empty => self.literal(range),
-                        _ => self.push_container(Block::Quote(kind, blocks)),
+                        _ => {
+                            if kind.is_none() {
+                                kind = extract_callout(&mut blocks);
+                            }
+                            self.push_container(Block::Quote(kind, blocks));
+                        }
                     }
                 }
             }
@@ -1358,7 +1446,7 @@ fn contents_items(headings: &[(u8, String)]) -> Vec<Item> {
             text,
             Style {
                 link,
-                ..Style::default()
+                flags: if *level == 1 { Style::STRONG } else { 0 },
             },
         );
         let mut blocks = vec![Block::Paragraph(inline)];
@@ -1436,6 +1524,58 @@ fn alert(kind: BlockQuoteKind) -> Alert {
         BlockQuoteKind::Warning => Alert::Warning,
         BlockQuoteKind::Caution => Alert::Caution,
     }
+}
+
+/// 识别 Obsidian 风格的提示块（如 `> [!NOTE] 自定义标题`、`> [!NOTE]- 标题`、`> [!TIP]+ 标题`），
+/// 剥离 `[!TYPE]` 前缀并保留标题与正文。
+fn extract_callout(blocks: &mut Vec<Block>) -> Option<Alert> {
+    let Block::Paragraph(inline) = blocks.first_mut()? else {
+        return None;
+    };
+    const KINDS: [(&str, Alert); 5] = [
+        ("[!note]", Alert::Note),
+        ("[!tip]", Alert::Tip),
+        ("[!important]", Alert::Important),
+        ("[!warning]", Alert::Warning),
+        ("[!caution]", Alert::Caution),
+    ];
+    let (tag, kind) = KINDS.iter().find(|(tag, _)| {
+        inline
+            .text
+            .get(..tag.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(tag))
+    })?;
+    let after_tag = &inline.text[tag.len()..];
+    let fold_len = usize::from(after_tag.starts_with(['-', '+']));
+    let after_marker = &after_tag[fold_len..];
+    if !after_marker.is_empty() && !after_marker.starts_with([' ', '\t', '\n']) {
+        return None;
+    }
+    let sep_len = if after_marker.starts_with('\n') {
+        1
+    } else {
+        after_marker
+            .bytes()
+            .take_while(|&b| matches!(b, b' ' | b'\t'))
+            .count()
+    };
+    let prefix_len = tag.len() + fold_len + sep_len;
+    inline.text.drain(..prefix_len);
+    let mut runs = Vec::with_capacity(inline.runs.len());
+    for run in inline.runs.drain(..) {
+        if run.end > prefix_len {
+            runs.push(Run {
+                end: run.end - prefix_len,
+                ..run
+            });
+        }
+    }
+    inline.runs = runs;
+    inline.map.replace(0..prefix_len, 0);
+    if inline.is_blank() && inline.images.is_empty() {
+        blocks.remove(0);
+    }
+    Some(*kind)
 }
 
 fn align(align: Alignment) -> Align {
