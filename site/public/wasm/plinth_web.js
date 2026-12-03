@@ -215,6 +215,14 @@ export class PlinthWasm {
         wasm.plinthwasm_pointer_up(this.__wbg_ptr, button, x, y);
     }
     /**
+     * 仅当需要重绘时更新内部 RGBA8 像素缓冲，避免空闲帧和无效悬停拷贝整屏像素。
+     * @returns {boolean}
+     */
+    render_if_dirty() {
+        const ret = wasm.plinthwasm_render_if_dirty(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
      * 调整画布逻辑尺寸与设备像素比。
      * @param {number} width
      * @param {number} height
@@ -222,6 +230,22 @@ export class PlinthWasm {
      */
     resize(width, height, scale) {
         wasm.plinthwasm_resize(this.__wbg_ptr, width, height, scale);
+    }
+    /**
+     * 返回内部 RGBA8 像素缓冲的字节长度。
+     * @returns {number}
+     */
+    rgba_len() {
+        const ret = wasm.plinthwasm_rgba_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * 返回内部 RGBA8 像素缓冲在 Wasm 线性内存中的字节偏移，供 JS 零拷贝构造 `ImageData`。
+     * @returns {number}
+     */
+    rgba_ptr() {
+        const ret = wasm.plinthwasm_rgba_ptr(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * 切换深色或浅色外观。
@@ -511,8 +535,8 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1812, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_15211);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1814, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_15223);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
@@ -535,10 +559,10 @@ function __wbg_get_imports() {
     };
 }
 
-function __wasm_bindgen_func_elem_15211(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_15223(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_15211(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_15223(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {

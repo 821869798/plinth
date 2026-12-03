@@ -6,6 +6,9 @@ import type { Locale } from "@/lib/content";
 interface PlinthWasmInstance {
   resize(width: number, height: number, scale: number): void;
   paint_rgba(): Uint8Array;
+  render_if_dirty(): boolean;
+  rgba_ptr(): number;
+  rgba_len(): number;
   pixel_width(): number;
   pixel_height(): number;
   pointer_move(x: number, y: number): void;
@@ -38,10 +41,14 @@ interface PlinthWasmInstance {
   free(): void;
 }
 
+interface PlinthWasmInitOutput {
+  memory: WebAssembly.Memory;
+}
+
 interface PlinthWasmModule {
   default(
     module_or_path?: { module_or_path: string | Response | Promise<Response> }
-  ): Promise<unknown>;
+  ): Promise<PlinthWasmInitOutput>;
   register_font(role: string, bytes: Uint8Array): void;
   PlinthWasm: new (
     width: number,
@@ -50,6 +57,11 @@ interface PlinthWasmModule {
     dark: boolean,
     locale: string
   ) => PlinthWasmInstance;
+}
+
+interface LoadedPlinthWasm {
+  mod: PlinthWasmModule;
+  memory: WebAssembly.Memory;
 }
 
 const WINDOW_W = 1280;
@@ -65,9 +77,9 @@ const FONT_ASSETS: Array<[role: string, url: string]> = [
   ["cjk", "/wasm/fonts/NotoSansSC-Subset.ttf"],
 ];
 
-let wasmBootPromise: Promise<PlinthWasmModule> | null = null;
+let wasmBootPromise: Promise<LoadedPlinthWasm> | null = null;
 
-async function loadPlinthWasm(): Promise<PlinthWasmModule> {
+async function loadPlinthWasm(): Promise<LoadedPlinthWasm> {
   if (wasmBootPromise) return wasmBootPromise;
   wasmBootPromise = (async () => {
     // Runtime dynamic import prevents Next.js / Turbopack from bundling public/ assets at build time.
@@ -76,10 +88,10 @@ async function loadPlinthWasm(): Promise<PlinthWasmModule> {
     ) => Promise<PlinthWasmModule>;
     const wasmResponsePromise = fetch("/wasm/plinth_web_bg.wasm");
     const modPromise = dynamicImport("/wasm/plinth_web.js").then(async (mod) => {
-      await mod.default({ module_or_path: wasmResponsePromise });
-      return mod;
+      const exports = await mod.default({ module_or_path: wasmResponsePromise });
+      return { mod, memory: exports.memory };
     });
-    const [mod, fontBuffers] = await Promise.all([
+    const [{ mod, memory }, fontBuffers] = await Promise.all([
       modPromise,
       Promise.all(
         FONT_ASSETS.map(async ([role, url]) => {
@@ -94,7 +106,7 @@ async function loadPlinthWasm(): Promise<PlinthWasmModule> {
     for (const [role, bytes] of fontBuffers) {
       mod.register_font(role, bytes);
     }
-    return mod;
+    return { mod, memory };
   })();
   return wasmBootPromise;
 }
@@ -106,8 +118,10 @@ interface HeroPlinthWasmProps {
 export function HeroPlinthWasm({ locale }: HeroPlinthWasmProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const appRef = useRef<PlinthWasmInstance | null>(null);
+  const memoryRef = useRef<WebAssembly.Memory | null>(null);
   const rafRef = useRef<number>(0);
   const timerRef = useRef<number>(0);
   const composingRef = useRef(false);
@@ -134,21 +148,29 @@ export function HeroPlinthWasm({ locale }: HeroPlinthWasmProps) {
   }, []);
 
   const paintFrame = useCallback(
-    (app: PlinthWasmInstance) => {
+    (app: PlinthWasmInstance, force = false) => {
       const canvas = canvasRef.current;
-      if (!canvas) return;
-      const pixels = app.paint_rgba();
+      const memory = memoryRef.current;
+      if (!canvas || !memory) return;
+      const changed = app.render_if_dirty();
+      if (!changed && !force) {
+        flushSideEffects(app);
+        return;
+      }
       const pw = app.pixel_width();
       const ph = app.pixel_height();
-      if (pw > 0 && ph > 0 && pixels.length === pw * ph * 4) {
+      const ptr = app.rgba_ptr();
+      const len = app.rgba_len();
+      if (pw > 0 && ph > 0 && ptr !== 0 && len === pw * ph * 4) {
         if (canvas.width !== pw || canvas.height !== ph) {
           canvas.width = pw;
           canvas.height = ph;
+          ctxRef.current = canvas.getContext("2d", { alpha: false });
         }
-        const ctx = canvas.getContext("2d", { alpha: false });
+        const ctx = ctxRef.current ?? (ctxRef.current = canvas.getContext("2d", { alpha: false }));
         if (ctx) {
-          const clamped = new Uint8ClampedArray(pixels);
-          ctx.putImageData(new ImageData(clamped, pw, ph), 0, 0);
+          const view = new Uint8ClampedArray(memory.buffer as ArrayBuffer, ptr, len);
+          ctx.putImageData(new ImageData(view, pw, ph), 0, 0);
         }
       }
       flushSideEffects(app);
@@ -168,43 +190,42 @@ export function HeroPlinthWasm({ locale }: HeroPlinthWasmProps) {
   }, []);
 
   const stepAndSchedule = useCallback(() => {
-    cancelScheduled();
+    rafRef.current = 0;
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = 0;
+    }
     const app = appRef.current;
     if (!app) return;
 
     const wakeMs = app.tick();
-    flushSideEffects(app);
-    if (app.needs_redraw() || wakeMs === 0) {
-      paintFrame(app);
-    }
+    paintFrame(app);
 
     const nextWake = app.needs_redraw() ? 0 : wakeMs;
     if (nextWake === 0) {
       rafRef.current = requestAnimationFrame(stepAndSchedule);
     } else if (nextWake > 0) {
       timerRef.current = window.setTimeout(() => {
-        rafRef.current = requestAnimationFrame(stepAndSchedule);
+        timerRef.current = 0;
+        if (!rafRef.current) {
+          rafRef.current = requestAnimationFrame(stepAndSchedule);
+        }
       }, Math.min(nextWake, 1000));
     }
-  }, [cancelScheduled, flushSideEffects, paintFrame]);
+  }, [paintFrame]);
 
   const scheduleAfterInput = useCallback(() => {
     const app = appRef.current;
     if (!app) return;
-    paintFrame(app);
-    const wakeMs = app.tick();
     flushSideEffects(app);
-    if (app.needs_redraw() || wakeMs >= 0) {
-      cancelScheduled();
-      if (app.needs_redraw() || wakeMs === 0) {
-        rafRef.current = requestAnimationFrame(stepAndSchedule);
-      } else {
-        timerRef.current = window.setTimeout(() => {
-          rafRef.current = requestAnimationFrame(stepAndSchedule);
-        }, Math.min(wakeMs, 1000));
+    if (!rafRef.current) {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = 0;
       }
+      rafRef.current = requestAnimationFrame(stepAndSchedule);
     }
-  }, [cancelScheduled, flushSideEffects, paintFrame, stepAndSchedule]);
+  }, [flushSideEffects, stepAndSchedule]);
 
   useEffect(() => {
     let cancelled = false;
@@ -212,10 +233,11 @@ export function HeroPlinthWasm({ locale }: HeroPlinthWasmProps) {
 
     (async () => {
       try {
-        const mod = await loadPlinthWasm();
+        const { mod, memory } = await loadPlinthWasm();
         if (cancelled) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
+        memoryRef.current = memory;
         instance = new mod.PlinthWasm(WINDOW_W, WINDOW_H, dpr, false, appLocale);
         if (cancelled) {
           instance.free();
@@ -223,7 +245,7 @@ export function HeroPlinthWasm({ locale }: HeroPlinthWasmProps) {
         }
         appRef.current = instance;
         setStatus("ready");
-        paintFrame(instance);
+        paintFrame(instance, true);
         stepAndSchedule();
       } catch (err) {
         if (cancelled) return;

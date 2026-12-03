@@ -95,6 +95,21 @@ impl PlinthWasm {
         self.inner.paint_rgba().to_vec()
     }
 
+    /// 仅当需要重绘时更新内部 RGBA8 像素缓冲，避免空闲帧和无效悬停拷贝整屏像素。
+    pub fn render_if_dirty(&mut self) -> bool {
+        self.inner.render_if_dirty()
+    }
+
+    /// 返回内部 RGBA8 像素缓冲在 Wasm 线性内存中的字节偏移，供 JS 零拷贝构造 `ImageData`。
+    pub fn rgba_ptr(&self) -> *const u8 {
+        self.inner.rgba_ptr()
+    }
+
+    /// 返回内部 RGBA8 像素缓冲的字节长度。
+    pub fn rgba_len(&self) -> usize {
+        self.inner.rgba_len()
+    }
+
     /// 返回当前物理像素宽度。
     pub fn pixel_width(&self) -> u32 {
         self.inner.pixel_width()

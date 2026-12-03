@@ -76,9 +76,21 @@ export class PlinthWasm {
      */
     pointer_up(button: number, x: number, y: number): void;
     /**
+     * 仅当需要重绘时更新内部 RGBA8 像素缓冲，避免空闲帧和无效悬停拷贝整屏像素。
+     */
+    render_if_dirty(): boolean;
+    /**
      * 调整画布逻辑尺寸与设备像素比。
      */
     resize(width: number, height: number, scale: number): void;
+    /**
+     * 返回内部 RGBA8 像素缓冲的字节长度。
+     */
+    rgba_len(): number;
+    /**
+     * 返回内部 RGBA8 像素缓冲在 Wasm 线性内存中的字节偏移，供 JS 零拷贝构造 `ImageData`。
+     */
+    rgba_ptr(): number;
     /**
      * 切换深色或浅色外观。
      */
@@ -138,7 +150,10 @@ export interface InitOutput {
     readonly plinthwasm_pointer_leave: (a: number) => void;
     readonly plinthwasm_pointer_move: (a: number, b: number, c: number) => void;
     readonly plinthwasm_pointer_up: (a: number, b: number, c: number, d: number) => void;
+    readonly plinthwasm_render_if_dirty: (a: number) => number;
     readonly plinthwasm_resize: (a: number, b: number, c: number, d: number) => void;
+    readonly plinthwasm_rgba_len: (a: number) => number;
+    readonly plinthwasm_rgba_ptr: (a: number) => number;
     readonly plinthwasm_set_dark: (a: number, b: number) => void;
     readonly plinthwasm_set_locale: (a: number, b: number, c: number) => void;
     readonly plinthwasm_take_clipboard: (a: number, b: number) => void;
@@ -146,7 +161,7 @@ export interface InitOutput {
     readonly plinthwasm_tick: (a: number) => number;
     readonly plinthwasm_wheel: (a: number, b: number, c: number) => void;
     readonly register_font: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_15211: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_15223: (a: number, b: number, c: number, d: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

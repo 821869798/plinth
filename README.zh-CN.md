@@ -37,7 +37,7 @@
 </p>
 
 <p align="center">
-  <img src="./.github/assets/readme-home.webp" width="100%" alt="Plinth 主页视图：左侧展示 Sound & Acoustics Lab 目录树，主区以叠放纸页文件夹与卡片呈现声学、录音史、乐理与 DSP 笔记。" />
+  <img src="./.github/assets/zh/readme-home.webp" width="100%" alt="Plinth 主页视图：左侧展示「声音与声学工作台」中文目录树，主区以叠放纸页文件夹与卡片呈现声学、录音史、乐理与 DSP 笔记。" />
 </p>
 
 ## 为什么选择 Plinth
@@ -61,7 +61,7 @@
 ### 实时排版写作与 YAML 属性面板
 
 <p align="center">
-  <img src="./.github/assets/readme-write.webp" width="100%" alt="Plinth 实时排版写作视图（Sampling, Nyquist & Aliasing）：顶部为可折叠 YAML 属性面板，下方呈现提示块、LaTeX 数学公式、Mermaid 信号链流程图与 PCM 对比表格。" />
+  <img src="./.github/assets/zh/readme-write.webp" width="100%" alt="Plinth 实时排版写作视图（采样定理、量化噪声与混叠）：顶部为可折叠 YAML 属性面板，下方呈现提示块、LaTeX 数学公式、Mermaid 信号链流程图与 PCM 对比表格。" />
 </p>
 
 在一个安静的单一可编辑排版视图里完成全部写作，无需在源码与预览双栏间反复切屏：
@@ -74,7 +74,7 @@
 ### 极速全文检索与 16 套精致主题
 
 <p align="center">
-  <img src="./.github/assets/readme-search-dark.webp" width="100%" alt="Plinth 深色主题下的 Cmd+P 快速检索弹窗：搜索 Harmonic 跨目录命中声学、律制与乐理笔记，右侧同步预览命中正文。" />
+  <img src="./.github/assets/zh/readme-search-dark.webp" width="100%" alt="Plinth 深色主题下的 Cmd+P 快速检索弹窗：搜索「泛音」跨目录命中声学、律制与乐理笔记，右侧同步预览命中正文。" />
 </p>
 
 - **`⌘P` 全文快速检索**：毫秒级搜索笔记标题与正文内容，右侧实时预览命中笔记正文，一键直达。
@@ -83,7 +83,7 @@
 ### 内置多格式参考资料预览
 
 <p align="center">
-  <img src="./.github/assets/readme-reference.webp" width="100%" alt="Plinth 内置交互式 JSON 结构图预览：studio-rig-routing.json 展示录音棚时钟、话放、合成器与监听路由节点图。" />
+  <img src="./.github/assets/zh/readme-reference.webp" width="100%" alt="Plinth 内置交互式 JSON 结构图预览：studio-rig-routing.json 展示录音棚时钟、话放、合成器与监听路由节点图。" />
 </p>
 
 把调研资料和原始数据直接放在笔记文件夹中，无需频繁切换外部软件：
@@ -127,7 +127,7 @@
 - **Windows** — x64 用户推荐运行 setup 安装程序。发行页也提供 MSI 和便携 ZIP。
 - **Linux** — 可选 x86_64 AppImage，或按发行版选择 deb、RPM、Arch 独立安装包。deb 要求 glibc 2.39 或更新版本。
 
-当前安装包的签名状态见发行说明。启动 Plinth 后选「打开目录」，打开现有 `.md` 或新建笔记。保存后可直接从原目录再次打开。也可以直接打开或复制[示例工作区（Sound & Acoustics Lab）](./docs/public/example)到任意本地目录，试用声学长文、录音设备史、乐理分析、Rust DSP 代码、SVG 波谱图、JSON 路由图与 31 段房间实测 CSV 表格。
+当前安装包的签名状态见发行说明。启动 Plinth 后选「打开目录」，打开现有 `.md` 或新建笔记。保存后可直接从原目录再次打开。也可以直接打开或复制[中文示例工作区（声音与声学工作台）](./docs/public/example-zh)到任意本地目录，试用声学长文、录音设备史、乐理分析、Rust DSP 代码、SVG 波谱图、JSON 路由图与 31 段房间实测 CSV 表格。
 
 联网设置和提交反馈前的脱敏说明见[隐私与反馈](./docs/public/privacy.zh-CN.md)。
 

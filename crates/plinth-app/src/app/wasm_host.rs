@@ -130,6 +130,31 @@ impl WebApp {
         &self.rgba
     }
 
+    /// 仅在画面存在脏区（或尚未生成帧缓冲）时重绘并更新内部 RGBA8 缓冲。
+    pub fn render_if_dirty(&mut self) -> bool {
+        self.sync_new_markdown_preview();
+        if !self.app.frame.dirty && !self.rgba.is_empty() {
+            return false;
+        }
+        self.app.redraw();
+        if let Some(renderer) = &self.app.frame.renderer
+            && let Some(image) = renderer.image()
+        {
+            image.write_rgba(&mut self.rgba);
+        }
+        true
+    }
+
+    /// 返回内部 RGBA8 像素缓冲在 Wasm 线性内存中的只读起始指针。
+    pub fn rgba_ptr(&self) -> *const u8 {
+        self.rgba.as_ptr()
+    }
+
+    /// 返回内部 RGBA8 像素缓冲的字节长度。
+    pub fn rgba_len(&self) -> usize {
+        self.rgba.len()
+    }
+
     /// 返回当前离屏缓冲的物理像素宽度。
     pub fn pixel_width(&self) -> u32 {
         self.app
