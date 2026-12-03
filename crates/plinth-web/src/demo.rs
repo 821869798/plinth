@@ -75,9 +75,7 @@ pub fn seed_demo_workspace(locale: &str) -> (&'static str, &'static str) {
             ),
             (
                 "声学与波谱/STFT 与语谱图窗函数.md",
-                include_bytes!(
-                    "../../../docs/public/example-zh/声学与波谱/STFT 与语谱图窗函数.md"
-                ),
+                include_bytes!("../../../docs/public/example-zh/声学与波谱/STFT 与语谱图窗函数.md"),
             ),
             (
                 "声学与波谱/响度标准与 LUFS 演进.md",
@@ -117,9 +115,7 @@ pub fn seed_demo_workspace(locale: &str) -> (&'static str, &'static str) {
             ),
             (
                 "乐理与和声/中古调式与模态互换.md",
-                include_bytes!(
-                    "../../../docs/public/example-zh/乐理与和声/中古调式与模态互换.md"
-                ),
+                include_bytes!("../../../docs/public/example-zh/乐理与和声/中古调式与模态互换.md"),
             ),
             (
                 "乐理与和声/微时差、Swing 与律动物理.md",
