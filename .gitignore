@@ -3,12 +3,7 @@
 samples/
 .DS_Store
 release/out/
-/docs/*
-!/docs/public/
-!/docs/ai-attribution.md
-!/docs/workspace-spec.md
-!/docs/AGENT_INSTALL.md
-!/docs/richtext-coverage-matrix.md
+/docs/local/
 .idea/
 .plinth/
 /references/

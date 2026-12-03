@@ -1,6 +1,6 @@
 //! 工作区 `.plinth/` 目录布局、安全路径归一化和本机写锁。
 //!
-//! 规范见 `docs/workspace-spec.md`：`.md` 正文保持纯净，工作区数据按共享配置（`config.json`）、
+//! 规范见 `docs/specs/workspace-spec.md`：`.md` 正文保持纯净，工作区数据按共享配置（`config.json`）、
 //! 按文档分片的伴生归属数据（`attribution/`）和可丢弃本机缓存（`cache/`）三层物理隔离；
 //! 进程间并发写锁保存在本机状态目录的 `locks/` 中，不写入工作区目录。
 

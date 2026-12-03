@@ -127,9 +127,9 @@ Choose an installer from the [latest release](https://github.com/Loosand/plinth/
 - **Windows** — Choose the x64 setup executable for a per-user installation. The release also offers MSI and portable ZIP packages.
 - **Linux** — Choose the x86_64 AppImage or use the deb, RPM, or standalone Arch package for your distribution. The deb requires glibc 2.39 or later.
 
-See the release notes for the signing status of the current downloads. Open Plinth, choose **Open Folder**, then open an existing `.md` file or create a note. Save it and reopen it from the same folder. You can also copy the files in the [example workspace](./docs/public/example) into a local folder to try properties, links, and reference previews.
+See the release notes for the signing status of the current downloads. Open Plinth, choose **Open Folder**, then open an existing `.md` file or create a note. Save it and reopen it from the same folder. You can also copy the files in the [example workspace](./examples/workspace) into a local folder to try properties, links, and reference previews.
 
-See [privacy and feedback](./docs/public/privacy.md) for network settings and what to share when reporting a problem.
+See [privacy and feedback](./docs/privacy.md) for network settings and what to share when reporting a problem.
 
 ### Build & Run from Source
 

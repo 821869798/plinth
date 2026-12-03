@@ -98,7 +98,7 @@ When publishing a stable release, set it as the latest release to make its appca
 installed clients. Each appcast points to the installer under
 `https://github.com/Loosand/plinth/releases/download/v<version>/<file name>`.
 
-The app bundles [English](../docs/public/changelog.md) and [Simplified Chinese](../docs/public/changelog.zh-CN.md)
+The app bundles [English](../CHANGELOG.md) and [Simplified Chinese](../CHANGELOG.zh-CN.md)
 release notes. Add a `## <version> · <date>` heading and an entry in each language before tagging.
 The in-app browser link points to the full GitHub release history.
 

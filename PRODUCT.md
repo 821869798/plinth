@@ -1,54 +1,40 @@
-# Plinth 产品蓝图
+# Plinth Product Blueprint
 
-定义 Plinth **做什么**与**不做什么**。具体实现与排期在各阶段另定。
+English | [简体中文](./PRODUCT.zh-CN.md)
 
-## 定位
+A local-first, native Rust Markdown writing and personal knowledge workspace.
 
-本地优先、Rust 原生渲染的 Markdown 写作与个人知识工作区。不做万金油，只把纯文本写作与长期思考做到极致。
+## Core Principles
 
-## 核心原则
+- **Plain text as single source of truth**: Clean `.md` files; content state stored in or derived live from text; configs and metadata externalized and resilient to external edits.
+- **Semantics over styling**: Restrained defaults, focus on writing.
+- **Transparent rules, immediate feedback**: Predictable WYSIWYG, no black-box heuristics.
+- **Speed and reliability first**: Instant launch, responsive typing, CJK-friendly, zero data loss, scales cleanly.
+- **Human thinking sovereignty**: Assist thought, never replace it.
 
-- **文件优先于应用**：本地 `.md` 文件是唯一事实来源，无账号墙、无专有数据库、无云端锁定，任何工具随时可读可改。
-- **思考优先于装饰**：语义与呈现分离，写的时候只管表达，拒绝局部内联排版恋物癖。
-- **克制即风格**：用一以贯之的约束减少用户决策成本，默认即可直接投入严肃写作。
-- **内容与元信息解耦**：正文 `.md` 保持纯净；主题、字体与附加元信息外置在独立配置层，不污染正文。
-- **少藏状态，重可推导**：凡属内容本身的状态，优先显式存于文本或由文本实时推导；确需外置的附加信息必须耐受复制与外部编辑，避免制造一改就错位的脆弱隐藏状态。
-- **规则透明，即时反馈**：用清晰的语法规则配合输入时的即时视觉反馈建立稳定预期，而非依赖不透明的黑箱猜测。
-- **速度与信任感优先**：秒开、跟手输入、中文友好、不丢数据、规模增长不劣化。
-- **人类保持思考主权**：工具辅助思考与回顾，不替代人思考。
+## What We Build
 
-## 做什么
+- **Real filesystem**: Plain folders on disk, compatible with cloud drives, Git, external editors, and AI tools.
+- **WYSIWYG Markdown**: Single-view live typesetting with callouts, tables, LaTeX, Mermaid, YAML properties, `[[WikiLink]]`, CJK IME, and high-fidelity paste.
+- **Lightweight organization & search**: Millisecond full-text search; filtering, sorting, view switching, and plain `.md` templates via YAML properties, timelines, and backlinks.
+- **Local reference previews**: Read-only previews for images, SVG, PDF, `docx`, `xlsx`/`csv`, and JSON.
+- **Two-tier themes & typography**: Curated default and classic themes out of the box; deeper styling via open config directories.
+- **External AI channel & attribution**: File-based and headless CLI collaboration, with visual distinction between human writing, AI assistance, and external quotes.
 
-- **真实文件系统**：目录即磁盘文件夹，兼容系统云盘、Git 与其他外部编辑器 / AI 工具混用。
-- **Markdown 实时排版写作**：单一视图所见即所得，保存标准 Markdown；支持常见知识表达（提示块、表格、LaTeX、Mermaid、YAML 属性、`[[WikiLink]]` 双链）及中文 IME 与高保真粘贴。
-- **极速检索与参考资料在场**：毫秒级全文检索，并内置常见本地参考文件（图片、SVG、PDF、`docx`、`xlsx`/`csv`、JSON）的只读预览。
-- **双层主题与字体体系**：
-  - 官方提供少而精的标准主题与字体组合，绝不滥竽充数；可包含少数有态度的经典复古皮肤（内核仍为纯净 Markdown，不抄袭现役同行设计）。
-  - 其余样式与字体定制交给开放配置目录与社区扩展，官方不把精力消耗在无止境的外观定制上。
-- **面向外部 AI 的轻量通道与创作归属**：
-  - 外部 AI 始终可直接读写本地 `.md`；同时提供可选的轻量 CLI 与使用说明，复用核心引擎支持结构化读写、双链维护与防并发覆盖。
-  - 结合外部协作与归属机制，支持在界面中直观区分人类书写、AI 协助与外部摘录（具体实现另定；前提是正文零污染，且耐受外部工具修改）。
+## What We Don't Build
 
-## 纯文本组织策略
+- Accounts, proprietary formats, or cloud lock-in.
+- Relational databases, team permissions, or multiplayer editing.
+- Per-span styling overrides or bloated toolbars outside Markdown semantics.
+- Handwriting, infinite whiteboards, heavy PDF annotation, or task calendars.
+- Heavy plugin setups or upfront configuration.
+- Built-in chat panes, intrusive AI buttons, or pop-up ghostwriting.
 
-针对纯文本“扁平沉默、强依赖个人方法论”的短板，只吸收结构化视图的高性价比能力，不背重型数据库包袱：
+## Scope & Decision Rules
 
-- **属性即轻视图**：基于标准 YAML 属性提供目录级轻量筛选、排序与卡片/列表切换，无需插件或查询脚本即可让文件夹“活”起来。
-- **多维隐形入口**：在目录与全文检索之外，通过时间维度（最近编辑/时间线）与反链关联让旧笔记自然浮现，降低对层级分类记忆的依赖。
-- **轻模板托底，不强制绑手**：新建默认保持零摩擦空白页，同时支持纯 `.md` 模板与属性预设，帮没有固定方法论的用户平滑上手。
-- **视图永不反客为主**：所有筛选、列表与关联视图仅作为磁盘 `.md` 文件的派生投影，不引入强制 Schema、跨表计算公式或专有查询语言。
+Universal product capabilities are welcome; specific personal methodologies (GTD, Zettelkasten, project management) are not built into core. Every new feature must satisfy all four:
 
-## 不做什么
-
-- 不做账号体系、专有存储格式与云端锁定。
-- 不做多维关系数据库、团队权限、多人实时协同等办公套件功能。
-- 不做脱离 Markdown 语义的局部字号/颜色/页边距微调与臃肿工具栏。
-- 不做手写绘图、无限矢量白板、重型 PDF 标注引擎、日程待办等跨流派缝合。
-- 不依赖复杂插件与前期重度配置才能正常写作。
-- 不做内置聊天框、满屏 AI 按钮、侵略性弹窗代写与制造“虚假产出”的 AI 功能。
-
-## 产品协议与需求裁决
-
-- **前置对齐使用协议**：通过精炼的示例工作区与清晰的默认交互，让用户在首次打开时即理解核心约定（纯文本、语义排版、轻属性管理），靠共识减少摩擦，而非靠堆功能迎合所有惯性。
-- **区分协议摩擦与基建缺口**：面对外部反馈，先判断是其他工具使用惯性带来的预期偏差（应守住边界并持续传达协议），还是核心用户在真实写作中频繁受阻（说明基建未托住协议，应果断补齐基建）。
-- **需求准入四问**：新需求必须同时满足——不破坏 `.md` 纯净度、不增加启动与输入摩擦、属于核心写作场景、无法更优雅地交给外部工具或配置层解决。
+1. Preserves `.md` purity;
+2. Adds no startup or typing friction;
+3. Is a universal core capability, not a specific methodology;
+4. Cannot be solved more cleanly by external tools or configuration.

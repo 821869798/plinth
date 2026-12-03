@@ -273,12 +273,12 @@ function parseChangelogMarkdown(raw: string): ChangelogEntry[] {
 }
 
 export function getChangelog(locale: Locale, maxVersion?: string): ChangelogEntry[] {
-  const filename = locale === "zh-CN" ? "changelog.zh-CN.md" : "changelog.md";
+  const filename = locale === "zh-CN" ? "CHANGELOG.zh-CN.md" : "CHANGELOG.md";
   let entries = FALLBACK_CHANGELOG[locale];
 
   const candidatePaths = [
-    resolve(process.cwd(), "..", "docs", "public", filename),
-    resolve(process.cwd(), "docs", "public", filename),
+    resolve(process.cwd(), "..", filename),
+    resolve(process.cwd(), filename),
   ];
 
   for (const filePath of candidatePaths) {

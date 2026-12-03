@@ -1,6 +1,6 @@
 //! AI 归属 sidecar（`.plinth/attribution/<doc-id>.json`）与本机基线缓存的持久化。
 //!
-//! JSON 格式对齐 `docs/workspace-spec.md` 与 `Agent Trace` 语义，读写过程限制单文件体积，
+//! JSON 格式对齐 `docs/specs/workspace-spec.md` 与 `Agent Trace` 语义，读写过程限制单文件体积，
 //! 解析失败或越界一律静默降级返回 `None`，绝不阻断正常打开或编辑 `.md` 文档。
 
 use std::io::ErrorKind;

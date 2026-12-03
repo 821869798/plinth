@@ -99,7 +99,7 @@ body:
         Optional. Preview screenshots and attachments before posting. For a crash, include the
         version, operating system, and a short reviewed excerpt if it helps. Remove usernames,
         private file paths, document content, remote host names, tokens, and credentials. Avoid
-        attaching the entire crash log or workspace. See docs/public/privacy.md in this repository.
+        attaching the entire crash log or workspace. See docs/privacy.md in this repository.
     validations:
       required: false
   - type: checkboxes
