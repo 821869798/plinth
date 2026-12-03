@@ -50,6 +50,7 @@ pub(crate) fn wget() -> Command {
 /// 本机的 `curl` 是否认得 `--ssl-revoke-best-effort`（7.70 起才有），只试一次。
 #[cfg(windows)]
 fn revoke_best_effort() -> bool {
+    use std::process::Stdio;
     static KNOWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *KNOWN.get_or_init(|| {
         command("curl")

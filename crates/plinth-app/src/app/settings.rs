@@ -26,6 +26,7 @@ pub enum DefaultMarkdownStatus {
     Default,
     #[default]
     Available,
+    #[allow(dead_code)]
     Unavailable,
 }
 

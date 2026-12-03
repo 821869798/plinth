@@ -24,10 +24,10 @@ pub fn seed_demo_workspace(locale: &str) -> (&'static str, &'static str) {
         "/workspace/.plinth/attribution",
         "/workspace/.plinth/cache/baselines",
     ] {
-        let _ = plinth_backend::vfs::seed_dir(dir);
+        plinth_backend::vfs::seed_dir(dir);
     }
 
-    let _ = plinth_backend::vfs::seed_file(
+    plinth_backend::vfs::seed_file(
         "/workspace/.plinth/config.json",
         br#"{
   "version": 1,
@@ -75,7 +75,7 @@ plinth-cli write \"Agent Collaboration.md\" --expect-rev 4 --agent claude-code\n
         )
     };
 
-    let _ = plinth_backend::vfs::seed_file(
+    plinth_backend::vfs::seed_file(
         "/workspace/Agent Collaboration.md",
         collab_doc.as_bytes(),
     );
@@ -131,7 +131,7 @@ Plinth enforces clean-body provenance: Markdown notes stay 100% portable plain t
 | `.plinth/attribution/<doc-id>.json` | Agent Trace provenance spans | Yes |\n\
 | `.plinth/cache/baselines/` | Local diff baseline cache | No |\n"
     };
-    let _ = plinth_backend::vfs::seed_file(
+    plinth_backend::vfs::seed_file(
         "/workspace/Architecture/Workspace Spec.md",
         spec_doc.as_bytes(),
     );
@@ -145,7 +145,7 @@ Plinth enforces clean-body provenance: Markdown notes stay 100% portable plain t
 Garish background highlights clash with Markdown `==mark==` syntax and turn long-form writing into visual clutter.\n\n\
 Inspired by iA Writer Authorship, Plinth softly dims AI-contributed prose while keeping human revisions at full ink contrast.\n"
     };
-    let _ = plinth_backend::vfs::seed_file(
+    plinth_backend::vfs::seed_file(
         "/workspace/Essays/Human-AI Co-Authoring.md",
         essay_doc.as_bytes(),
     );
@@ -165,7 +165,7 @@ $$\n\
 $$\n\n\
 Epidemic growth begins whenever the basic reproduction number satisfies $R_0 = \\beta / \\gamma > 1$.\n"
     };
-    let _ = plinth_backend::vfs::seed_file(
+    plinth_backend::vfs::seed_file(
         "/workspace/Research/SIR Epidemic Modeling.md",
         research_doc.as_bytes(),
     );
