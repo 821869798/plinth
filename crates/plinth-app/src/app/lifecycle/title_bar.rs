@@ -50,7 +50,7 @@ impl App {
     /// 按配置决定是否由应用绘制标题栏，并相应地打开或关闭系统的边框和标题栏。
     pub(in crate::app) fn sync_title_bar(&mut self) {
         self.window.controls = !self.settings.standalone
-            && !cfg!(target_os = "macos")
+            && !cfg!(any(target_os = "macos", target_arch = "wasm32"))
             && self.config.ui_native_title_bar != Some(true);
         if let Some(window) = &self.window.handle {
             window.set_decorations(!self.window.controls);

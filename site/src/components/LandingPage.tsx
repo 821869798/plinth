@@ -18,7 +18,7 @@ export function LandingPage({ locale }: { locale: Locale }) {
 
       <main>
         {/* 1. Hero + Interactive Plinth Desktop Simulator */}
-        <section className="mx-auto max-w-[1160px] px-5 pt-12 pb-20 sm:px-8 sm:pt-16 sm:pb-24">
+        <section className="mx-auto max-w-[1344px] px-5 pt-12 pb-20 sm:px-8 sm:pt-16 sm:pb-24">
           <div className="mb-10 flex flex-col justify-between gap-6 md:flex-row md:items-end">
             <div>
               <div className="mb-5 flex items-center gap-3">
@@ -95,10 +95,6 @@ export function LandingPage({ locale }: { locale: Locale }) {
           </div>
 
           <HeroPlinthWasm locale={locale} />
-
-          <p className="mt-3 text-center text-[12px] text-[#8E8E93]">
-            {content.hero.simulatorHint}
-          </p>
         </section>
 
         {/* 2. Real 2x Retina App Captures */}

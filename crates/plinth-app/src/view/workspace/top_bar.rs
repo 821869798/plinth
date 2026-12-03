@@ -134,6 +134,16 @@ fn draw_workspace_history(app: &mut App, frame: &mut Frame<'_>) {
 /// 关掉窗口。终端面板在右边时按钮落在它的标签栏上。
 pub(in crate::view) fn draw_window_controls(app: &App, frame: &mut Frame<'_>) {
     use crate::app::WindowControl;
+    #[cfg(target_arch = "wasm32")]
+    {
+        let lights = [0xFF5F57, 0xFEBC2E, 0x28C840];
+        let y = ISLAND_MARGIN + (TOP_BAR - 12.0) / 2.0;
+        for (i, color) in lights.into_iter().enumerate() {
+            let x = TRAFFIC_LIGHT_LEFT + i as f32 * 23.0 + 1.0;
+            let circle = Rect::new(x, y, 12.0, 12.0);
+            frame.rect_clipped(circle, Color::hex(color), 6.0, circle);
+        }
+    }
     if app.layout.controls.w <= 0.0 {
         return;
     }

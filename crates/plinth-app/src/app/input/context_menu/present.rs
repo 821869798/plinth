@@ -305,6 +305,7 @@ impl App {
                     MenuEntry::Item(MenuCommand::NewFolder, true),
                     MenuEntry::Item(MenuCommand::NewFile, true),
                     MenuEntry::Separator,
+                    MenuEntry::Item(MenuCommand::NotebookSettings, true),
                     MenuEntry::Item(MenuCommand::NotebookCloseWindow, true),
                 ]);
                 menu

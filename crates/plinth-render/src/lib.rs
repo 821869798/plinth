@@ -730,7 +730,7 @@ impl Renderer {
             });
         };
 
-        let mut collected_carets = Vec::new();
+        let mut collected_carets: Vec<CaretOverlay> = Vec::new();
         let zoom = self.zoom;
         let caret_visible = self.caret_visible;
         let present = match &mut self.target {

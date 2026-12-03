@@ -1,6 +1,5 @@
 "use client";
 
-import { Settings2Icon, SparklesIcon, SunMoonIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Locale } from "@/lib/content";
 
@@ -40,7 +39,9 @@ interface PlinthWasmInstance {
 }
 
 interface PlinthWasmModule {
-  default(module_or_path?: { module_or_path: string }): Promise<unknown>;
+  default(
+    module_or_path?: { module_or_path: string | Response | Promise<Response> }
+  ): Promise<unknown>;
   register_font(role: string, bytes: Uint8Array): void;
   PlinthWasm: new (
     width: number,
@@ -51,11 +52,8 @@ interface PlinthWasmModule {
   ) => PlinthWasmInstance;
 }
 
-const DEFAULT_W = 1096;
-const DEFAULT_H = 664;
-const MIN_W = 720;
-const MIN_H = 500;
-const MAX_H = 820;
+const WINDOW_W = 1280;
+const WINDOW_H = 820;
 
 const FONT_ASSETS: Array<[role: string, url: string]> = [
   ["ui", "/wasm/fonts/Inter-Regular.ttf"],
@@ -76,8 +74,13 @@ async function loadPlinthWasm(): Promise<PlinthWasmModule> {
     const dynamicImport = new Function("u", "return import(u)") as (
       url: string
     ) => Promise<PlinthWasmModule>;
+    const wasmResponsePromise = fetch("/wasm/plinth_web_bg.wasm");
+    const modPromise = dynamicImport("/wasm/plinth_web.js").then(async (mod) => {
+      await mod.default({ module_or_path: wasmResponsePromise });
+      return mod;
+    });
     const [mod, fontBuffers] = await Promise.all([
-      dynamicImport("/wasm/plinth_web.js"),
+      modPromise,
       Promise.all(
         FONT_ASSETS.map(async ([role, url]) => {
           const res = await fetch(url);
@@ -88,7 +91,6 @@ async function loadPlinthWasm(): Promise<PlinthWasmModule> {
         })
       ),
     ]);
-    await mod.default({ module_or_path: "/wasm/plinth_web_bg.wasm" });
     for (const [role, bytes] of fontBuffers) {
       mod.register_font(role, bytes);
     }
@@ -102,7 +104,7 @@ interface HeroPlinthWasmProps {
 }
 
 export function HeroPlinthWasm({ locale }: HeroPlinthWasmProps) {
-  const stageRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const appRef = useRef<PlinthWasmInstance | null>(null);
@@ -112,10 +114,7 @@ export function HeroPlinthWasm({ locale }: HeroPlinthWasmProps) {
 
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState<string>("");
-  const [dark, setDark] = useState(false);
-  const [customWidth, setCustomWidth] = useState<number | null>(null);
-  const [customHeight, setCustomHeight] = useState<number>(DEFAULT_H);
-  const [draggingEdge, setDraggingEdge] = useState<"left" | "right" | "bottom" | null>(null);
+  const [scale, setScale] = useState(1);
 
   const appLocale = locale;
   const isZh = locale === "zh-CN";
@@ -215,12 +214,9 @@ export function HeroPlinthWasm({ locale }: HeroPlinthWasmProps) {
       try {
         const mod = await loadPlinthWasm();
         if (cancelled) return;
-        const stage = stageRef.current;
-        const width = Math.max(MIN_W, Math.round(stage?.clientWidth || DEFAULT_W));
-        const height = Math.max(MIN_H, Math.round(stage?.clientHeight || DEFAULT_H));
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-        instance = new mod.PlinthWasm(width, height, dpr, false, appLocale);
+        instance = new mod.PlinthWasm(WINDOW_W, WINDOW_H, dpr, false, appLocale);
         if (cancelled) {
           instance.free();
           return;
@@ -246,23 +242,21 @@ export function HeroPlinthWasm({ locale }: HeroPlinthWasmProps) {
     };
   }, [appLocale, cancelScheduled, paintFrame, stepAndSchedule]);
 
-  // Sync container resize with Wasm offscreen buffer
+  // Proportionally scale the 1280x820 window to fit narrower viewports (Winc.si style)
   useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    const ro = new ResizeObserver((entries) => {
-      const app = appRef.current;
-      const entry = entries[0];
-      if (!app || !entry) return;
-      const width = Math.max(360, Math.round(entry.contentRect.width));
-      const height = Math.max(360, Math.round(entry.contentRect.height));
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      app.resize(width, height, dpr);
-      paintFrame(app);
-    });
-    ro.observe(stage);
+    const box = boxRef.current;
+    if (!box) return;
+    const fit = () => {
+      const w = box.clientWidth;
+      if (w > 0) {
+        setScale(Math.min(1, Math.max(w / WINDOW_W, 0.5)));
+      }
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
     return () => ro.disconnect();
-  }, [paintFrame]);
+  }, []);
 
   // Non-passive wheel listener so scrolling inside Plinth doesn't scroll the host landing page
   useEffect(() => {
@@ -285,154 +279,32 @@ export function HeroPlinthWasm({ locale }: HeroPlinthWasmProps) {
     const canvas = canvasRef.current;
     if (!canvas) return [0, 0];
     const rect = canvas.getBoundingClientRect();
-    return [clientX - rect.left, clientY - rect.top];
-  };
-
-  const startResize = (
-    edge: "left" | "right" | "bottom",
-    startClientX: number,
-    startClientY: number
-  ) => {
-    const startW = customWidth ?? stageRef.current?.clientWidth ?? DEFAULT_W;
-    const startH = customHeight;
-    setDraggingEdge(edge);
-
-    const onMove = (ev: PointerEvent) => {
-      if (edge === "bottom") {
-        const nextH = Math.max(MIN_H, Math.min(MAX_H, startH + (ev.clientY - startClientY)));
-        setCustomHeight(Math.round(nextH));
-        return;
-      }
-      const dx = edge === "right" ? ev.clientX - startClientX : startClientX - ev.clientX;
-      const maxW = stageRef.current?.parentElement?.clientWidth ?? DEFAULT_W;
-      const nextW = Math.max(MIN_W, Math.min(maxW, startW + dx * 2));
-      setCustomWidth(Math.round(nextW));
-    };
-
-    const onUp = () => {
-      setDraggingEdge(null);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-  };
-
-  const resetFrameSize = () => {
-    setCustomWidth(null);
-    setCustomHeight(DEFAULT_H);
-  };
-
-  const handleOpenAgentConnector = () => {
-    const app = appRef.current;
-    if (!app) return;
-    app.open_settings_agent();
-    scheduleAfterInput();
-    inputRef.current?.focus({ preventScroll: true });
-  };
-
-  const handleToggleDark = () => {
-    const app = appRef.current;
-    if (!app) return;
-    const next = !dark;
-    setDark(next);
-    app.set_dark(next);
-    scheduleAfterInput();
+    const scaleX = rect.width > 0 ? WINDOW_W / rect.width : 1;
+    const scaleY = rect.height > 0 ? WINDOW_H / rect.height : 1;
+    return [(clientX - rect.left) * scaleX, (clientY - rect.top) * scaleY];
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1128px]">
-      {/* Live Wasm Status & Quick Action Bar */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1 text-[12px] text-[#5C6674]">
-        <div className="inline-flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DDE4EE] bg-white/85 px-2.5 py-1 font-medium text-[#2A3342] shadow-xs">
-            <span
-              className={`size-2 rounded-full ${
-                status === "ready"
-                  ? "bg-[#22C55E]"
-                  : status === "error"
-                    ? "bg-[#EF4444]"
-                    : "animate-pulse bg-[#F59E0B]"
-              }`}
-            />
-            {isZh
-              ? status === "ready"
-                ? "Rust 引擎实时运行中 · WebAssembly"
-                : status === "error"
-                  ? "WebAssembly 加载失败"
-                  : "正在初始化 Rust + WebAssembly 画布…"
-              : status === "ready"
-                ? "Live Rust App · Running in WebAssembly"
-                : status === "error"
-                  ? "Failed to load WebAssembly preview"
-                  : "Booting Rust + WebAssembly canvas…"}
-          </span>
-          <span className="hidden text-[#7A8494] sm:inline">
-            {isZh
-              ? "可直接在画布内编辑文本、切换笔记、拖动边缘缩放"
-              : "Click to edit notes, switch files, or drag window edges to resize"}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={status !== "ready"}
-            onClick={handleOpenAgentConnector}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3 py-1 text-[12px] font-medium text-[#1E293B] shadow-xs transition hover:border-[#94A3B8] hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Settings2Icon className="size-3.5 text-[#3B82F6]" />
-            {isZh ? "打开「连接 Agent」设置" : "Open Agent Connector"}
-          </button>
-          <button
-            type="button"
-            disabled={status !== "ready"}
-            onClick={handleToggleDark}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3 py-1 text-[12px] font-medium text-[#1E293B] shadow-xs transition hover:border-[#94A3B8] hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <SunMoonIcon className="size-3.5 text-[#64748B]" />
-            {isZh ? (dark ? "浅色外观" : "深色外观") : dark ? "Light" : "Dark"}
-          </button>
-        </div>
-      </div>
-
-      {/* Resizable Showcase Window */}
+    <div ref={boxRef} className="relative flex w-full flex-col items-center">
+      {/* Proportionally Scaled 1280x820 Genuine Native Wasm Frame */}
       <div
-        ref={stageRef}
         style={{
-          width: customWidth ? `${customWidth}px` : "100%",
-          maxWidth: DEFAULT_W,
-          height: customHeight,
+          width: `${WINDOW_W * scale}px`,
+          maxWidth: "100%",
+          height: `${WINDOW_H * scale}px`,
+          borderRadius: `${14 * scale}px`,
         }}
-        className={`group/stage relative mx-auto w-full select-none outline-none ${
-          draggingEdge ? "" : "transition-[width,height] duration-150"
-        }`}
+        className="relative mx-auto overflow-hidden select-none shadow-[0_0_0_1px_rgba(0,0,0,0.08),0_32px_80px_-24px_rgba(17,17,19,0.28)]"
       >
-        {/* Tactile Edge Resize Handles */}
-        <button
-          type="button"
-          aria-label="Resize left edge"
-          onPointerDown={(e) => startResize("left", e.clientX, e.clientY)}
-          onDoubleClick={resetFrameSize}
-          className="absolute top-1/2 -left-4 z-20 hidden h-12 w-1.5 -translate-y-1/2 cursor-ew-resize rounded-full bg-black/15 opacity-0 transition-opacity hover:bg-[#4183C4] group-hover/stage:opacity-100 md:block"
-        />
-        <button
-          type="button"
-          aria-label="Resize right edge"
-          onPointerDown={(e) => startResize("right", e.clientX, e.clientY)}
-          onDoubleClick={resetFrameSize}
-          className="absolute top-1/2 -right-4 z-20 hidden h-12 w-1.5 -translate-y-1/2 cursor-ew-resize rounded-full bg-black/15 opacity-0 transition-opacity hover:bg-[#4183C4] group-hover/stage:opacity-100 md:block"
-        />
-        <button
-          type="button"
-          aria-label="Resize bottom edge"
-          onPointerDown={(e) => startResize("bottom", e.clientX, e.clientY)}
-          onDoubleClick={resetFrameSize}
-          className="absolute -bottom-3.5 left-1/2 z-20 hidden h-1.5 w-14 -translate-x-1/2 cursor-ns-resize rounded-full bg-black/15 opacity-0 transition-opacity hover:bg-[#4183C4] group-hover/stage:opacity-100 md:block"
-        />
-
-        {/* Hidden textarea capturing keyboard shortcuts, CJK IME composition & paste */}
+        <div
+          style={{
+            width: `${WINDOW_W}px`,
+            height: `${WINDOW_H}px`,
+            transform: `scale(${scale})`,
+            transformOrigin: "top left",
+          }}
+          className="absolute top-0 left-0 overflow-hidden rounded-[14px] border border-[#DCDFE4] bg-[#F5F5F7]"
+        >
         <textarea
           ref={inputRef}
           aria-label={isZh ? "Plinth 编辑器键盘与输入法桥接" : "Plinth editor input"}
@@ -500,12 +372,6 @@ export function HeroPlinthWasm({ locale }: HeroPlinthWasmProps) {
           className="pointer-events-none absolute top-4 left-4 z-0 size-1 opacity-0"
         />
 
-        {/* Genuine Native Wasm Frame */}
-        <div
-          className={`relative size-full overflow-hidden rounded-[15px] border shadow-[0_28px_70px_-12px_rgba(17,17,19,0.22),0_4px_16px_rgba(17,17,19,0.06)] ${
-            dark ? "border-[#2D3139] bg-[#16191D]" : "border-[#DCDFE4] bg-[#F5F5F7]"
-          }`}
-        >
           <canvas
             ref={canvasRef}
             onPointerMove={(e) => {
@@ -545,28 +411,15 @@ export function HeroPlinthWasm({ locale }: HeroPlinthWasmProps) {
           />
 
           {status !== "ready" && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#F6F7F9]/95 p-6 text-center backdrop-blur-xs">
-              <div className="inline-flex size-10 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
-                <SparklesIcon className="size-5 text-[#3B82F6]" />
-              </div>
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#F5F5F7]">
               {status === "loading" ? (
-                <>
-                  <p className="text-[14px] font-medium text-[#1E293B]">
-                    {isZh ? "正在浏览器中启动真正的 Plinth 应用…" : "Booting real Plinth Rust app in your browser…"}
-                  </p>
-                  <p className="max-w-md text-[12px] text-[#64748B]">
-                    {isZh
-                      ? "正在加载 WebAssembly 二进制与 Inter / JetBrains Mono / 思源黑体字形资源。"
-                      : "Loading WebAssembly binary and Inter / JetBrains Mono / Noto Sans SC glyphs."}
-                  </p>
-                </>
+                <span className="text-[13px] tracking-[0.01em] text-[#8E8E93]">
+                  loading...
+                </span>
               ) : (
-                <>
-                  <p className="text-[14px] font-medium text-[#B91C1C]">
-                    {isZh ? "浏览器预览加载失败" : "Browser preview failed to initialize"}
-                  </p>
-                  <p className="max-w-md font-mono text-[12px] text-[#64748B]">{errorMessage}</p>
-                </>
+                <span className="max-w-md px-6 text-center font-mono text-[12px] text-[#8E8E93]">
+                  {errorMessage}
+                </span>
               )}
             </div>
           )}

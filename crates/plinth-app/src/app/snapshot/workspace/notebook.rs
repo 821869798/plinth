@@ -302,9 +302,14 @@ fn notebook_menu_has_a_full_width_trigger_and_a_single_workspace_path_row() {
             ..
         }
     ));
+    assert!(super::menu_commands(&app).contains(&(MenuCommand::NotebookSettings, true)));
     assert!(super::menu_commands(&app).contains(&(MenuCommand::NotebookTypora, true)));
     app.run_menu_command(MenuCommand::NotebookTypora);
     assert_eq!(app.library_root(), Some(root.as_path()));
+    app.open_context_menu(root_menu(), (heading.x, heading.y - 4.0));
+    app.run_menu_command(MenuCommand::NotebookSettings);
+    assert!(app.settings.open);
+    app.close_settings();
     app.dismiss_popup();
     paint(&mut app);
     assert!(

@@ -49,6 +49,7 @@ impl App {
                     }
                 }
                 MenuCommand::NotebookSearch => self.focus_global_search(false, None),
+                MenuCommand::NotebookSettings => self.open_settings(),
                 MenuCommand::NotebookCloseWindow => self.request_close_window(),
                 MenuCommand::NotebookCloud => {
                     if self.library_root() == roots.first().map(PathBuf::as_path)

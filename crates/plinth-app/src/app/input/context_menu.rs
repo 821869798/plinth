@@ -93,6 +93,7 @@ pub enum MenuCommand {
     /// 把一个目录加为窗口的附加目录。
     AddFolder,
     AddNotebookWorkspace,
+    NotebookSettings,
     NotebookCloseWindow,
     NotebookCloud,
     NotebookSearch,
@@ -326,6 +327,7 @@ impl MenuCommand {
             MenuCommand::NewFolder => t!("menu-new-folder"),
             MenuCommand::AddFolder => t!("cmd-add-folder"),
             MenuCommand::AddNotebookWorkspace => t!("workspace-add-notebook"),
+            MenuCommand::NotebookSettings => t!("cmd-settings"),
             MenuCommand::NotebookCloseWindow => t!("cmd-close-window"),
             MenuCommand::NotebookCloud => t!("workspace-file-sync"),
             MenuCommand::NotebookSearch => t!("workspace-notebook-search"),
