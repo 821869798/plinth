@@ -37,7 +37,7 @@
 </p>
 
 <p align="center">
-  <img src="./.github/assets/readme-home.webp" width="100%" alt="Plinth 主页视图：左侧展示本地目录树，主区以纸页卡片与叠放文件夹展示 Research、Architecture、Essays 与 Reading 等笔记目录。" />
+  <img src="./.github/assets/readme-home.webp" width="100%" alt="Plinth 主页视图：左侧展示 Sound & Acoustics Lab 目录树，主区以叠放纸页文件夹与卡片呈现声学、录音史、乐理与 DSP 笔记。" />
 </p>
 
 ## 为什么选择 Plinth
@@ -61,20 +61,20 @@
 ### 实时排版写作与 YAML 属性面板
 
 <p align="center">
-  <img src="./.github/assets/readme-write.webp" width="100%" alt="Plinth 实时排版写作视图：顶部为可折叠 YAML 属性面板，下方呈现提示块、WikiLink 链接、LaTeX 数学公式、Mermaid 流程图与规范表格。" />
+  <img src="./.github/assets/readme-write.webp" width="100%" alt="Plinth 实时排版写作视图（Sampling, Nyquist & Aliasing）：顶部为可折叠 YAML 属性面板，下方呈现提示块、LaTeX 数学公式、Mermaid 信号链流程图与 PCM 对比表格。" />
 </p>
 
 在一个安静的单一可编辑排版视图里完成全部写作，无需在源码与预览双栏间反复切屏：
 
-- **丰富 Markdown 表达**：支持标题、五类语义提示块（`NOTE`、`TIP`、`WARNING` 等）、任务列表、代码块、对齐表格、行内与独立 LaTeX 公式以及 Mermaid 流程图/结构图。
+- **丰富 Markdown 表达**：支持标题、五类语义提示块（`NOTE`、`TIP`、`WARNING` 等）、任务列表、代码块、对齐表格、行内与独立 LaTeX 公式以及多种原生 Mermaid 图表（`flowchart`、`timeline`、`xychart-beta`、`radar-beta`、`packet-beta` 等）。
 - **结构化笔记属性**：正文顶部内置可折叠属性面板，支持文本、数字、日期、复选框、单选与多选标签，原样存为标准 YAML Frontmatter。
 - **双链与跳转**：支持 `[[WikiLink]]` 与标准 Markdown 链接跳转，遇到同名笔记时弹出候选消歧，并维护反链索引。
-- **中文写作友好**：原生适配中文输入法（IME）组字光标定位，网页表格与富文本粘贴保留完整结构。
+- **中文写作友好**：原生适配中文输入法（IME）组字光标定位、中英文自动间距、标点挤压、真粗体与网页表格/富文本高保真粘贴。
 
 ### 极速全文检索与 16 套精致主题
 
 <p align="center">
-  <img src="./.github/assets/readme-search-dark.webp" width="100%" alt="Plinth 深色主题下的 Cmd+P 快速检索弹窗：左侧实时过滤标题与正文命中结果，右侧同步预览命中笔记内容。" />
+  <img src="./.github/assets/readme-search-dark.webp" width="100%" alt="Plinth 深色主题下的 Cmd+P 快速检索弹窗：搜索 Harmonic 跨目录命中声学、律制与乐理笔记，右侧同步预览命中正文。" />
 </p>
 
 - **`⌘P` 全文快速检索**：毫秒级搜索笔记标题与正文内容，右侧实时预览命中笔记正文，一键直达。
@@ -83,21 +83,21 @@
 ### 内置多格式参考资料预览
 
 <p align="center">
-  <img src="./.github/assets/readme-reference.webp" width="100%" alt="Plinth 内置交互式 JSON 结构图预览：支持缩放、平移与节点折叠展开。" />
+  <img src="./.github/assets/readme-reference.webp" width="100%" alt="Plinth 内置交互式 JSON 结构图预览：studio-rig-routing.json 展示录音棚时钟、话放、合成器与监听路由节点图。" />
 </p>
 
 把调研资料和原始数据直接放在笔记文件夹中，无需频繁切换外部软件：
 
-- **交互式 JSON 结构图**：以可缩放、可拖拽、可折叠节点的关系图查看配置文件或结构化数据，并支持源码 / 分栏 / 结构图自由切换。
+- **交互式 JSON 结构图**：以可缩放、可拖拽、可折叠节点的关系图查看配置文件或录音棚信号路由，并支持源码 / 分栏 / 结构图自由切换。
 - **多格式文档与媒体预览**：内置 PNG/JPEG/GIF/WebP 图片、矢量 SVG、PDF（macOS / Windows）、Word（`docx`）与表格（`xlsx` / `csv`）本地预览。
 
-### 连接 Agent、`plinth-cli` 与 AI 内容归属
+### 可选扩展：无界面 CLI（`plinth-cli`）与实验性 AI 归属
 
-让 Claude Code、Codex、Cursor 等外部 Agent 无侵入地读写你的本地笔记库，同时保持 `.md` 正文 100% 纯净：
+如果需要让外部编程 Agent（Claude Code、Codex、Cursor）配合本地 `.md` 目录协同工作：
 
-- **无 GUI 命令行工具（`plinth-cli`）**：支持 `ls`、`outline`、`read`、`write`（`--expect-rev` 乐观锁、本机写锁、`--dry-run` 差分与 `--json` 输出），可在 **设置 › 连接 Agent** 一键安装，或参考 [docs/AGENT_INSTALL.md](./docs/AGENT_INSTALL.md)。
+- **无 GUI 命令行工具（`plinth-cli`）**：支持 `ls`、`outline`、`read`、`write`（`--expect-rev` 乐观锁、本机写锁、`--dry-run` 差分与 `--json` 输出），可在 **设置 › 连接 Agent** 安装，或参考 [docs/AGENT_INSTALL.md](./docs/AGENT_INSTALL.md)。
 - **通用 Skill（`skills/plinth/`）**：运行 `npx skills add Loosand/plinth` 即可让 Agent 掌握工作区规范与 CLI 用法。
-- **AI 内容归属与 Hooks（`.plinth/attribution/`）**：通过可选的工作区 sidecar 与 Claude Code / Codex / Cursor 原生 Hook 自动记录外部 AI 改动区间；在编辑器中手动改写 AI 段落时，新输入文字会即时拆回人类归属，不向 `.md` 正文写入任何标注块。
+- **实验性 AI 内容归属（`.plinth/attribution/`）**：通过可选的工作区 sidecar 与 Hooks 记录外部 AI 改动区间，保持 `.md` 正文零污染。
 
 ---
 
@@ -127,9 +127,9 @@
 - **Windows** — x64 用户推荐运行 setup 安装程序。发行页也提供 MSI 和便携 ZIP。
 - **Linux** — 可选 x86_64 AppImage，或按发行版选择 deb、RPM、Arch 独立安装包。deb 要求 glibc 2.39 或更新版本。
 
-当前安装包的签名状态见发行说明。启动 Plinth 后选「打开目录」，打开现有 `.md` 或新建笔记。保存后可直接从原目录再次打开。也可以把[示例工作区](./examples/workspace)的文件复制到一个本地文件夹，试用属性、双链和资料预览。
+当前安装包的签名状态见发行说明。启动 Plinth 后选「打开目录」，打开现有 `.md` 或新建笔记。保存后可直接从原目录再次打开。也可以直接打开或复制[示例工作区（Sound & Acoustics Lab）](./docs/public/example)到任意本地目录，试用声学长文、录音设备史、乐理分析、Rust DSP 代码、SVG 波谱图、JSON 路由图与 31 段房间实测 CSV 表格。
 
-联网设置和提交反馈前的脱敏说明见[隐私与反馈](./docs/privacy.zh-CN.md)。
+联网设置和提交反馈前的脱敏说明见[隐私与反馈](./docs/public/privacy.zh-CN.md)。
 
 ### 从源码构建与运行
 

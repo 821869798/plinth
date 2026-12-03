@@ -222,7 +222,10 @@ fn notebook_menu_has_a_full_width_trigger_and_a_single_workspace_path_row() {
     paint(&mut app);
     let heading = app.panels.sidebar.navigation.folder_menu;
     let footer = app.panels.sidebar.navigation.footer;
-    assert_eq!(heading.bottom() + (footer.h - heading.h) / 2.0, footer.bottom());
+    assert_eq!(
+        heading.bottom() + (footer.h - heading.h) / 2.0,
+        footer.bottom()
+    );
     assert!(heading.right() < app.panels.sidebar.navigation.view_mode.x);
     if std::env::var_os("PLINTH_SNAPSHOT_DIR").is_some() {
         app.on_mouse_move(heading.x + heading.w / 2.0, heading.y + heading.h / 2.0);
@@ -402,7 +405,11 @@ fn notebook_sidebar_reaches_search_creation_and_outline() {
     paint(&mut app);
     let results = &app.panels.global.engine.results;
     assert!(results.iter().any(|file| file.path == root.join("薄荷.md")));
-    assert!(results.iter().any(|file| file.path == root.join("薄荷纯文件名.md")));
+    assert!(
+        results
+            .iter()
+            .any(|file| file.path == root.join("薄荷纯文件名.md"))
+    );
     assert!(results.iter().all(|file| file.matches.is_empty()));
 
     press(&mut app, contents);
@@ -879,192 +886,85 @@ fn clicking_blank_sidebar_area_returns_to_library_home() {
     std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
 }
 
+fn copy_dir_recursive(src: &Path, dst: &Path) {
+    std::fs::create_dir_all(dst).unwrap();
+    for entry in std::fs::read_dir(src).unwrap() {
+        let entry = entry.unwrap();
+        let src_path = entry.path();
+        let dst_path = dst.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir_recursive(&src_path, &dst_path);
+        } else {
+            std::fs::copy(&src_path, &dst_path).unwrap();
+        }
+    }
+}
+
+fn copy_canonical_example(tag: &str) -> (PathBuf, PathBuf) {
+    let dir = sample_folder(tag);
+    let root = dir.join("Sound & Acoustics Lab");
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/public/example");
+    copy_dir_recursive(&src, &root);
+    (dir, root)
+}
+
+fn showcase_app(dark: bool, locale: plinth_i18n::Locale) -> App {
+    plinth_i18n::set_locale(locale);
+    let mut app = blank_app(dark);
+    app.panels.sidebar.legacy_chrome = false;
+    app.restore_panel_width();
+    app.restore_sidebar_for_window();
+    App::apply_preview_state(&mut app.editor, &app.state);
+    app
+}
+
+fn settle_markdown_and_images(app: &mut App) {
+    for _ in 0..8 {
+        app.wait_for_markdown();
+        paint(app);
+    }
+}
+
 #[test]
 #[ignore = "generate README showcase screenshots"]
 fn shoot_readme_showcase() {
     use plinth_editor::PreviewMode;
 
-    plinth_i18n::set_locale(plinth_i18n::Locale::EnUs);
-
-    let dir = sample_folder("plinth-readme-showcase");
-    let root = dir.join("Plinth Workspace");
-    for folder in ["Architecture", "Essays", "Reading", "Research"] {
-        std::fs::create_dir_all(root.join(folder)).unwrap();
-    }
-
-    let arch_notes = [
-        (
-            "Evergreen Writing Core.md",
-            "---\ntopic: Architecture\nstatus: Active\ntags: [Rust, Writing, Local-First]\n---\n\n# Evergreen Writing Core\n\nKeep the editor fast, predictable, and grounded in plain `.md` files on disk.\n\n## Core Primitives\n\n- Plain `.md` files on disk\n- Live-formatted WYSIWYG editing\n- Single-step undo & incremental layout\n- Fast full-text search & WikiLinks\n\nRelated: [[SIR Epidemic Modeling]].\n",
-        ),
-        (
-            "CPU Rasterizer Notes.md",
-            "# CPU Rasterizer Notes\n\nDirect CPU glyph rasterization and `IOSurface` presentation keep startup under 120 ms with zero WebView overhead.\n",
-        ),
-        (
-            "Text Layout Engine.md",
-            "# Text Layout Engine\n\nIncremental block layout keeps large Markdown files smooth across live edits, tables, math, and diagrams.\n",
-        ),
-    ];
-    for (name, body) in arch_notes {
-        std::fs::write(root.join("Architecture").join(name), body).unwrap();
-    }
-
-    for (name, body) in [
-        (
-            "Why Plain Text Lasts.md",
-            "# Why Plain Text Lasts\n\nYour notes live in standard folders and `.md` files—ready for Git, iCloud, or any editor decades from now.\n",
-        ),
-        (
-            "Designing Calm Tools.md",
-            "# Designing Calm Tools\n\nQuiet interfaces stay out of the way until you reach for search, outline, or formatting.\n",
-        ),
-        (
-            "Latency Budgets.md",
-            "# Latency Budgets\n\nEvery keystroke targets a single-frame budget so large documents feel effortless.\n",
-        ),
-    ] {
-        std::fs::write(root.join("Essays").join(name), body).unwrap();
-    }
-
-    for (name, body) in [
-        (
-            "The Elements of Typographic Style.md",
-            "# The Elements of Typographic Style\n\nMeasure, rhythm, and hierarchy turn raw prose into comfortable reading.\n",
-        ),
-        (
-            "Designing Data-Intensive Apps.md",
-            "# Designing Data-Intensive Applications\n\nNotes on storage engines, local-first sync, and durable logs.\n",
-        ),
-        (
-            "A Pattern Language.md",
-            "# A Pattern Language\n\nTimeless structural patterns from architecture applied to software craft.\n",
-        ),
-    ] {
-        std::fs::write(root.join("Reading").join(name), body).unwrap();
-    }
-
-    for (name, body) in [
-        (
-            "Bayesian Priors.md",
-            "# Bayesian Priors\n\nUpdating parameter posteriors from observed incidence curves.\n",
-        ),
-        (
-            "Field Study Checklist.md",
-            "# Field Study Checklist\n\n- [x] Verify baseline population $N$\n- [x] Calibrate recovery rate $\\gamma$\n- [ ] Cross-check weekly incidence\n",
-        ),
-        (
-            "Compartmental ODEs.md",
-            "# Compartmental ODEs\n\nComparing SIR, SEIR, and age-structured transmission models.\n",
-        ),
-    ] {
-        std::fs::write(root.join("Research").join(name), body).unwrap();
-    }
-
-    let sir_note = root.join("SIR Epidemic Modeling.md");
-    std::fs::write(
-        &sir_note,
-        "---\n\
-         topic: Epidemiology\n\
-         status: Reviewed\n\
-         date: 2026-11-20\n\
-         tags:\n\
-           - Modeling\n\
-           - ODE\n\
-           - Public Health\n\
-         reviewed: true\n\
-         ---\n\n\
-         # SIR Epidemic Modeling\n\n\
-         > [!NOTE]\n\
-         > Deterministic compartmental model under homogeneous mixing. See also [[Evergreen Writing Core]].\n\n\
-         Kermack and McKendrick formulated the classic **SIR model** to explain epidemic thresholds using three coupled compartments: Susceptible ($S$), Infectious ($I$), and Recovered ($R$). When the basic reproduction number $R_0 = \\beta / \\gamma$ exceeds 1, an outbreak grows until herd immunity $H$ is reached.\n\n\
-         $$\n\
-         \\frac{dS}{dt} = -\\frac{\\beta S I}{N}, \\qquad \\frac{dI}{dt} = \\frac{\\beta S I}{N} - \\gamma I, \\qquad H = 1 - \\frac{1}{R_0}\n\
-         $$\n\n\
-         ```mermaid\n\
-         flowchart LR\n\
-           S[\"Susceptible (S)\"] -->|\"β S I / N\"| I[\"Infectious (I)\"]\n\
-           I -->|\"γ I\"| R[\"Recovered (R)\"]\n\
-         ```\n\n\
-         | Pathogen | $R_0$ Range | Herd Immunity $H$ | Mean Infectious Period |\n\
-         | --- | :---: | :---: | :---: |\n\
-         | Seasonal Influenza | 1.3 – 1.8 | 23% – 44% | 3 – 5 days |\n\
-         | SARS-CoV-2 (Original) | 2.5 – 3.5 | 60% – 71% | 5 – 8 days |\n\
-         | Measles | 12 – 18 | 92% – 94% | 7 – 9 days |\n",
-    )
-    .unwrap();
-
-    std::fs::write(
-        root.join("2026 Reading List.md"),
-        "---\ntopic: Reading\nstatus: Active\n---\n\n# 2026 Reading List\n\n- [x] *The Elements of Typographic Style*\n- [x] *Designing Data-Intensive Applications*\n- [ ] *A Pattern Language*\n",
-    )
-    .unwrap();
-
-    std::fs::write(
-        root.join("Field Notes Guide.md"),
-        "# Field Notes Guide\n\nKeep research logs, reading takeaways, and architecture drafts side by side in ordinary folders.\n\n- Use `⌘P` to jump across every note\n- Link related ideas with `[[WikiLinks]]`\n- Preview data files without leaving your desk\n",
-    )
-    .unwrap();
-
-    let json_path = root.join("workspace-config.json");
-    std::fs::write(
-        &json_path,
-        "{\n  \"app\": \"Plinth\",\n  \"engine\": {\n    \"renderer\": \"Rust + CPU Rasterizer\",\n    \"storage\": \"Plain .md files\",\n    \"workspace\": \"Local folder\"\n  },\n  \"writing\": {\n    \"liveFormat\": true,\n    \"frontmatter\": \"YAML\",\n    \"links\": [\"Markdown\", \"WikiLinks\"]\n  },\n  \"previews\": [\"Markdown\", \"LaTeX\", \"Mermaid\", \"PDF\", \"DOCX\", \"JSON Graph\"]\n}\n",
-    )
-    .unwrap();
+    let (dir, root) = copy_canonical_example("plinth-readme-showcase");
+    let sampling_note = root.join("Sampling, Nyquist & Aliasing.md");
+    let json_path = root.join("studio-rig-routing.json");
 
     // 1. Hero: Paper-card library home (light theme)
-    let mut home_app = blank_app(false);
-    home_app.panels.sidebar.legacy_chrome = false;
-    home_app.restore_panel_width();
-    home_app.restore_sidebar_for_window();
-    App::apply_preview_state(&mut home_app.editor, &home_app.state);
+    let mut home_app = showcase_app(false, plinth_i18n::Locale::EnUs);
     home_app.open_path(&root);
     paint(&mut home_app);
     shoot(&mut home_app, "readme-home");
 
     // 2. Live-formatted Markdown writing (light theme)
-    let mut write_app = blank_app(false);
-    write_app.panels.sidebar.legacy_chrome = false;
-    write_app.restore_panel_width();
-    write_app.restore_sidebar_for_window();
-    App::apply_preview_state(&mut write_app.editor, &write_app.state);
+    let mut write_app = showcase_app(false, plinth_i18n::Locale::EnUs);
     write_app.open_path(&root);
-    write_app.open_path(&sir_note);
+    write_app.open_path(&sampling_note);
     paint(&mut write_app);
     write_app.set_preview_mode(PreviewMode::Preview);
-    for _ in 0..6 {
-        write_app.wait_for_markdown();
-        paint(&mut write_app);
-    }
+    settle_markdown_and_images(&mut write_app);
     shoot(&mut write_app, "readme-write");
 
     // 3. Quick Search + Dark theme
-    let mut search_app = blank_app(true);
-    search_app.panels.sidebar.legacy_chrome = false;
-    search_app.restore_panel_width();
-    search_app.restore_sidebar_for_window();
-    App::apply_preview_state(&mut search_app.editor, &search_app.state);
+    let mut search_app = showcase_app(true, plinth_i18n::Locale::EnUs);
     search_app.open_path(&root);
-    search_app.open_path(&sir_note);
+    search_app.open_path(&sampling_note);
     paint(&mut search_app);
     search_app.set_preview_mode(PreviewMode::Preview);
-    for _ in 0..6 {
-        search_app.wait_for_markdown();
-        paint(&mut search_app);
-    }
+    settle_markdown_and_images(&mut search_app);
     search_app.open_notebook_search();
     paint(&mut search_app);
-    search_app.edit_field(|f| f.insert("Core"));
+    search_app.edit_field(|f| f.insert("Harmonic"));
     paint(&mut search_app);
+    settle_markdown_and_images(&mut search_app);
     shoot(&mut search_app, "readme-search-dark");
 
     // 4. Local Reference Preview: Interactive JSON Graph (light theme)
-    let mut ref_app = blank_app(false);
-    ref_app.panels.sidebar.legacy_chrome = false;
-    ref_app.restore_panel_width();
-    ref_app.restore_sidebar_for_window();
-    App::apply_preview_state(&mut ref_app.editor, &ref_app.state);
+    let mut ref_app = showcase_app(false, plinth_i18n::Locale::EnUs);
     ref_app.open_path(&root);
     ref_app.open_path(&json_path);
     paint(&mut ref_app);
@@ -1073,6 +973,142 @@ fn shoot_readme_showcase() {
     ref_app.wait_for_json();
     paint(&mut ref_app);
     shoot(&mut ref_app, "readme-reference");
+
+    plinth_i18n::set_locale(plinth_i18n::Locale::SOURCE);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+#[ignore = "generate website showcase screenshots"]
+fn shoot_site_showcase() {
+    use plinth_editor::PreviewMode;
+
+    let (dir, root) = copy_canonical_example("plinth-site-showcase");
+    let prose_note = root.join("Harmonic Series & Temperament.md");
+    let math_note = root.join("Sampling, Nyquist & Aliasing.md");
+    let code_note = root.join("Synthesis DSP/Zero-Allocation Biquad Filter in Rust.md");
+    let cjk_note = root.join("Acoustics/房间三维驻波与小空间声学治理.md");
+    let focus_note = root.join("Music Theory/为什么大七和弦听起来松弛.md");
+    let json_path = root.join("studio-rig-routing.json");
+    let csv_path = root.join("acoustic-room-sweep.csv");
+
+    // 1. home
+    let mut app = showcase_app(false, plinth_i18n::Locale::EnUs);
+    app.open_path(&root);
+    paint(&mut app);
+    shoot(&mut app, "home");
+
+    // 2. prose (with vintage harmonic engraving plate)
+    let mut app = showcase_app(false, plinth_i18n::Locale::EnUs);
+    app.open_path(&root);
+    app.open_path(&prose_note);
+    paint(&mut app);
+    app.set_preview_mode(PreviewMode::Preview);
+    settle_markdown_and_images(&mut app);
+    shoot(&mut app, "prose");
+
+    // 3. math (YAML properties, Callout, LaTeX, Mermaid flowchart, table)
+    let mut app = showcase_app(false, plinth_i18n::Locale::EnUs);
+    app.open_path(&root);
+    app.open_path(&math_note);
+    paint(&mut app);
+    app.set_preview_mode(PreviewMode::Preview);
+    settle_markdown_and_images(&mut app);
+    shoot(&mut app, "math");
+
+    // 4. code (Rust DSP Biquad + checklist, scrolled to show Rust block & checklist)
+    let mut app = showcase_app(false, plinth_i18n::Locale::EnUs);
+    app.open_path(&root);
+    app.open_path(&code_note);
+    paint(&mut app);
+    app.set_preview_mode(PreviewMode::Preview);
+    settle_markdown_and_images(&mut app);
+    let area = app.preview.markdown.area;
+    app.pointer.mouse = (area.x + 80.0, area.y + 80.0);
+    app.on_wheel(MouseScrollDelta::PixelDelta(PhysicalPosition::new(
+        0.0, -1420.0,
+    )));
+    settle_markdown_and_images(&mut app);
+    shoot(&mut app, "code");
+
+    // 5. cjk (Simplified Chinese UI + CJK typography + room mode equations + SVG)
+    let mut app = showcase_app(false, plinth_i18n::Locale::ZhCn);
+    app.open_path(&root);
+    app.open_path(&cjk_note);
+    paint(&mut app);
+    app.set_preview_mode(PreviewMode::Preview);
+    settle_markdown_and_images(&mut app);
+    shoot(&mut app, "cjk");
+
+    // 6. source (Collapsed sidebar + syntax-highlighted Rust Markdown source)
+    let mut app = showcase_app(false, plinth_i18n::Locale::EnUs);
+    app.open_path(&root);
+    app.open_path(&code_note);
+    paint(&mut app);
+    app.set_preview_mode(PreviewMode::Source);
+    app.set_sidebar(false);
+    paint(&mut app);
+    shoot(&mut app, "source");
+
+    // 7. focus (Collapsed sidebar + Focus Mode dimming + Typewriter centering on Chinese harmony prose)
+    let mut app = showcase_app(false, plinth_i18n::Locale::ZhCn);
+    app.open_path(&root);
+    app.open_path(&focus_note);
+    paint(&mut app);
+    app.set_preview_mode(PreviewMode::Preview);
+    settle_markdown_and_images(&mut app);
+    assert!(app.run_action(crate::keymap::Action::MarkdownFocusMode));
+    assert!(app.run_action(crate::keymap::Action::MarkdownTypewriterMode));
+    app.set_sidebar(false);
+    {
+        let doc = app.editor.active_mut().unwrap();
+        let text = doc.text().rope().unwrap().to_string();
+        let needle = "然而一旦把和弦按现代爵士与流行编曲的习惯拉开排列";
+        let byte = text.find(needle).unwrap();
+        let ch = doc.text().rope().unwrap().byte_to_char(byte);
+        doc.selection = plinth_core::Selection::point(ch);
+    }
+    app.start_live_editing();
+    app.scroll.keyed = true;
+    app.ensure_caret_visible();
+    app.scroll.glide = None;
+    settle_markdown_and_images(&mut app);
+    shoot(&mut app, "focus");
+
+    // 8. search-light (Cmd+P quick search in light mode)
+    let mut app = showcase_app(false, plinth_i18n::Locale::EnUs);
+    app.open_path(&root);
+    app.open_path(&math_note);
+    paint(&mut app);
+    app.set_preview_mode(PreviewMode::Preview);
+    settle_markdown_and_images(&mut app);
+    app.open_notebook_search();
+    paint(&mut app);
+    app.edit_field(|f| f.insert("Harmonic"));
+    paint(&mut app);
+    settle_markdown_and_images(&mut app);
+    shoot(&mut app, "search-light");
+
+    // 9. reference (Interactive JSON Graph)
+    let mut app = showcase_app(false, plinth_i18n::Locale::EnUs);
+    app.open_path(&root);
+    app.open_path(&json_path);
+    paint(&mut app);
+    app.set_preview_mode(PreviewMode::Preview);
+    app.advance_previews();
+    app.wait_for_json();
+    paint(&mut app);
+    shoot(&mut app, "reference");
+
+    // 10. csv (Full-page 31-band acoustic room sweep CSV table)
+    let mut app = showcase_app(false, plinth_i18n::Locale::EnUs);
+    app.open_path(&root);
+    app.open_path(&csv_path);
+    paint(&mut app);
+    app.set_preview_mode(PreviewMode::Preview);
+    app.wait_for_tables();
+    paint(&mut app);
+    shoot(&mut app, "csv");
 
     plinth_i18n::set_locale(plinth_i18n::Locale::SOURCE);
     let _ = std::fs::remove_dir_all(dir);
@@ -1092,7 +1128,10 @@ fn notebook_footer_appears_on_sidebar_hover_and_toggles_flat_list() {
     assert!(!app.sidebar_footer_wanted());
     assert_eq!(app.sidebar_footer_opacity(), 0.0);
     let view_btn = app.panels.sidebar.navigation.view_mode;
-    assert_eq!(app.notebook_sidebar_at(view_btn.x + 4.0, view_btn.y + 4.0), None);
+    assert_eq!(
+        app.notebook_sidebar_at(view_btn.x + 4.0, view_btn.y + 4.0),
+        None
+    );
 
     // 悬停到侧栏任意位置时底部栏出现，点击右侧切换按钮切换到平铺列表。
     app.on_mouse_move(app.layout.sidebar.x + 24.0, app.layout.sidebar.y + 80.0);
@@ -1158,8 +1197,18 @@ fn notebook_new_tab_button_restores_multi_tab_bar_and_preserves_open_tabs() {
     app.open_path(&tea);
     paint(&mut app);
     assert_eq!(app.editor.documents.len(), 2);
-    assert!(app.editor.documents.iter().any(|d| d.path.as_ref() == Some(&mint)));
-    assert!(app.editor.documents.iter().any(|d| d.path.as_ref() == Some(&tea)));
+    assert!(
+        app.editor
+            .documents
+            .iter()
+            .any(|d| d.path.as_ref() == Some(&mint))
+    );
+    assert!(
+        app.editor
+            .documents
+            .iter()
+            .any(|d| d.path.as_ref() == Some(&tea))
+    );
     let _ = std::fs::remove_dir_all(root.parent().unwrap());
 }
 
@@ -1174,7 +1223,8 @@ fn notebook_footer_animates_with_curve_and_new_tab_is_icon_only_with_tooltip() {
     // 验证底部栏淡入使用三次缓出曲线（1 - (1 - 0.5)^3 = 0.875 > 0.5）。
     assert_eq!(app.sidebar_footer_opacity(), 0.0);
     app.panels.sidebar.footer_shown = true;
-    app.panels.sidebar.footer_fade = Some((0.0, 1.0, Clock::stopped(FOOTER_FADE_IN, FOOTER_FADE_IN / 2)));
+    app.panels.sidebar.footer_fade =
+        Some((0.0, 1.0, Clock::stopped(FOOTER_FADE_IN, FOOTER_FADE_IN / 2)));
     assert_eq!(app.sidebar_footer_opacity(), 0.875);
 
     // 新建标签页为纯图标按钮并带有悬停提示。
@@ -1184,7 +1234,8 @@ fn notebook_footer_animates_with_curve_and_new_tab_is_icon_only_with_tooltip() {
     app.on_mouse_move(new_tab.x + new_tab.w / 2.0, new_tab.y + new_tab.h / 2.0);
     assert_eq!(app.pointer.hover, Hover::NewTab);
     assert!(app.pointer.hover.has_tooltip());
-    let (tip_rect, tip_text) = crate::view::tests::tooltip(&app).expect("NewTab should show tooltip");
+    let (tip_rect, tip_text) =
+        crate::view::tests::tooltip(&app).expect("NewTab should show tooltip");
     assert_eq!(tip_rect, new_tab);
     assert_eq!(tip_text, plinth_i18n::t!("workspace-notebook-new-tab"));
     let _ = std::fs::remove_dir_all(root.parent().unwrap());
@@ -1240,7 +1291,11 @@ fn notebook_search_ranks_relevance_caps_at_five_and_expands_more() {
             .count(),
         7
     );
-    assert!(!expanded_rows.iter().any(|r| matches!(r, ResultRow::More(0, _))));
+    assert!(
+        !expanded_rows
+            .iter()
+            .any(|r| matches!(r, ResultRow::More(0, _)))
+    );
 
     let _ = std::fs::remove_dir_all(root.parent().unwrap());
 }
@@ -1293,8 +1348,11 @@ fn notebook_flat_list_click_does_not_jump_scroll() {
 
     let (mut app, root) = note_app("minc-flat-scroll-stable");
     for i in 0..16 {
-        std::fs::write(root.join(format!("note-{i:02}.md")), format!("# Note {i}\n\nbody {i}\n"))
-            .unwrap();
+        std::fs::write(
+            root.join(format!("note-{i:02}.md")),
+            format!("# Note {i}\n\nbody {i}\n"),
+        )
+        .unwrap();
     }
     paint(&mut app);
     let view_mode = app.panels.sidebar.navigation.view_mode;
@@ -1306,13 +1364,18 @@ fn notebook_flat_list_click_does_not_jump_scroll() {
     paint(&mut app);
 
     let target_index = (180.0 / FLAT_ROW).floor() as usize + 2;
-    let target_path = app.panels.sidebar.flat_notes.items[target_index].path.clone();
+    let target_path = app.panels.sidebar.flat_notes.items[target_index]
+        .path
+        .clone();
     let row_y = app.layout.tree.y + target_index as f32 * FLAT_ROW - 180.0 + FLAT_ROW / 2.0;
     let click_x = app.layout.tree.x + 40.0;
     click(&mut app, (click_x, row_y));
     paint(&mut app);
 
-    assert_eq!(app.editor.active().unwrap().path.as_ref(), Some(&target_path));
+    assert_eq!(
+        app.editor.active().unwrap().path.as_ref(),
+        Some(&target_path)
+    );
     assert_eq!(app.panels.sidebar.flat_notes.scroll, 180.0);
     assert!(
         !app.scroll

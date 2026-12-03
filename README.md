@@ -37,7 +37,7 @@
 </p>
 
 <p align="center">
-  <img src="./.github/assets/readme-home.webp" width="100%" alt="Plinth Home view showing the sidebar file tree and stacked paper-card folders for Research, Architecture, Essays, and Reading." />
+  <img src="./.github/assets/readme-home.webp" width="100%" alt="Plinth Home view showing the Sound & Acoustics Lab sidebar tree, stacked paper-card folders (Acoustics & Spectrum, Gear & Audio History, Music Theory & Harmony, Synthesis & DSP, Assets), and flagship note cards." />
 </p>
 
 ## Why Plinth
@@ -61,20 +61,20 @@ Browse any local directory through a tactile paper-card Home view where subfolde
 ### Live-Formatted Writing & YAML Properties
 
 <p align="center">
-  <img src="./.github/assets/readme-write.webp" width="100%" alt="Live-formatted Markdown note in Plinth showing YAML frontmatter properties, a note callout, display LaTeX equations, a Mermaid flowchart, and a formatted table." />
+  <img src="./.github/assets/readme-write.webp" width="100%" alt="Live-formatted Markdown note in Plinth (Sampling, Nyquist & Aliasing) showing YAML frontmatter properties, a note callout, display LaTeX equations, a Mermaid signal-chain flowchart, and a formatted PCM comparison table." />
 </p>
 
 Edit directly in a calm, single-view formatted canvas instead of juggling split panes:
 
-- **Rich Markdown**: Headings, callouts (`NOTE`, `TIP`, `WARNING`, etc.), task lists, code blocks, aligned tables, inline and display LaTeX math, and Mermaid diagrams.
+- **Rich Markdown**: Headings, callouts (`NOTE`, `TIP`, `WARNING`, etc.), task lists, code blocks, aligned tables, inline and display LaTeX math, and native Mermaid diagrams (`flowchart`, `timeline`, `xychart-beta`, `radar-beta`, `packet-beta`, and more).
 - **Note Properties**: Collapsible frontmatter panel for text, numbers, dates, checkboxes, and single/multi-select tags—saved cleanly as standard YAML.
 - **WikiLinks & Navigation**: Link across notes with `[[WikiLinks]]` or standard Markdown links, complete with path disambiguation and backlink indexing.
-- **Built for Bilingual Writing**: Smooth CJK IME input composition and formatting-preserving paste from web pages and rich-text tables.
+- **Built for Bilingual Writing**: Smooth CJK IME input composition, automatic CJK-Latin spacing, punctuation squeeze, and formatting-preserving paste from web pages and rich-text tables.
 
 ### Instant Search & 16 Handcrafted Themes
 
 <p align="center">
-  <img src="./.github/assets/readme-search-dark.webp" width="100%" alt="Plinth dark mode with the Cmd+P quick search overlay matching note titles and body content alongside a live preview pane." />
+  <img src="./.github/assets/readme-search-dark.webp" width="100%" alt="Plinth dark mode with the Cmd+P quick search overlay matching Harmonic across Acoustics, Tuning, and Theory notes alongside a live preview pane." />
 </p>
 
 - **Full-Text Quick Search (`⌘P`)**: Filter across note titles and body content instantaneously with an inline live preview pane.
@@ -83,21 +83,21 @@ Edit directly in a calm, single-view formatted canvas instead of juggling split 
 ### Built-In Reference Previews
 
 <p align="center">
-  <img src="./.github/assets/readme-reference.webp" width="100%" alt="Plinth displaying an interactive JSON structure graph with zoom, pan, and collapsible nodes." />
+  <img src="./.github/assets/readme-reference.webp" width="100%" alt="Plinth displaying studio-rig-routing.json as an interactive JSON structure graph with zoom, pan, and collapsible nodes." />
 </p>
 
 Keep source materials next to your drafts without context-switching to external viewers:
 
-- **Interactive JSON Graph**: Inspect nested configs and API payloads as a zoomable, collapsible node graph—or switch to split source + graph mode on click.
+- **Interactive JSON Graph**: Inspect nested configs and studio routing payloads as a zoomable, collapsible node graph—or switch to split source + graph mode on click.
 - **Documents & Media**: Local previews for PNG/JPEG/GIF/WebP images, vector SVG, PDF (macOS / Windows), Word (`docx`), and spreadsheets (`xlsx` / `csv`).
 
-### Agent Connector, `plinth-cli` & AI Attribution
+### Optional: Headless CLI (`plinth-cli`) & Experimental Agent Attribution
 
-Work alongside external coding agents (Claude Code, Codex, Cursor) without polluting your `.md` files:
+For workflows that pair local `.md` libraries with external coding agents (Claude Code, Codex, Cursor):
 
-- **Headless CLI (`plinth-cli`)**: List, outline, read, and write workspace notes safely (`--expect-rev` optimistic locking, local write lock, `--dry-run`, `--json`), installable in one click via **Settings › Agent Connector** or [docs/AGENT_INSTALL.md](./docs/AGENT_INSTALL.md).
-- **Agent Skill (`skills/plinth/`)**: Install with `npx skills add Loosand/plinth` so any compatible agent learns the workspace contract immediately.
-- **AI Content Attribution (`.plinth/attribution/`)**: Optional Agent Trace-aligned sidecars and Claude Code / Codex / Cursor Hooks track AI spans without touching Markdown text, automatically splitting AI highlights back to human authorship as soon as you edit them in the editor.
+- **Headless CLI (`plinth-cli`)**: List, outline, read, and safely update workspace notes (`--expect-rev` optimistic locking, local write lock, `--dry-run`, `--json`), installable via **Settings › Agent Connector** or [docs/AGENT_INSTALL.md](./docs/AGENT_INSTALL.md).
+- **Agent Skill (`skills/plinth/`)**: Install with `npx skills add Loosand/plinth` so compatible agents follow the workspace contract.
+- **Experimental AI Attribution (`.plinth/attribution/`)**: Optional sidecars and hooks track AI-contributed spans without adding annotations to `.md` files.
 
 ---
 
@@ -127,9 +127,9 @@ Choose an installer from the [latest release](https://github.com/Loosand/plinth/
 - **Windows** — Choose the x64 setup executable for a per-user installation. The release also offers MSI and portable ZIP packages.
 - **Linux** — Choose the x86_64 AppImage or use the deb, RPM, or standalone Arch package for your distribution. The deb requires glibc 2.39 or later.
 
-See the release notes for the signing status of the current downloads. Open Plinth, choose **Open Folder**, then open an existing `.md` file or create a note. Save it and reopen it from the same folder. You can also copy the files in the [example workspace](./examples/workspace) into a local folder to try properties, links, and reference previews.
+See the release notes for the signing status of the current downloads. Open Plinth, choose **Open Folder**, then open an existing `.md` file or create a note. Save it and reopen it from the same folder. You can also copy or open [./docs/public/example](./docs/public/example) (*Sound & Acoustics Lab*) to explore long-form acoustics, audio hardware history, music theory, Rust DSP, SVG diagrams, JSON rig routing, and 31-band CSV room-sweep previews.
 
-See [privacy and feedback](./docs/privacy.md) for network settings and what to share when reporting a problem.
+See [privacy and feedback](./docs/public/privacy.md) for network settings and what to share when reporting a problem.
 
 ### Build & Run from Source
 
