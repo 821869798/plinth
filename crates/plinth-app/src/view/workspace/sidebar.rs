@@ -36,7 +36,7 @@ pub(in crate::view) fn draw_sidebar(app: &mut App, frame: &mut Frame<'_>) {
 
     if app.panels.sidebar.view == SidebarView::Search {
         if app.notebook_sidebar() {
-            super::notebook::draw_back_button(app, frame);
+            super::notebook::draw_top_tools(app, frame);
         } else {
             let right = app.panel_parts().tools[0].0.x - 4.0;
             let bar = ContextBar::new(app, frame);
@@ -65,6 +65,7 @@ pub(in crate::view) fn draw_sidebar(app: &mut App, frame: &mut Frame<'_>) {
             if app.sidebar_flat_list() {
                 super::flat_list::draw_flat_list(app, frame);
             } else {
+                super::notebook::draw_root_row(app, frame);
                 draw_tree(app, frame);
                 super::notebook::draw_folder_actions(app, frame);
             }
@@ -532,7 +533,8 @@ fn draw_tree_entry(
 
     // 名称放不下时，底色一直铺到侧栏边缘、右侧不留圆角，看起来像被侧栏边缘截断；
     // 鼠标移上去时在编辑区上方继续绘制完整名称（见 `draw_tree_overflow`）。
-    let label_x = tree_label_x(row, entry.depth, shift);
+    let depth = entry.depth + app.tree_depth_offset();
+    let label_x = tree_label_x(row, depth, shift);
     let label = entry.label();
     // 合并显示的一行放不下时折叠中间的各级；鼠标在这一行上时展开完整路径，任意一级都点得到。
     let badge = app
@@ -591,7 +593,7 @@ fn draw_tree_entry(
     let scroll_x = app.panels.tree.scroll_x;
     let cy = icon_center_y(app, row, app.fonts.ui);
 
-    let mut x = tree_indent_x(row.x, entry.depth, scroll_x);
+    let mut x = tree_indent_x(row.x, depth, scroll_x);
 
     if entry.kind == EntryKind::Dir {
         let angle = open * FRAC_PI_2;
@@ -782,7 +784,7 @@ fn draw_name_input(
     ime: &mut Option<Rect>,
 ) {
     let p = app.palette;
-    let depth = entry.depth;
+    let depth = entry.depth + app.tree_depth_offset();
     let kind = entry.kind;
     let error = entry.error.clone();
     let cy = icon_center_y(app, row, app.fonts.ui);
@@ -917,7 +919,8 @@ pub(in crate::view) fn tree_overflow(app: &App, frame: &mut Frame<'_>) -> Option
     let tree = app.layout.tree;
     let (row, clip) = overflow_row(app, index);
     let shift = -app.panels.tree.scroll_x;
-    let end = tree_label_x(row, entry.depth, shift) + label_width(app, frame, entry);
+    let end = tree_label_x(row, entry.depth + app.tree_depth_offset(), shift)
+        + label_width(app, frame, entry);
 
     if !label_overflows(tree, end) {
         return None;
@@ -966,7 +969,11 @@ pub(in crate::view) fn draw_tree_overflow_closing(app: &App, frame: &mut Frame<'
             continue;
         }
         let (row, clip) = overflow_row(app, index);
-        let end = tree_label_x(row, entry.depth, -app.panels.tree.scroll_x) + view.width;
+        let end = tree_label_x(
+            row,
+            entry.depth + app.tree_depth_offset(),
+            -app.panels.tree.scroll_x,
+        ) + view.width;
         let rect = overflow_rect(app, row, clip, end);
         if rect.w > 0.0 && rect.h > 0.0 {
             draw_overflow_band(app, frame, (entry, index), (row, rect), Some(&view), true);
@@ -1013,7 +1020,11 @@ fn draw_overflow_band(
     };
     let p = app.palette;
     let tree = app.layout.tree;
-    let x = tree_label_x(row, entry.depth, -app.panels.tree.scroll_x);
+    let x = tree_label_x(
+        row,
+        entry.depth + app.tree_depth_offset(),
+        -app.panels.tree.scroll_x,
+    );
     // 命中范围按完整宽度计算，绘制时才按当前宽度露出：过渡途中鼠标移过去不会落空。
     let right = view.map_or(rect.right(), |v| rect.right().min(x + v.width + 8.0));
     if right <= rect.x {

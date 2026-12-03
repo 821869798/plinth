@@ -110,6 +110,9 @@ impl App {
                 self.jump_to(line, target.col.unwrap_or(0), 0);
             }
         }
+        if self.editor.workspace.is_none() && self.panels.sidebar.visible {
+            self.set_sidebar(false);
+        }
         self.raise();
     }
 
@@ -308,6 +311,8 @@ impl App {
             return;
         };
         let (w, h) = renderer.logical_size();
+        let prev_w = self.layout.window.w;
+        self.sync_sidebar_for_width(prev_w, w);
 
         // 隐藏状态栏时留下和窗口其他三边一样的边距，卡片不贴着窗口底边。
         let status_height = if self.status_bar_shown() {
@@ -732,7 +737,8 @@ impl App {
         self.track_search_rows();
         self.track_words();
         self.track_suggest();
-        let timed = self.frame.frame_log.enabled() || self.frame.bench.silent();
+        let perf_hud = self.perf_hud_enabled();
+        let timed = self.frame.frame_log.enabled() || self.frame.bench.silent() || perf_hud;
         crate::frame_log::begin_frame(timed);
         crate::frame_log::time_layout(|| self.relayout());
         self.run_when_loaded();
@@ -750,6 +756,7 @@ impl App {
         };
         let started = Instant::now();
         self.declare_base(&mut renderer);
+        renderer.set_hardware_caret_visible(self.blink.visible);
         // Wayland 上随本帧向合成器请求帧回调：之后的重画在合成器发出帧回调后进行，动画跟随
         // 合成器的刷新，而不是计时器。本帧在 `renderer.draw` 中绘制并提交，因此在调用它之前请求。
         #[cfg(all(unix, not(target_os = "macos")))]
@@ -770,10 +777,21 @@ impl App {
         let Some(present) = present else {
             crate::frame_log::cancel_frame();
             self.frame.frame_log.frame_skipped();
+            if perf_hud {
+                self.frame.perf_hud.record_skipped();
+            }
             self.retry_frame(started);
             return;
         };
         let phases = crate::frame_log::finish_frame(elapsed, present);
+        if perf_hud {
+            let refresh = self
+                .window
+                .handle
+                .as_ref()
+                .map_or(self.frame.frame_interval, |w| frame_interval(w));
+            self.frame.perf_hud.record(phases, refresh);
+        }
         if self.frame.frame_log.enabled()
             && let Some(window) = &self.window.handle
         {

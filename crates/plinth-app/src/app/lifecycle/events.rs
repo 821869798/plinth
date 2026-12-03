@@ -692,7 +692,7 @@ impl App {
             // 也不停留在失焦前所处的闪烁相位。
             if self.blink.visible {
                 self.blink.visible = false;
-                self.request_redraw();
+                self.sync_blink_redraw();
             }
         } else if !self.unseen() && typing && blinking && self.ime.preedit.is_empty() {
             let phase = now.duration_since(self.blink.epoch).as_millis() / BLINK.as_millis();
@@ -700,13 +700,7 @@ impl App {
 
             if visible != self.blink.visible {
                 self.blink.visible = visible;
-                if (self.focus == Focus::Dialog && self.overlays.form_dialog.is_some())
-                    || (self.focus == Focus::Picker && self.picker_backdrop_eligible())
-                {
-                    self.request_overlay_redraw();
-                } else {
-                    self.request_redraw();
-                }
+                self.sync_blink_redraw();
             }
 
             earliest(
@@ -715,7 +709,7 @@ impl App {
             );
         } else if !self.blink.visible {
             self.blink.visible = true;
-            self.request_redraw();
+            self.sync_blink_redraw();
         }
 
         earliest(&mut wake, self.tree_drag_tick(now));
@@ -797,6 +791,26 @@ impl App {
         self.config.confirm_close == Some(true)
             || self.terminal_busy()
             || (self.editor.documents.iter()).any(|d| d.is_dirty() && !self.kept_on_quit(d))
+    }
+
+    /// 光标闪烁状态变化时同步画面：主编辑区已启用硬件光标层且无浮层遮挡时只切换 `CALayer.hidden`，
+    /// 否则回退到局部浮层或整窗重绘。
+    fn sync_blink_redraw(&mut self) {
+        let visible = self.blink.visible;
+        if self.hardware_caret_eligible()
+            && let Some(renderer) = &mut self.frame.renderer
+            && renderer.has_hardware_carets()
+        {
+            renderer.set_hardware_caret_visible(visible);
+            return;
+        }
+        if (self.focus == Focus::Dialog && self.overlays.form_dialog.is_some())
+            || (self.focus == Focus::Picker && self.picker_backdrop_eligible())
+        {
+            self.request_overlay_redraw();
+        } else {
+            self.request_redraw();
+        }
     }
 }
 

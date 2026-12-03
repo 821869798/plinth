@@ -8,6 +8,7 @@
 #![allow(unsafe_code)] // Objective-C 消息发送和运行时
 
 mod app_menu;
+mod default_app;
 mod dialogs;
 mod display_link;
 // 测试中以 `TreeState::dragged_out` 代替系统的拖放。
@@ -29,6 +30,9 @@ pub use app_menu::{
     add_install_command_menu, add_release_notes_menu, add_settings_menu, intercept_quit,
     on_menu_command, on_open_files, on_reopen, suspend_menu_shortcuts,
 };
+pub use default_app::DefaultMarkdownStatus;
+#[cfg_attr(test, allow(unused_imports))]
+pub use default_app::{default_markdown_status, set_default_markdown_app};
 pub(crate) use dialogs::application_icon_pixels;
 pub use dialogs::{
     AlertButton, MOD_COMMAND, MenuIcon, MenuItem, MenuPlace, Panel, alert, key_equivalent,

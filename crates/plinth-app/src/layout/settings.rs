@@ -113,18 +113,25 @@ impl SettingsPage {
                     Setting::StickyScroll,
                     Setting::RenderWhitespace,
                 ]),
-                plain(vec![
-                    Setting::AutoSave,
-                    Setting::HotExit,
-                    Setting::ConfirmClose,
-                    Setting::RestoreFolder,
-                    Setting::DropFolder,
-                    Setting::PreviewOnClick,
-                ]),
+                plain({
+                    let mut files = vec![
+                        Setting::AutoSave,
+                        Setting::HotExit,
+                        Setting::ConfirmClose,
+                        Setting::RestoreFolder,
+                        Setting::DropFolder,
+                        Setting::PreviewOnClick,
+                    ];
+                    if cfg!(target_os = "macos") {
+                        files.push(Setting::DefaultMarkdownApp);
+                    }
+                    files
+                }),
                 plain(vec![
                     Setting::Outline,
                     Setting::CompactFolders,
                     Setting::DiffInline,
+                    Setting::PerformanceHud,
                 ]),
             ],
             SettingsPage::Agent => vec![
@@ -298,12 +305,16 @@ pub enum Setting {
     LineNumbers,
     /// 差异单栏显示。
     DiffInline,
+    /// 右下角性能悬浮监控。
+    PerformanceHud,
     /// 何时显示空格和制表符。
     RenderWhitespace,
     /// 文件树把连续的单子目录合并显示为一行。
     CompactFolders,
     /// 预览标签：在文件树中单击文件时在预览标签中打开。
     PreviewOnClick,
+    /// macOS 上将 Plinth 设为 `.md` / `.markdown` 的系统默认打开方式。
+    DefaultMarkdownApp,
     /// Markdown 预览显示行号（`markdown.lineNumbers`）。
     MarkdownLineNumbers,
     /// 编辑 Markdown 时淡化光标所在段落以外的文字（`markdown.focusMode`）。
@@ -439,6 +450,8 @@ impl Setting {
             | Setting::Outline
             | Setting::LineNumbers
             | Setting::DiffInline
+            | Setting::PerformanceHud
+            | Setting::DefaultMarkdownApp
             | Setting::RenderWhitespace => SettingsPage::Editor,
             Setting::AgentInstallSkill
             | Setting::AgentSetupPrompt
@@ -503,6 +516,7 @@ impl Setting {
             Setting::Minimap => t!("settings-minimap"),
             Setting::LineNumbers => t!("settings-line-numbers"),
             Setting::DiffInline => t!("settings-diff-inline"),
+            Setting::PerformanceHud => t!("settings-perf-hud"),
             Setting::AttributionEnabled => t!("settings-attribution-enabled"),
             Setting::AttributionShowHighlights => t!("settings-attribution-highlights"),
             Setting::AgentInstallSkill => t!("settings-agent-install-skill"),
@@ -515,6 +529,7 @@ impl Setting {
             Setting::Outline => t!("settings-outline"),
             Setting::CompactFolders => t!("settings-compact-folders"),
             Setting::PreviewOnClick => t!("settings-preview-on-click"),
+            Setting::DefaultMarkdownApp => t!("settings-default-markdown-app"),
             Setting::MarkdownLineNumbers => t!("settings-markdown-line-numbers"),
             Setting::MarkdownFocus => t!("settings-markdown-focus"),
             Setting::MarkdownTypewriter => t!("settings-markdown-typewriter"),
@@ -558,9 +573,11 @@ impl Setting {
             Setting::Outline => Some(t!("settings-outline-desc")),
             Setting::CompactFolders => Some(t!("settings-compact-folders-desc")),
             Setting::PreviewOnClick => Some(t!("settings-preview-on-click-desc")),
+            Setting::DefaultMarkdownApp => Some(t!("settings-default-markdown-app-desc")),
             Setting::Minimap => Some(t!("settings-minimap-desc")),
             Setting::LineNumbers => Some(t!("settings-line-numbers-desc")),
             Setting::DiffInline => Some(t!("settings-diff-inline-desc")),
+            Setting::PerformanceHud => Some(t!("settings-perf-hud-desc")),
             Setting::AttributionEnabled => Some(t!("settings-attribution-enabled-desc")),
             Setting::AttributionShowHighlights => Some(t!("settings-attribution-highlights-desc")),
             Setting::AgentInstallSkill => Some(t!("settings-agent-install-skill-desc")),
@@ -610,6 +627,7 @@ impl Setting {
             | Setting::Outline
             | Setting::LineNumbers
             | Setting::DiffInline
+            | Setting::PerformanceHud
             | Setting::AttributionEnabled
             | Setting::AttributionShowHighlights
             | Setting::MarkdownLineNumbers
@@ -646,6 +664,7 @@ impl Setting {
             | Setting::License
             | Setting::AgentInstallGuide => SettingControl::Link,
             Setting::Updates
+            | Setting::DefaultMarkdownApp
             | Setting::AgentInstallSkill
             | Setting::AgentSetupPrompt
             | Setting::AgentInstallCli

@@ -132,6 +132,14 @@ impl App {
         })
     }
 
+    /// 第 `index` 个链接是否为页内锚点或脚注跳转（`#...`）：在实时预览中可直接单击跳转。
+    pub(crate) fn markdown_link_is_anchor(&self, index: usize) -> bool {
+        self.hits
+            .markdown_links
+            .get(index)
+            .is_some_and(|(_, url)| url.starts_with('#'))
+    }
+
     /// 处理预览中链接的点击：网址交给浏览器，`#标题` 滚动到该标题，本地文件在编辑器中打开。
     pub(crate) fn open_markdown_link(&mut self, index: usize) {
         let Some((rect, url)) = self.hits.markdown_links.get(index).cloned() else {

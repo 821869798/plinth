@@ -53,6 +53,28 @@ impl App {
                 );
                 return;
             }
+            Setting::DefaultMarkdownApp => {
+                self.settings.selected = setting;
+                #[cfg(all(target_os = "macos", not(test)))]
+                match crate::macos::set_default_markdown_app() {
+                    Ok(()) => {
+                        self.settings.default_markdown_status =
+                            crate::macos::default_markdown_status();
+                        self.flash_done(t!("settings-default-markdown-app-toast"));
+                    }
+                    Err(e) => self.notify(
+                        NoticeKind::Error,
+                        t!("settings-default-markdown-app-failed", error = e),
+                    ),
+                }
+                #[cfg(test)]
+                if self.settings.default_markdown_status == DefaultMarkdownStatus::Available {
+                    self.settings.default_markdown_status = DefaultMarkdownStatus::Default;
+                    self.flash_done(t!("settings-default-markdown-app-toast"));
+                }
+                self.request_redraw();
+                return;
+            }
             _ => {}
         }
 

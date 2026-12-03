@@ -12,6 +12,7 @@ mod fields;
 pub(crate) mod hits;
 mod input;
 mod lifecycle;
+pub(crate) mod perf_hud;
 pub(crate) mod preview;
 mod release_notes;
 pub(crate) mod scroll;
@@ -56,13 +57,15 @@ pub(crate) use lifecycle::title_bar::resize_cursor;
 use lifecycle::window::frame_interval;
 pub(crate) use scroll::ScrollTarget;
 pub(crate) use settings::shortcuts::KeyEdit;
-pub use settings::{DialogCache, SettingsState};
+pub use settings::{DefaultMarkdownStatus, DialogCache, SettingsState};
 pub(crate) use status::language_picker::LanguageRow;
 pub use status::motion::{StatusEntry, StatusKey, StatusMotion};
 pub use status::status_bar::{StatusItem, indent_label};
 pub use workspace::file_drop::DropZone;
 pub use workspace::files::{Pick, PlaceholderAction, TabBar, TabHit};
-pub(crate) use workspace::global::ResultOverflow;
+pub(crate) use workspace::global::{
+    CARD_PAD_BOTTOM, CARD_PAD_TOP, FILE_HEADER_H, FILE_PATH_H, ResultOverflow,
+};
 pub use workspace::global::{GlobalSearch, ResultRow};
 pub(crate) use workspace::outline::{
     OUTLINE_GAP, OUTLINE_TOP, has_children as outline_has_children,
@@ -382,6 +385,7 @@ pub enum Hover {
     PickerPart(PickerPart),
     NotebookNav(workspace::notebook::SidebarTarget),
     WorkspaceHistory(bool),
+    FocusMode,
     NewTab,
     /// 标签栏无法容纳全部标签时显示在最右端的「⌄」，用于列出全部标签。
     TabList,
@@ -454,6 +458,8 @@ pub enum Hover {
     ConflictButton(ConflictAction),
     /// 差异标签中的可点击目标。
     Diff(DiffTarget),
+    /// 右下角性能悬浮监控。
+    PerfHud,
 }
 
 impl Hover {
@@ -475,6 +481,8 @@ impl Hover {
                 | Hover::SidebarButton
                 | Hover::Tab(..)
                 | Hover::TabList
+                | Hover::FocusMode
+                | Hover::NewTab
                 | Hover::Preview(_)
                 | Hover::Browser
                 | Hover::ViewTab(_)
@@ -483,7 +491,6 @@ impl Hover {
                         | workspace::notebook::SidebarTarget::OutlineToggle
                         | workspace::notebook::SidebarTarget::TreeMenu
                         | workspace::notebook::SidebarTarget::ViewModeToggle
-                        | workspace::notebook::SidebarTarget::BackToFiles
                 )
                 | Hover::Outline(OutlineTarget::FoldAll)
                 | Hover::MarkdownLink(_)
@@ -952,6 +959,46 @@ impl App {
     fn reset_blink(&mut self) {
         self.blink.epoch = Instant::now();
         self.blink.visible = true;
+    }
+
+    /// 主编辑区当前是否满足使用 macOS 硬件光标层的条件（窗口聚焦、位于编辑区、无输入法组字且无浮层遮挡）。
+    pub(crate) fn hardware_caret_eligible(&self) -> bool {
+        self.window.focused
+            && self.focus == Focus::Editor
+            && self.ime.preedit.is_empty()
+            && !self.settings.standalone
+            && !self.settings.open
+            && self.settings.motion.is_none()
+            && self.overlays.form_dialog.is_none()
+            && self.overlays.alert.is_none()
+            && self.popup().is_none()
+            && !self.overlays.picker.open
+            && self.overlays.picker.property.is_none()
+            && self.overlays.picker.places_out.is_none()
+            && !self.overlays.tooltip.shown
+            && self.bars.goto_input.is_none()
+            && self.layout.search.h == 0.0
+            && self.notice.text.is_none()
+            && self.notice.leaving.is_none()
+            && self.terminal.grow.is_none()
+            && self.preview.markdown.suggest.at.is_none()
+            && self.jumps.name_hint.is_none()
+            && self.active_conflict().is_none()
+            && self.file_hover().is_none()
+            && self.tree_dragging().is_none()
+            && self.tabs_dragged_out().is_empty()
+            && self.panels.tree.overflow.is_none()
+            && self.panels.global.overflow.is_none()
+            && !self.perf_hud_enabled()
+            && !self.animating()
+    }
+
+    /// 专注写作模式下鼠标不在顶部栏附近时，自动淡化顶部 chrome 以减少视觉干扰。
+    pub(crate) fn focus_chrome_dimmed(&self) -> bool {
+        self.markdown_focus()
+            && !self.settings.open
+            && self.overlays.context_menu.is_none()
+            && self.pointer.mouse.1 > TOP_BAR_END + 12.0
     }
 
     /// 在每帧绘制之前推进搜索：继续搜索一个时间片；等待中的跳转已有结果时执行跳转，并按

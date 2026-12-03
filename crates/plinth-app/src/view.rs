@@ -34,6 +34,7 @@ mod note_property;
 mod overlays;
 #[cfg(all(test, unix))]
 pub(crate) use overlays::NOTICE_TEXT_X;
+mod perf_hud;
 mod popup_menu;
 pub(crate) mod preview;
 pub(crate) mod settings;
@@ -220,7 +221,11 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     }
     terminal::draw_terminal(app, frame);
     // 侧栏开关和窗口按钮画在终端之上：面板在右边、最大化且侧栏收起时伸到它们下面。
-    draw_sidebar_button(app, frame);
+    if !app.sidebar_open() && app.focus_chrome_dimmed() {
+        frame.with_opacity(0.18, |frame| draw_sidebar_button(app, frame));
+    } else {
+        draw_sidebar_button(app, frame);
+    }
     draw_window_controls(app, frame);
     draw_status(app, frame);
     draw_island_corners(app, frame, !covered);
@@ -285,6 +290,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     {
         app.frame.backdrop.capture(frame, frame.bounds(), ());
     }
+    app.hits.perf_hud = None;
     dialog::draw_ghost(app, frame);
     if dialog_open {
         app.overlays.tooltip.link.take();
@@ -305,6 +311,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     if app.settings.motion.is_some() {
         settings::draw(app, frame);
     }
+    app.hits.perf_hud = perf_hud::draw(app, frame);
 
     // 窗口内的菜单、提示框绘制在所有内容之上；打开期间不显示悬停提示。提示框关闭后仍需要
     // 若干帧完成淡出，因此每帧都调用绘制。
@@ -525,6 +532,13 @@ fn draw_tooltip(app: &App, frame: &mut Frame<'_>) {
                     t!("cmd-go-back")
                 }
                 .to_owned(),
+            ),
+            Hover::FocusMode => (
+                app.hits.focus_mode,
+                crate::layout::with_key(
+                    t!("cmd-markdown-focus-mode"),
+                    Some(Action::MarkdownFocusMode),
+                ),
             ),
             Hover::Browser => (app.layout.browser, t!("preview-browser-open").to_owned()),
             Hover::Preview(mode) => {

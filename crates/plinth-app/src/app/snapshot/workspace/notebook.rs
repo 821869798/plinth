@@ -61,7 +61,7 @@ fn notebook_folder_arrow_toggles_without_opening_the_folder() {
     for expanded in [true, false] {
         let row = row_of(&app, "Recipes");
         let (_, y) = tree_row_center(&app, row);
-        let x = app.layout.tree.x + 18.0;
+        let x = crate::layout::tree_indent_x(app.layout.tree.x, app.tree_depth_offset(), 0.0) + 4.0;
         click(&mut app, (x, y));
         paint(&mut app);
         let ws = app.editor.workspace.as_ref().unwrap();
@@ -349,7 +349,8 @@ fn notebook_sidebar_reaches_search_creation_and_outline() {
     assert!(app.layout.outline.h == 0.0);
     assert!(app.sidebar_tabs().is_empty());
     let nav = &app.panels.sidebar.navigation;
-    assert_eq!(app.layout.tree.y, TOP_BAR_END + 4.0);
+    assert_eq!(nav.root_row.y, TOP_BAR_END + 4.0);
+    assert_eq!(app.layout.tree.y, TOP_BAR_END + 4.0 + app.tree_row_height());
     assert!(nav.footer.bottom() <= app.layout.sidebar.bottom());
     assert!(nav.search.right() < nav.outline.x && nav.outline.right() < nav.tree_menu.x);
     let search = nav.search;
@@ -375,23 +376,26 @@ fn notebook_sidebar_reaches_search_creation_and_outline() {
     );
     press(&mut app, menu);
     app.run_menu_command(MenuCommand::NotebookShowHidden);
+    std::fs::write(root.join("薄荷纯文件名.md"), "# 无正文关键词\n").unwrap();
     press(&mut app, search);
     assert_eq!(app.panels.sidebar.view, SidebarView::Search);
     assert_eq!(app.focus, Focus::GlobalQuery);
+    assert_eq!(app.panels.sidebar.navigation.search, search);
     let parts = app.panel_parts();
-    assert_eq!(parts.query.y, app.panels.sidebar.navigation.back.y);
-    assert!(parts.query.right() < app.panels.sidebar.navigation.back.x);
-    assert!(parts.scope_label.y > parts.query.bottom());
+    assert_eq!(parts.details.w, 0.0);
+    assert!(parts.scope_label.h > 0.0 && parts.scope_label.y > parts.query.bottom());
+    assert!(parts.scope.iter().all(|rect| rect.w > 0.0));
     assert!(parts.tools.iter().all(|(rect, _)| rect.w == 0.0));
+
     app.panels.global.query.set_text("薄荷");
-    let [names, contents] = app.panel_parts().scope;
+    let [names, contents] = parts.scope;
     press(&mut app, names);
     app.panels.global.engine.wait();
     paint(&mut app);
     let results = &app.panels.global.engine.results;
-    assert_eq!(results.len(), 1);
-    assert_eq!(results[0].path, root.join("薄荷.md"));
-    assert!(results[0].matches.is_empty());
+    assert!(results.iter().any(|file| file.path == root.join("薄荷.md")));
+    assert!(results.iter().any(|file| file.path == root.join("薄荷纯文件名.md")));
+    assert!(results.iter().all(|file| file.matches.is_empty()));
 
     press(&mut app, contents);
     app.panels.global.engine.wait();
@@ -400,10 +404,11 @@ fn notebook_sidebar_reaches_search_creation_and_outline() {
     assert!(
         results
             .iter()
-            .any(|file| file.path == root.join("Recipes/茶.md"))
+            .any(|file| file.path == root.join("Recipes/茶.md") && !file.matches.is_empty())
     );
-    let back = app.panels.sidebar.navigation.back;
-    press(&mut app, back);
+
+    // 再次点击第一行的搜索图标即可关闭搜索返回文件视图。
+    press(&mut app, search);
     assert_eq!(app.panels.sidebar.view, SidebarView::Files);
 
     let folder = root.join("Recipes");
@@ -1087,5 +1092,219 @@ fn notebook_new_tab_button_restores_multi_tab_bar_and_preserves_open_tabs() {
     assert_eq!(app.editor.documents.len(), 2);
     assert!(app.editor.documents.iter().any(|d| d.path.as_ref() == Some(&mint)));
     assert!(app.editor.documents.iter().any(|d| d.path.as_ref() == Some(&tea)));
+    let _ = std::fs::remove_dir_all(root.parent().unwrap());
+}
+
+#[test]
+fn notebook_footer_animates_with_curve_and_new_tab_is_icon_only_with_tooltip() {
+    use crate::app::animation::{Clock, FOOTER_FADE_IN};
+
+    let (mut app, root) = note_app("minc-footer-curve-newtab");
+    app.config.ui_animations = Some(true);
+    paint(&mut app);
+
+    // 验证底部栏淡入使用三次缓出曲线（1 - (1 - 0.5)^3 = 0.875 > 0.5）。
+    assert_eq!(app.sidebar_footer_opacity(), 0.0);
+    app.panels.sidebar.footer_shown = true;
+    app.panels.sidebar.footer_fade = Some((0.0, 1.0, Clock::stopped(FOOTER_FADE_IN, FOOTER_FADE_IN / 2)));
+    assert_eq!(app.sidebar_footer_opacity(), 0.875);
+
+    // 新建标签页为纯图标按钮并带有悬停提示。
+    let new_tab = app.tabs.new_tab;
+    assert_eq!(new_tab.w, crate::theme::BUTTON);
+    assert_eq!(new_tab.h, crate::theme::BUTTON);
+    app.on_mouse_move(new_tab.x + new_tab.w / 2.0, new_tab.y + new_tab.h / 2.0);
+    assert_eq!(app.pointer.hover, Hover::NewTab);
+    assert!(app.pointer.hover.has_tooltip());
+    let (tip_rect, tip_text) = crate::view::tests::tooltip(&app).expect("NewTab should show tooltip");
+    assert_eq!(tip_rect, new_tab);
+    assert_eq!(tip_text, plinth_i18n::t!("workspace-notebook-new-tab"));
+    let _ = std::fs::remove_dir_all(root.parent().unwrap());
+}
+
+#[test]
+fn notebook_search_ranks_relevance_caps_at_five_and_expands_more() {
+    use crate::app::ResultRow;
+
+    let (mut app, root) = note_app("minc-search-cards");
+    std::fs::write(
+        root.join("薄荷.md"),
+        "# 薄荷\n\n第一行薄荷\n第二行薄荷\n第三行薄荷\n第四行薄荷\n第五行薄荷\n第六行薄荷\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("01_泡茶步骤.md"), "步骤中提到薄荷。\n").unwrap();
+    std::fs::write(root.join("meta.json"), "{\"tag\":\"薄荷\"}\n").unwrap();
+
+    paint(&mut app);
+    let search = app.panels.sidebar.navigation.search;
+    press(&mut app, search);
+    app.panels.global.query.set_text("薄荷");
+    app.global_changed(true);
+    app.panels.global.engine.wait();
+    paint(&mut app);
+
+    // 相关性排序：文件名命中 (`薄荷.md`) 最前，其次为 Markdown 笔记，非笔记 (`meta.json`) 垫底。
+    let results = &app.panels.global.engine.results;
+    assert_eq!(results[0].path, root.join("薄荷.md"));
+    assert_eq!(results.last().unwrap().path, root.join("meta.json"));
+
+    // 超过 5 条匹配的笔记默认截断为 5 条并附带「显示其余 2 个匹配项」。
+    let rows = app.panels.global.rows().to_vec();
+    let file0_matches: Vec<_> = rows
+        .iter()
+        .filter(|r| matches!(r, ResultRow::Match(0, _)))
+        .collect();
+    assert_eq!(file0_matches.len(), 5);
+    let more_index = rows
+        .iter()
+        .position(|r| *r == ResultRow::More(0, 2))
+        .expect("should show More(0, 2) row");
+
+    let more_rect = app.result_row_rect(more_index);
+    press(&mut app, more_rect);
+    paint(&mut app);
+
+    let expanded_rows = app.panels.global.rows();
+    assert_eq!(
+        expanded_rows
+            .iter()
+            .filter(|r| matches!(r, ResultRow::Match(0, _)))
+            .count(),
+        7
+    );
+    assert!(!expanded_rows.iter().any(|r| matches!(r, ResultRow::More(0, _))));
+
+    let _ = std::fs::remove_dir_all(root.parent().unwrap());
+}
+
+#[test]
+fn notebook_root_row_opens_home_without_collapsing_subfolders() {
+    let (mut app, root) = note_app("minc-root-row-home");
+    let folder = root.join("Recipes");
+    let note = folder.join("茶.md");
+    app.open_path(&note);
+    paint(&mut app);
+    assert!(!app.library_shown());
+
+    let root_row = app.panels.sidebar.navigation.root_row;
+    assert!(root_row.h > 0.0 && root_row.w > 0.0);
+    assert!(app.layout.tree.y >= root_row.bottom());
+
+    let recipes_row = row_of(&app, "Recipes");
+    assert!(app.editor.workspace.as_ref().unwrap().rows()[recipes_row].expanded);
+    let expanded_rows = app.editor.workspace.as_ref().unwrap().rows().len();
+    assert!(expanded_rows > 0);
+
+    // 点击根级目录行：主区域切换到库主页，同时不折叠子树目录。
+    click(&mut app, (root_row.x + 18.0, root_row.y + root_row.h / 2.0));
+    paint(&mut app);
+
+    assert!(app.library_shown());
+    assert_eq!(app.library.folder.as_deref(), Some(root.as_path()));
+    let ws = app.editor.workspace.as_ref().unwrap();
+    assert_eq!(ws.rows().len(), expanded_rows);
+    assert!(ws.rows()[recipes_row].expanded);
+
+    // 从子目录浏览态再点一次根级目录行，仍回到根目录主页。
+    app.browse_library_folder(folder.clone(), crate::app::Focus::Editor);
+    paint(&mut app);
+    assert_eq!(app.library.folder.as_deref(), Some(folder.as_path()));
+    press(&mut app, root_row);
+    paint(&mut app);
+    assert!(app.library_shown());
+    assert_eq!(app.library.folder.as_deref(), Some(root.as_path()));
+
+    let _ = std::fs::remove_dir_all(root.parent().unwrap());
+}
+
+#[test]
+fn notebook_flat_list_click_does_not_jump_scroll() {
+    use crate::app::ScrollTarget;
+    use crate::app::workspace::SidebarFileMode;
+    use crate::app::workspace::flat_list::FLAT_ROW;
+
+    let (mut app, root) = note_app("minc-flat-scroll-stable");
+    for i in 0..16 {
+        std::fs::write(root.join(format!("note-{i:02}.md")), format!("# Note {i}\n\nbody {i}\n"))
+            .unwrap();
+    }
+    paint(&mut app);
+    let view_mode = app.panels.sidebar.navigation.view_mode;
+    press(&mut app, view_mode);
+    assert_eq!(app.panels.sidebar.file_mode, SidebarFileMode::FlatList);
+    paint(&mut app);
+
+    app.panels.sidebar.flat_notes.scroll = 180.0;
+    paint(&mut app);
+
+    let target_index = (180.0 / FLAT_ROW).floor() as usize + 2;
+    let target_path = app.panels.sidebar.flat_notes.items[target_index].path.clone();
+    let row_y = app.layout.tree.y + target_index as f32 * FLAT_ROW - 180.0 + FLAT_ROW / 2.0;
+    let click_x = app.layout.tree.x + 40.0;
+    click(&mut app, (click_x, row_y));
+    paint(&mut app);
+
+    assert_eq!(app.editor.active().unwrap().path.as_ref(), Some(&target_path));
+    assert_eq!(app.panels.sidebar.flat_notes.scroll, 180.0);
+    assert!(
+        !app.scroll
+            .pane_glides
+            .iter()
+            .any(|g| g.target == ScrollTarget::Tree),
+        "flat list click must not start a tree scroll glide"
+    );
+
+    let _ = std::fs::remove_dir_all(root.parent().unwrap());
+}
+
+#[test]
+fn single_file_open_and_drop_keep_empty_sidebar_closed() {
+    let dir = sample_folder("single-file-sidebar");
+    let note = dir.join("solo.md");
+    std::fs::write(&note, "# Solo\n\nhello\n").unwrap();
+
+    let mut launched_with_file = blank_app(false);
+    launched_with_file.panels.sidebar.legacy_chrome = false;
+    launched_with_file.open_path(&note);
+    launched_with_file.restore_sidebar_for_window();
+    assert!(!launched_with_file.sidebar_open());
+
+    let mut empty = blank_app(false);
+    empty.panels.sidebar.legacy_chrome = false;
+    empty.restore_sidebar_for_window();
+    assert!(empty.sidebar_open());
+    empty.drop_plain(&note, None);
+    assert!(!empty.sidebar_open());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn focus_mode_button_hides_sidebar_dims_chrome_and_restores_on_exit() {
+    let (mut app, root) = note_app("minc-focus-mode-button");
+    app.open_path(&root.join("Recipes/茶.md"));
+    paint(&mut app);
+    assert!(app.sidebar_open());
+
+    let button = app.hits.focus_mode;
+    assert!(button.w > 0.0);
+    press(&mut app, button);
+    paint(&mut app);
+
+    assert!(app.markdown_focus());
+    assert!(!app.sidebar_open());
+
+    app.on_mouse_move(app.layout.editor.x + 20.0, crate::theme::TOP_BAR_END + 40.0);
+    assert!(app.focus_chrome_dimmed());
+
+    let button = app.hits.focus_mode;
+    app.on_mouse_move(button.x + button.w / 2.0, button.y + button.h / 2.0);
+    assert!(!app.focus_chrome_dimmed());
+
+    press(&mut app, button);
+    paint(&mut app);
+    assert!(!app.markdown_focus());
+    assert!(app.sidebar_open());
+
     let _ = std::fs::remove_dir_all(root.parent().unwrap());
 }

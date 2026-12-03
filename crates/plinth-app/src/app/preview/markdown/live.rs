@@ -61,7 +61,11 @@ impl App {
                     || self.live_list_shift(reverse)
             }
             LiveKeyAction::Enter { shift } => {
-                (!shift && self.live_table_step(Step::Down)) || self.live_enter(shift)
+                if shift {
+                    self.live_table_line_break() || self.live_enter(true)
+                } else {
+                    self.live_table_step(Step::Down) || self.live_enter(false)
+                }
             }
             LiveKeyAction::Backspace => self.live_backspace(),
             LiveKeyAction::Delete => self.live_delete(),
@@ -152,40 +156,55 @@ impl App {
         let Some(caret) = self.live_caret_source() else {
             return false;
         };
-        let Some(rope) = self.editor.active().and_then(|d| d.text().rope()) else {
+        let Some(doc) = self.editor.active() else {
+            return false;
+        };
+        let Some(rope) = doc.text().rope() else {
             return false;
         };
         let Some(plan) = commands::plan_table_step(rope, &live, caret, step) else {
             return false;
         };
-        let mut select = plan.select_bytes;
-        if let Some((pos, row)) = plan.insert {
-            let before = rope.len_bytes();
+        let (tx, target_selection) = plan.into_transaction(rope, doc.selection, doc.line_ending);
+        if let Some(tx) = tx {
+            let start = tx.changes.first().map_or(0, |c| c.start);
+            if !doc.fits_edit(start, start) {
+                return true;
+            }
             if let Some(doc) = self.editor.active_mut() {
                 doc.collapse_selections();
-                doc.selection = plinth_core::Selection::point(pos);
+                doc.goal_cell = None;
+                doc.apply(tx);
             }
-            let len = row.len();
-            self.run(plinth_editor::Command::Insert(row));
-            // 文档的行尾为 `\r\n` 时，插入的文字比 `row` 长。
-            let after = self
-                .editor
-                .active()
-                .and_then(|d| d.text().rope())
-                .map_or(before, |r| r.len_bytes());
-            let grown = (after - before).saturating_sub(len);
-            select = select.start + grown..select.end + grown;
-        }
-        if let Some(doc) = self.editor.active_mut()
-            && let Some(rope) = doc.text().rope()
-        {
-            let char_at =
-                |b: usize| rope.byte_to_char((plan.leaf_start_byte + b).min(rope.len_bytes()));
-            let (a, b) = (char_at(select.start), char_at(select.end));
+            self.relayout();
+            self.ensure_caret_visible();
+        } else if let Some(doc) = self.editor.active_mut() {
             doc.goal_cell = None;
             doc.collapse_selections();
-            doc.selection = plinth_core::Selection::new(a, b);
+            doc.selection = target_selection;
         }
+        self.finish_live_edit();
+        self.reset_blink();
+        self.request_redraw();
+        true
+    }
+
+    /// 表格单元格中按 ⇧↩ 插入 `<br>` 软换行。
+    fn live_table_line_break(&mut self) -> bool {
+        let leaf = self.live_leaf();
+        let Some(doc) = self.editor.active() else {
+            return false;
+        };
+        if !doc.extra_selections().is_empty() {
+            return false;
+        }
+        let Some(rope) = doc.text().rope() else {
+            return false;
+        };
+        let Some(plan) = commands::plan_table_line_break(rope, leaf.as_ref(), doc.selection) else {
+            return false;
+        };
+        self.apply_edit_plan(plan, true);
         self.finish_live_edit();
         self.reset_blink();
         self.request_redraw();
@@ -197,7 +216,7 @@ impl App {
         if !shift && let Some(handled) = self.live_fence() {
             return handled;
         }
-        if !shift && self.live_rule_enter() {
+        if !shift && (self.live_rule_enter() || self.live_table_header_enter()) {
             return true;
         }
         let leaf = self.live_leaf();
@@ -285,6 +304,32 @@ impl App {
             return false;
         };
         let Some(rule) = input_rules::plan_rule_enter_rule(
+            rope,
+            leaf.as_ref(),
+            doc.selection,
+            doc.line_ending,
+        ) else {
+            return false;
+        };
+        self.apply_input_rule(rule)
+    }
+
+    /// 快捷表头行 `| 列1 | 列2 |` 末尾按回车：先提交回车，再生成分隔行与首数据行。
+    fn live_table_header_enter(&mut self) -> bool {
+        if !self.preedit_at(Focus::Editor).is_empty() {
+            return false;
+        }
+        let leaf = self.live_leaf();
+        let Some(doc) = self.editor.active() else {
+            return false;
+        };
+        if !doc.extra_selections().is_empty() {
+            return false;
+        }
+        let Some(rope) = doc.text().rope() else {
+            return false;
+        };
+        let Some(rule) = input_rules::plan_table_header_enter_rule(
             rope,
             leaf.as_ref(),
             doc.selection,

@@ -104,7 +104,11 @@ pub(super) fn moved_back(actions: (Option<Rect>, Rect), lag: f32) -> (Option<Rec
 /// 按钮移到全名之后，超出窗口时向左移回，名字在按钮之前截断。名字放得下、侧栏在开合、正在
 /// 拖动或文件正在折叠时返回 `None`。
 pub(in crate::view) fn result_overflow(app: &App, frame: &mut Frame<'_>) -> Option<ResultOverflow> {
-    if !app.panel_shown() || !app.idle_pointer() || app.panels.global.motion.is_some() {
+    if !app.panel_shown()
+        || app.notebook_sidebar()
+        || !app.idle_pointer()
+        || app.panels.global.motion.is_some()
+    {
         return None;
     }
     let index = match app.pointer.hover {

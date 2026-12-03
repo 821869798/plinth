@@ -51,6 +51,13 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
     let text_right = (tree.right() - 14.0).max(text_x);
     let text_w = (text_right - text_x).max(0.0);
 
+    let row_active = |idx: usize| -> bool {
+        let Some(item) = app.panels.sidebar.flat_notes.items.get(idx) else {
+            return false;
+        };
+        active_path.is_some_and(|path| path == item.path.as_path()) || hovered_index == Some(idx)
+    };
+
     for i in first..(first + visible).min(total) {
         let item = &app.panels.sidebar.flat_notes.items[i];
         let row = Rect::new(tree.x, tree.y + i as f32 * FLAT_ROW - scroll, tree.w, FLAT_ROW);
@@ -60,10 +67,10 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
         let selected = active_path.is_some_and(|path| path == item.path.as_path());
         let hovered = hovered_index == Some(i);
         let card = Rect::new(
-            tree.x + 6.0,
-            row.y + 3.0,
-            (tree.w - 12.0).max(0.0),
-            FLAT_ROW - 6.0,
+            tree.x + 8.0,
+            row.y + 4.0,
+            (tree.w - 16.0).max(0.0),
+            FLAT_ROW - 8.0,
         );
         if selected {
             frame.rect_clipped(card, p.selection_inactive, RADIUS_ROW, tree);
@@ -72,7 +79,7 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
         }
 
         // 第 1 行：所属子目录与修改时间。
-        let meta_row = Rect::new(text_x, row.y + 8.0, text_w, 14.0);
+        let meta_row = Rect::new(text_x, row.y + 10.0, text_w, 14.0);
         let time_text = format_relative_time(item.modified_secs);
         let time_w = if time_text.is_empty() {
             0.0
@@ -89,12 +96,15 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
             }
         }
 
-        // 第 2 行：加粗标题（文件名主干） + 淡色扩展名。
-        let title_row = Rect::new(text_x, row.y + 24.0, text_w, 18.0);
-        let ext_w = if item.ext.is_empty() {
-            0.0
-        } else {
+        // 第 2 行：加粗标题（文件名主干） + 非 Markdown 的淡色扩展名。
+        let title_row = Rect::new(text_x, row.y + 28.0, text_w, 19.0);
+        let show_ext = !item.ext.is_empty()
+            && !item.ext.eq_ignore_ascii_case(".md")
+            && !item.ext.eq_ignore_ascii_case(".markdown");
+        let ext_w = if show_ext {
             frame.measure(FontKind::Ui, size, &item.ext)
+        } else {
+            0.0
         };
         let stem_room = if ext_w > 0.0 && text_w > ext_w + 24.0 {
             text_w - ext_w
@@ -115,7 +125,7 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
             p.text,
             tree,
         );
-        if !item.ext.is_empty() {
+        if show_ext {
             let stem_w = frame.measure_faux(FontKind::Ui, bold, size, &stem);
             let ext_x = text_x + stem_w;
             let ext_room = (text_right - ext_x).max(0.0);
@@ -132,7 +142,7 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
             }
             let excerpt_row = Rect::new(
                 text_x,
-                row.y + 44.0 + line_idx as f32 * 16.0,
+                row.y + 50.0 + line_idx as f32 * 17.0,
                 text_w,
                 15.0,
             );
@@ -140,13 +150,15 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
             ui_text_small(frame, app, text_x, excerpt_row, &text, p.text_muted, tree);
         }
 
-        let sep = Rect::new(
-            tree.x + 12.0,
-            row.bottom() - 1.0,
-            (tree.w - 24.0).max(0.0),
-            1.0,
-        );
-        frame.rect_clipped(sep, p.separator.alpha(0.45), 0.0, tree);
+        if i + 1 < total && !(selected || hovered || row_active(i + 1)) {
+            let sep = Rect::new(
+                tree.x + 14.0,
+                row.bottom() - 1.0,
+                (tree.w - 28.0).max(0.0),
+                1.0,
+            );
+            frame.rect_clipped(sep, p.separator.alpha(p.separator.a * 0.55), 0.0, tree);
+        }
     }
 
     draw_scrollbar(app, frame, ScrollArea::Tree, 0, tree, scroll, content);

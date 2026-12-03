@@ -523,35 +523,49 @@ pub fn list_view(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip
     frame.stroke(&lines, RING_STROKE, color, clip);
 }
 
-/// 绘制「大纲视图」图标，约 12×10：三道代表标题层级的横线，后两行按层级向右缩进。
+/// 绘制「大纲视图」图标，约 10×8：左侧三点对齐，右侧三道等长水平线，与搜索/筛选图标视觉重量一致。
 pub fn outline_view(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
-    let lines = [
-        Stroke::Line(cx - 5.5, cy - 4.0, cx + 5.5, cy - 4.0),
-        Stroke::Line(cx - 2.5, cy, cx + 5.5, cy),
-        Stroke::Line(cx - 2.5, cy + 4.0, cx + 3.0, cy + 4.0),
-    ];
+    let ys = [cy - 3.75, cy, cy + 3.75];
+    let dots = ys.map(|y| Stroke::Line(cx - 4.75, y, cx - 4.75, y));
+    let lines = ys.map(|y| Stroke::Line(cx - 1.75, y, cx + 5.25, y));
+    frame.stroke(&dots, 1.8, color, clip);
     frame.stroke(&lines, RING_STROKE, color, clip);
 }
 
-/// 绘制「平铺列表视图」图标，约 13×12：圆角边框内三道水平笔记摘要线（参考图三右下角切换按钮）。
+/// 绘制「平铺列表视图」图标，约 10.5×12：三层百叶窗分隔框，对应连续平铺卡片。
 pub fn flat_list(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
-    let box_shapes = rounded_outline(cx - 6.0, cy - 5.5, 12.0, 11.0, 2.0);
-    let inner = [
-        Stroke::Line(cx - 3.25, cy - 2.5, cx + 3.25, cy - 2.5),
-        Stroke::Line(cx - 3.25, cy, cx + 3.25, cy),
-        Stroke::Line(cx - 3.25, cy + 2.5, cx + 1.5, cy + 2.5),
+    let box_outline = rounded_outline(cx - 5.25, cy - 6.0, 10.5, 12.0, 1.5);
+    let dividers = [
+        Stroke::Line(cx - 5.25, cy - 2.0, cx + 5.25, cy - 2.0),
+        Stroke::Line(cx - 5.25, cy + 2.0, cx + 5.25, cy + 2.0),
     ];
-    frame.stroke(&box_shapes, RING_STROKE, color, clip);
-    frame.stroke(&inner, RING_STROKE, color, clip);
+    frame.stroke(&box_outline, RING_STROKE, color, clip);
+    frame.stroke(&dividers, RING_STROKE, color, clip);
 }
 
-/// 绘制「文件树视图」图标，约 12×11：左侧纵线与两条缩进分支，表示层级目录树。
+/// 绘制「文件树视图」图标，约 11.5×9.5：简洁的文件夹轮廓，表示按目录树浏览。
 pub fn file_tree(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
+    let h = RING_STROKE / 2.0;
+    let (l, t, r, b) = (
+        cx - 5.75 + h,
+        cy - 4.75 + h,
+        cx + 5.75 - h,
+        cy + 4.75 - h,
+    );
+    let c = 1.5;
+    let tab_end = l + 3.75;
+    let lid = t + 1.5;
     let shapes = [
-        Stroke::Line(cx - 5.5, cy - 4.5, cx + 5.5, cy - 4.5),
-        Stroke::Line(cx - 3.5, cy - 4.5, cx - 3.5, cy + 4.5),
-        Stroke::Line(cx - 3.5, cy, cx + 5.5, cy),
-        Stroke::Line(cx - 3.5, cy + 4.5, cx + 3.5, cy + 4.5),
+        Stroke::Line(l, b - c, l, t + c),
+        Stroke::Arc(l + c, t + c, c, -PI, -FRAC_PI_2),
+        Stroke::Line(l + c, t, tab_end, t),
+        Stroke::Line(tab_end, t, tab_end + 1.25, lid),
+        Stroke::Line(tab_end + 1.25, lid, r - c, lid),
+        Stroke::Arc(r - c, lid + c, c, -FRAC_PI_2, 0.0),
+        Stroke::Line(r, lid + c, r, b - c),
+        Stroke::Arc(r - c, b - c, c, 0.0, FRAC_PI_2),
+        Stroke::Line(r - c, b, l + c, b),
+        Stroke::Arc(l + c, b - c, c, FRAC_PI_2, PI),
     ];
     frame.stroke(&shapes, RING_STROKE, color, clip);
 }
@@ -789,4 +803,10 @@ pub fn copy(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rec
         Stroke::Line(bx + r, by, x, by),
     ];
     frame.stroke(&back, STROKE, color, clip);
+}
+
+/// 绘制「专注模式」图标：外圈圆环与中心圆点。
+pub fn focus_mode(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
+    frame.stroke(&[Stroke::Circle(cx, cy, 5.25)], STROKE, color, clip);
+    frame.stroke(&[Stroke::Line(cx, cy, cx, cy)], DOT, color, clip);
 }

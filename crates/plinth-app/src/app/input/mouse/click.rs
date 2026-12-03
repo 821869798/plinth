@@ -258,6 +258,10 @@ impl App {
             Target::Library(target) => self.press_library(target),
             Target::Json(target) => self.click_json(target, x, y),
             Target::NewTab => self.new_tab(),
+            Target::PerfHud => {
+                self.frame.perf_hud.toggle_expanded();
+                self.request_redraw();
+            }
             Target::TabList => self.open_tab_list_menu(),
             Target::Preview(mode) => self.choose_preview_mode(mode),
             Target::Browser => self.open_in_browser(),
@@ -285,6 +289,9 @@ impl App {
             Target::Minimap => self.press_minimap(y),
             Target::Crumb(index) => self.open_crumb_menu(index),
             Target::WorkspaceHistory(forward) => self.step_workspace_path(forward),
+            Target::FocusMode => {
+                let _ = self.run_action(crate::keymap::Action::MarkdownFocusMode);
+            }
             Target::Status(item) => self.open_status_menu(item),
             Target::TitleBar => self.click_title_bar(x, y),
             Target::WindowControl(control) => self.pointer.control_pressed = Some(control),

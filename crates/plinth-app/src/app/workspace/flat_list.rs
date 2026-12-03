@@ -7,7 +7,7 @@ use plinth_editor::{EntryKind, list_dir};
 use plinth_i18n::t;
 
 /// 平铺列表单张笔记卡片的高度（逻辑像素）。
-pub(crate) const FLAT_ROW: f32 = 84.0;
+pub(crate) const FLAT_ROW: f32 = 92.0;
 /// 递归遍历的最大目录深度。
 const MAX_DEPTH: usize = 12;
 /// 最多收集的笔记数，防止超大目录阻塞界面线程。

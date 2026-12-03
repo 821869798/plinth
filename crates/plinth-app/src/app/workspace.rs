@@ -48,6 +48,10 @@ pub struct Sidebar {
     pub(in crate::app) width: f32,
     /// 侧栏是否应显示；动画进行中取动画的终点。
     pub(in crate::app) visible: bool,
+    /// 侧栏是否因窗口缩窄而自动收起，加宽到阈值以上时自动恢复。
+    pub(in crate::app) auto_hidden: bool,
+    /// 侧栏是否因进入专注模式而自动收起，退出专注模式时自动恢复。
+    pub(in crate::app) focus_hidden: bool,
     pub(in crate::app) motion: Option<SidebarMotion>,
     /// 侧栏当前显示文件树还是全局搜索。
     pub(crate) view: SidebarView,
@@ -59,9 +63,9 @@ pub struct Sidebar {
     pub(crate) flat_notes: flat_list::FlatNotes,
     /// 指针当前是否悬停在侧栏区域内（用于控制底部工作区切换栏的显隐）。
     pub(crate) hovered: bool,
-    /// 侧栏底部工作区切换浮栏当前的目标可见态与淡入淡出过渡 `(起点, 时钟)`。
+    /// 侧栏底部工作区切换浮栏当前的目标可见态与淡入淡出过渡 `(起点, 终点, 时钟)`。
     pub(crate) footer_shown: bool,
-    pub(crate) footer_fade: Option<(f32, crate::app::animation::Clock)>,
+    pub(crate) footer_fade: Option<(f32, f32, crate::app::animation::Clock)>,
     pub(in crate::app) show_hidden_files: bool,
     pub(in crate::app) reverse_name_order: bool,
     /// Explicit compatibility mode for the original Plinth UI tests.
@@ -74,6 +78,8 @@ impl Default for Sidebar {
         Self {
             width: DEFAULT_PANEL_WIDTH,
             visible: false,
+            auto_hidden: false,
+            focus_hidden: false,
             motion: None,
             view: SidebarView::Files,
             file_mode: SidebarFileMode::Tree,

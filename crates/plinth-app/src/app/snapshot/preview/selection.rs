@@ -509,6 +509,9 @@ fn copy_in_a_note_offers_text_and_html_or_explicit_markdown() {
     select(&mut app, "重点");
     let selection = app.editor.active().unwrap().selection;
     assert!(app.run_action(Action::Copy));
+    assert_eq!(app.clipboard.copied.as_deref(), Some("**重点**"));
+    assert!(app.clipboard.copied_html.is_none());
+    assert!(app.copy_note_selection(false));
     assert_eq!(app.clipboard.copied.as_deref(), Some("重点"));
     assert!(
         app.clipboard
@@ -523,14 +526,14 @@ fn copy_in_a_note_offers_text_and_html_or_explicit_markdown() {
     assert_eq!(app.editor.active().unwrap().selection, selection);
     assert_eq!(doc_text(&app), source);
     select(&mut app, "点");
-    assert!(app.run_action(Action::Copy));
+    assert!(app.copy_note_selection(false));
     assert_eq!(app.clipboard.copied.as_deref(), Some("点"));
     assert_eq!(
         app.clipboard.copied_html.as_deref(),
         Some("<strong>点</strong>")
     );
     select(&mut app, "资料");
-    assert!(app.run_action(Action::MarkdownCopy));
+    assert!(app.run_action(Action::Copy));
     assert_eq!(
         app.clipboard.copied.as_deref(),
         Some("[资料](https://example.com)")
@@ -567,6 +570,9 @@ fn copying_across_blocks_keeps_only_the_visible_selection() {
         settle(&mut app);
         assert_eq!(app.editor.active().unwrap().selection, expected);
         assert!(app.run_action(Action::Copy));
+        assert_eq!(app.clipboard.copied.as_deref(), Some("乙**\n\n## 丙"));
+        assert!(app.clipboard.copied_html.is_none());
+        assert!(app.copy_note_selection(false));
         assert_eq!(app.clipboard.copied.as_deref(), Some("乙\n丙"));
         let html = app.clipboard.copied_html.as_deref().unwrap();
         assert!(

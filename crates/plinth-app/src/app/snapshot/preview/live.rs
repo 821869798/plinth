@@ -374,7 +374,7 @@ fn enter_in_a_list_puts_the_caret_in_the_new_empty_item() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 删除键：空项上先移除记号，再删除留下的缩进并回到上一行末尾。
+/// 删除键：嵌套空项上先退出一级缩进，再移除记号且不残留空格，最后回到上一行末尾。
 #[test]
 fn backspace_on_an_empty_item_removes_it_in_two_steps() {
     use winit::keyboard::{Key, NamedKey};
@@ -386,8 +386,13 @@ fn backspace_on_an_empty_item_removes_it_in_two_steps() {
     settle(&mut app);
     assert!(app.markdown_key(&back, false));
     settle(&mut app);
-    assert_eq!(with_caret(&app), "- 甲\n  - 乙\n    |\n\n后文\n");
+    assert_eq!(with_caret(&app), "- 甲\n  - 乙\n- |\n\n后文\n");
     assert!(app.markdown_key(&back, false));
+    settle(&mut app);
+    assert_eq!(with_caret(&app), "- 甲\n  - 乙\n|\n\n后文\n");
+    if !app.markdown_key(&back, false) {
+        app.run(plinth_editor::Command::Backspace { word: false });
+    }
     settle(&mut app);
     assert_eq!(with_caret(&app), "- 甲\n  - 乙|\n\n后文\n");
     let _ = std::fs::remove_dir_all(&dir);
@@ -702,17 +707,101 @@ fn b_class_live_workflows_cover_table_escape_input_rules_and_renumber_backspace(
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    // 4. B-09: 空有序列表项 `2. ` 退格同步重排后续编号且支持单步 Undo。
+    // 4. B-09: 空有序列表项 `2. ` 退格同步重排后续编号且不残留空格，支持单步 Undo。
     {
         let (mut app, dir) = live_doc("md-b09-backspace-renumber", "1. 一\n2. \n3. 二\n4. 三\n");
         put_caret(&mut app, "2. ", true);
         assert!(app.markdown_key(&backspace, false));
         settle(&mut app);
-        assert_eq!(with_caret(&app), "1. 一\n   |\n2. 二\n3. 三\n");
+        assert_eq!(with_caret(&app), "1. 一\n|\n2. 二\n3. 三\n");
 
         app.run(Command::Undo);
         settle(&mut app);
         assert_eq!(doc_text(&app), "1. 一\n2. \n3. 二\n4. 三\n");
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+#[test]
+fn m7_table_quick_create_code_pipe_br_boundary_guard_and_undo_workflow() {
+    use plinth_editor::Command;
+    use winit::keyboard::{Key, ModifiersState, NamedKey};
+
+    let enter = Key::Named(NamedKey::Enter);
+    let tab = Key::Named(NamedKey::Tab);
+    let backspace = Key::Named(NamedKey::Backspace);
+    let delete = Key::Named(NamedKey::Delete);
+
+    let (mut app, dir) = live_doc("md-m7-table-workflow", "| 列1 | 列2 |\n\n后文\n");
+    put_caret(&mut app, "| 列1 | 列2 |", true);
+
+    // 1. 表头末尾按 Enter 快捷建表并进入第 1 数据格
+    assert!(app.markdown_key(&enter, false));
+    settle(&mut app);
+    assert_eq!(
+        with_caret(&app),
+        "| 列1 | 列2 |\n| --- | --- |\n| | |  |\n\n后文\n"
+    );
+
+    // 2. 在第 1 格输入含竖线的行内代码 "`x | y`"，按 Tab 应精准落入第 2 格
+    app.run(Command::Insert("`x | y`".into()));
+    settle(&mut app);
+    assert!(app.markdown_key(&tab, false));
+    settle(&mut app);
+    assert_eq!(
+        with_caret(&app),
+        "| 列1 | 列2 |\n| --- | --- |\n| `x | y` | | |\n\n后文\n"
+    );
+
+    // 3. 在第 2 格边界按 Backspace 跳回第 1 格末尾而不删穿 `|`，按 Delete 不删穿末尾 `|`
+    assert!(app.markdown_key(&backspace, false));
+    settle(&mut app);
+    assert_eq!(
+        with_caret(&app),
+        "| 列1 | 列2 |\n| --- | --- |\n| `x | y`| |  |\n\n后文\n"
+    );
+
+    assert!(app.markdown_key(&tab, false));
+    settle(&mut app);
+    assert!(app.markdown_key(&delete, false));
+    settle(&mut app);
+    assert_eq!(
+        doc_text(&app),
+        "| 列1 | 列2 |\n| --- | --- |\n| `x | y` |  |\n\n后文\n"
+    );
+
+    // 4. 在第 2 格按 Shift+Enter 插入 `<br>`，随后 Enter 在末行新增一行，再 ⌘⇧Enter 跳出表格
+    app.pointer.modifiers = ModifiersState::SHIFT;
+    assert!(app.markdown_key(&enter, false));
+    app.pointer.modifiers = ModifiersState::empty();
+    settle(&mut app);
+    assert_eq!(
+        with_caret(&app),
+        "| 列1 | 列2 |\n| --- | --- |\n| `x | y` | <br>| |\n\n后文\n"
+    );
+
+    assert!(app.markdown_key(&enter, false));
+    settle(&mut app);
+    assert_eq!(
+        with_caret(&app),
+        "| 列1 | 列2 |\n| --- | --- |\n| `x | y` | <br> |\n|  | | |\n\n后文\n"
+    );
+
+    app.pointer.modifiers = command_modifiers() | ModifiersState::SHIFT;
+    assert!(app.markdown_key(&enter, true));
+    app.pointer.modifiers = ModifiersState::empty();
+    settle(&mut app);
+    assert_eq!(
+        with_caret(&app),
+        "| 列1 | 列2 |\n| --- | --- |\n| `x | y` | <br> |\n|  |  |\n\n|\n\n后文\n"
+    );
+
+    // 5. 连续 Undo 完整还原至初始输入状态
+    for _ in 0..8 {
+        app.run(Command::Undo);
+    }
+    settle(&mut app);
+    assert_eq!(doc_text(&app), "| 列1 | 列2 |\n\n后文\n");
+
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -60,20 +60,39 @@ impl ResultMotion {
     }
 }
 
-/// 结果列表中的一行：文件，或文件中的一处匹配。
+/// 笔记搜索卡片默认每个文件最多展示的匹配数。
+pub(crate) const NOTEBOOK_MATCH_LIMIT: usize = 5;
+/// 笔记搜索结果卡片之间的纵向间距（逻辑像素）。
+pub(crate) const CARD_GAP: f32 = 10.0;
+/// 笔记搜索结果卡片顶部内边距（逻辑像素）。
+pub(crate) const CARD_PAD_TOP: f32 = 8.0;
+/// 笔记搜索结果卡片底部内边距（逻辑像素）。
+pub(crate) const CARD_PAD_BOTTOM: f32 = 8.0;
+/// 笔记搜索结果文件标题行的高度（逻辑像素）。
+pub(crate) const FILE_HEADER_H: f32 = 22.0;
+/// 笔记搜索结果文件路径副行的高度（逻辑像素）。
+pub(crate) const FILE_PATH_H: f32 = 16.0;
+/// 笔记搜索结果单条匹配行的高度（逻辑像素）。
+pub(crate) const MATCH_ROW_H: f32 = 21.0;
+/// 笔记搜索结果卡片底部「显示其余 N 个匹配项」行的高度（逻辑像素）。
+pub(crate) const MORE_ROW_H: f32 = 24.0;
+
+/// 结果列表中的一行：文件、文件中的一处匹配，或卡片底部的「显示其余匹配项」。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResultRow {
     /// 文件行，参数为文件在结果中的序号（从 0 起）。
     File(usize),
     /// 文件中的一处匹配，参数依次为文件序号和该文件内的匹配序号（均从 0 起）。
     Match(usize, usize),
+    /// 卡片底部展开剩余匹配项的按钮，参数为文件序号与剩余未展示的匹配数。
+    More(usize, usize),
 }
 
 impl ResultRow {
     /// 返回这一行所属文件在结果中的序号。
     pub fn file(self) -> usize {
         match self {
-            ResultRow::File(f) | ResultRow::Match(f, _) => f,
+            ResultRow::File(f) | ResultRow::Match(f, _) | ResultRow::More(f, _) => f,
         }
     }
 }
@@ -166,6 +185,14 @@ pub struct GlobalSearch {
     row_replacing: Vec<mpsc::Receiver<(PathBuf, Result<usize, String>)>>,
     /// 展开后的结果行；结果或折叠状态变化时重新生成。
     rows: Vec<ResultRow>,
+    /// 每行相对结果区域顶部的 `(y_top, height)` 几何（笔记卡片模式支持变高）。
+    row_layout: Vec<(f32, f32)>,
+    /// 结果列表总内容高度（逻辑像素）。
+    pub(crate) content_height: f32,
+    /// 是否以笔记卡片模式组织结果行。
+    pub notebook_cards: bool,
+    /// 笔记卡片模式下已展开显示全部匹配项的文件路径。
+    pub expanded_files: HashSet<PathBuf>,
     /// 生成 `rows` 时结果的版本号。
     rows_version: Option<u64>,
     /// 替换预览用的正则，按搜索条件和替换文字缓存。
@@ -219,6 +246,8 @@ impl GlobalSearch {
             whole_word: self.whole_word,
             regex: self.regex,
             file_names: self.file_names,
+            hybrid: false,
+            rank_relevance: false,
             include_ignored: self.include_ignored,
             include: self.include.text().to_owned(),
             exclude: self.exclude.text().to_owned(),
@@ -254,27 +283,87 @@ impl GlobalSearch {
         self.replace_fx.moving() || self.details_fx.moving()
     }
 
-    /// 折叠状态变化后重新生成结果行。
+    /// 折叠或展开状态变化后重新生成结果行及每行纵坐标布局。
     ///
     /// 进行中的折叠动画按旧的结果行绘制，因此重新生成结果行时同时取消该动画。
     pub fn rebuild_rows(&mut self) {
         self.motion = None;
         self.rows_version = Some(self.engine.version());
         self.rows.clear();
+        self.row_layout.clear();
 
-        for (f, file) in self.engine.results.iter().enumerate() {
-            self.rows.push(ResultRow::File(f));
+        if !self.notebook_cards {
+            for (f, file) in self.engine.results.iter().enumerate() {
+                self.rows.push(ResultRow::File(f));
 
-            if !self.collapsed.contains(&file.path) {
-                self.rows
-                    .extend((0..file.matches.len()).map(|m| ResultRow::Match(f, m)));
+                if !self.collapsed.contains(&file.path) {
+                    self.rows
+                        .extend((0..file.matches.len()).map(|m| ResultRow::Match(f, m)));
+                }
             }
+            for i in 0..self.rows.len() {
+                self.row_layout.push((i as f32 * TREE_ROW, TREE_ROW));
+            }
+            self.content_height = (self.rows.len() as f32 + 1.0) * TREE_ROW;
+        } else {
+            let mut y = CARD_GAP * 0.5;
+            for (f, file) in self.engine.results.iter().enumerate() {
+                y += CARD_PAD_TOP;
+                let has_dir = file.relative.contains('/');
+                let collapsed = self.collapsed.contains(&file.path);
+                let visible_matches = if collapsed || file.matches.is_empty() {
+                    0
+                } else if self.expanded_files.contains(&file.path)
+                    || file.matches.len() <= NOTEBOOK_MATCH_LIMIT
+                {
+                    file.matches.len()
+                } else {
+                    NOTEBOOK_MATCH_LIMIT
+                };
+                let more = if !collapsed && file.matches.len() > visible_matches {
+                    file.matches.len() - visible_matches
+                } else {
+                    0
+                };
+                let header_h = FILE_HEADER_H
+                    + if has_dir { FILE_PATH_H } else { 0.0 }
+                    + if visible_matches > 0 { 4.0 } else { 0.0 };
+                self.rows.push(ResultRow::File(f));
+                self.row_layout.push((y, header_h));
+                y += header_h;
+
+                for m in 0..visible_matches {
+                    self.rows.push(ResultRow::Match(f, m));
+                    self.row_layout.push((y, MATCH_ROW_H));
+                    y += MATCH_ROW_H;
+                }
+                if more > 0 {
+                    self.rows.push(ResultRow::More(f, more));
+                    self.row_layout.push((y, MORE_ROW_H));
+                    y += MORE_ROW_H;
+                }
+                y += CARD_PAD_BOTTOM + CARD_GAP;
+            }
+            self.content_height = if self.rows.is_empty() {
+                0.0
+            } else {
+                y + 16.0
+            };
         }
+
         // 结果大幅减少（清空、更换查找内容）后不保留上一次的容量；结果陆续送达、行数增长时
         // 不收缩。
         if self.rows.len() * 4 < self.rows.capacity() {
             self.rows.shrink_to_fit();
         }
+    }
+
+    /// 返回第 `index` 行相对结果区顶部的 `(y_top, height)`。
+    pub(crate) fn row_span(&self, index: usize) -> (f32, f32) {
+        self.row_layout
+            .get(index)
+            .copied()
+            .unwrap_or((index as f32 * TREE_ROW, TREE_ROW))
     }
 
     /// 返回选中的那一行在结果行中的序号；没有选中时返回 `None`。
@@ -291,7 +380,9 @@ impl GlobalSearch {
     /// 选中第 `index` 个结果行；`index` 超出范围时清除选中。
     pub fn select_row(&mut self, index: usize) {
         self.selected = self.rows.get(index).map(|&row| match row {
-            ResultRow::File(f) => (self.engine.results[f].path.clone(), None),
+            ResultRow::File(f) | ResultRow::More(f, _) => {
+                (self.engine.results[f].path.clone(), None)
+            }
             ResultRow::Match(f, m) => (self.engine.results[f].path.clone(), Some(m)),
         });
     }
@@ -340,17 +431,32 @@ impl App {
         Rect::new(s.x, TOP_BAR_END, s.w, (s.bottom() - TOP_BAR_END).max(0.0))
     }
 
+    /// 返回当前生效的全局搜索条件（笔记侧栏下按文件名或正文单模切换，启用相关性排序，不使用包含/排除过滤）。
+    pub(in crate::app) fn global_query(&self) -> Query {
+        let mut query = self.panels.global.current_query();
+        if self.notebook_sidebar() {
+            query.hybrid = false;
+            query.rank_relevance = true;
+            query.include.clear();
+            query.exclude.clear();
+        }
+        query
+    }
+
     /// 返回搜索面板各部分的布局。
     pub(crate) fn panel_parts(&self) -> PanelParts {
         let g = &self.panels.global;
-        // 搜完了没有结果时不写统计行，结果列表里居中写「没有找到结果」（`draw_empty_state`）。
-        let summary =
-            (!g.query.text().is_empty() && !self.no_search_results()) || g.engine.error().is_some();
+        // 笔记侧栏下隐藏「X 个文件中有 Y 个结果」统计行，仅出错时保留提示行。
+        let summary = if self.notebook_sidebar() {
+            g.engine.error().is_some()
+        } else {
+            (!g.query.text().is_empty() && !self.no_search_results()) || g.engine.error().is_some()
+        };
         let (replace, details) = (g.replace_share(), g.details_share());
         let panel = self.panel_rect();
         let heights = g.field_heights();
         if self.notebook_sidebar() {
-            let mut parts = PanelParts::notebook(panel, replace, details, summary, heights);
+            let mut parts = PanelParts::notebook(panel, replace, 0.0, summary, heights);
             if g.file_names {
                 parts.expand = Rect::default();
             }
@@ -553,7 +659,7 @@ impl App {
         let Some(root) = self.editor.root().map(Path::to_path_buf) else {
             return;
         };
-        let query = self.panels.global.current_query();
+        let query = self.global_query();
 
         // 有未保存修改的文档按内存中的内容搜索。
         let dirty = if query.file_names {
@@ -569,8 +675,11 @@ impl App {
             }
         };
 
+        let notebook = self.notebook_sidebar();
         (self.panels.global.engine).set_extra_folders(self.extra_folders());
         self.panels.global.engine.start(&root, &query, dirty, wake);
+        self.panels.global.notebook_cards = notebook;
+        self.panels.global.expanded_files.clear();
         self.panels.global.scroll = 0.0;
         self.panels.global.selected = None;
         self.panels.global.rebuild_rows();
@@ -604,10 +713,9 @@ impl App {
         }
     }
 
-    /// 返回结果列表的最大滚动位置（逻辑像素）；末尾多留一行（`TREE_ROW`）空白。
+    /// 返回结果列表的最大滚动位置（逻辑像素）。
     pub(in crate::app) fn results_max_scroll(&self) -> f32 {
-        let rows = self.panels.global.rows().len() as f32;
-        ((rows + 1.0) * TREE_ROW - self.panel_parts().results.h).max(0.0)
+        (self.panels.global.content_height - self.panel_parts().results.h).max(0.0)
     }
 
     fn clamp_results_scroll(&mut self) {
@@ -621,7 +729,18 @@ impl App {
     /// 返回窗口纵坐标 `y`（逻辑像素）处的结果行序号；没有对应的行时返回 `None`。
     pub(in crate::app) fn result_row_at(&self, y: f32) -> Option<usize> {
         let results = self.panel_parts().results;
-        let index = ((y - results.y + self.panels.global.scroll) / TREE_ROW).floor();
+        let y_in = y - results.y + self.panels.global.scroll;
+        if y_in < 0.0 {
+            return None;
+        }
+        let layout = &self.panels.global.row_layout;
+        if !layout.is_empty() {
+            let pos = layout.partition_point(|&(top, _)| top <= y_in);
+            let index = pos.checked_sub(1)?;
+            let (top, h) = layout[index];
+            return (y_in < top + h).then_some(index);
+        }
+        let index = (y_in / TREE_ROW).floor();
         (index >= 0.0 && (index as usize) < self.panels.global.rows().len())
             .then_some(index as usize)
     }
@@ -657,22 +776,28 @@ impl App {
     /// 返回第 `index` 个结果行在窗口中的矩形。
     pub(crate) fn result_row_rect(&self, index: usize) -> Rect {
         let results = self.panel_parts().results;
-        let y = results.y + index as f32 * TREE_ROW - self.panels.global.scroll;
-        Rect::new(results.x, y, results.w, TREE_ROW)
+        let (top, h) = self.panels.global.row_span(index);
+        let y = results.y + top - self.panels.global.scroll;
+        Rect::new(results.x, y, results.w, h)
     }
 
     /// 滚动结果列表，使第 `index` 个结果行进入可见范围。
     fn scroll_result_into_view(&mut self, index: usize) {
         let h = self.panel_parts().results.h;
-        let y = index as f32 * TREE_ROW;
+        let (y, row_h) = self.panels.global.row_span(index);
         let before = self.panels.global.scroll;
-        self.panels.global.scroll = scroll_to_show(self.panels.global.scroll, y, y + TREE_ROW, h);
+        self.panels.global.scroll = scroll_to_show(self.panels.global.scroll, y, y + row_h, h);
         self.clamp_results_scroll();
         self.glide_pane(ScrollTarget::Results, before);
     }
 
     /// 处理搜索面板上按钮 `button` 的点击。
     pub(in crate::app) fn press_panel_button(&mut self, button: PanelButton) {
+        if self.notebook_sidebar()
+            && matches!(button, PanelButton::Ignored | PanelButton::Details)
+        {
+            return;
+        }
         let g = &mut self.panels.global;
 
         match button {
@@ -1009,6 +1134,7 @@ impl App {
         let matches = match row {
             ResultRow::File(_) => file.matches.clone(),
             ResultRow::Match(_, m) => vec![file.matches[m].clone()],
+            ResultRow::More(..) => return,
         };
         let replacement = self.panels.global.replace.text().to_owned();
 
@@ -1016,6 +1142,7 @@ impl App {
             match row {
                 ResultRow::File(_) => self.panels.global.engine.remove_file(&path),
                 ResultRow::Match(_, m) => self.panels.global.engine.remove_match(&path, m),
+                ResultRow::More(..) => return,
             }
             self.after_results_changed(index);
             let (sender, receiver) = mpsc::channel();
@@ -1066,6 +1193,7 @@ impl App {
         match row {
             ResultRow::File(_) => self.panels.global.engine.remove_file(&path),
             ResultRow::Match(_, m) => self.panels.global.engine.remove_match(&path, m),
+            ResultRow::More(..) => return,
         }
 
         self.after_results_changed(index);
@@ -1121,21 +1249,32 @@ impl App {
         self.request_redraw();
     }
 
-    /// 处理对第 `index` 个结果行的单击：文件行折叠或展开，匹配行打开文件并选中该处。
+    /// 处理对第 `index` 个结果行的单击：笔记卡片下文件行直接打开、「显示更多」展开全部匹配；
+    /// 非笔记模式文件行折叠或展开。
     pub(in crate::app) fn click_result(&mut self, index: usize, double: bool) {
         self.focus = Focus::Results;
         self.panels.global.select_row(index);
 
-        match self.panels.global.rows().get(index) {
-            Some(&ResultRow::File(_)) if self.panels.global.file_names => {
+        match self.panels.global.rows().get(index).copied() {
+            Some(ResultRow::More(f, _)) => {
+                let path = self.panels.global.engine.results[f].path.clone();
+                self.panels.global.expanded_files.insert(path);
+                self.panels.global.rebuild_rows();
+                self.clamp_results_scroll();
+            }
+            Some(ResultRow::File(f))
+                if self.notebook_sidebar()
+                    || self.panels.global.file_names
+                    || self.panels.global.engine.results[f].matches.is_empty() =>
+            {
                 self.open_result(index, double, double);
             }
-            Some(&ResultRow::File(f)) => {
+            Some(ResultRow::File(f)) => {
                 let path = &self.panels.global.engine.results[f].path;
                 let collapse = !self.panels.global.collapsed.contains(path);
                 self.set_result_collapsed(f, collapse);
             }
-            Some(&ResultRow::Match(..)) => self.open_result(index, double, double),
+            Some(ResultRow::Match(..)) => self.open_result(index, double, double),
             None => {}
         }
 
@@ -1154,7 +1293,7 @@ impl App {
         let path = file.path.clone();
         let target = match row {
             ResultRow::Match(_, m) => file.matches.get(m).map(|m| (m.line, m.cols.clone())),
-            ResultRow::File(_) => None,
+            ResultRow::File(_) | ResultRow::More(..) => None,
         };
 
         let then = move |app: &mut App| {
@@ -1236,11 +1375,16 @@ impl App {
     ///
     /// 取可见整行数减一，使上一页的最后一行在翻页后仍然可见。
     pub(in crate::app) fn result_page(&self) -> usize {
-        let visible = (self.panel_parts().results.h / TREE_ROW).floor() as usize;
+        let row_h = if self.notebook_sidebar() {
+            MATCH_ROW_H
+        } else {
+            TREE_ROW
+        };
+        let visible = (self.panel_parts().results.h / row_h).floor() as usize;
         visible.saturating_sub(1).max(1)
     }
 
-    /// 跳到下一处匹配（`backwards` 为 `true` 时为上一处），跳过文件行（`F4` / `⇧F4`）。
+    /// 跳到下一处匹配（`backwards` 为 `true` 时为上一处），跳过文件行与展开提示行（`F4` / `⇧F4`）。
     ///
     /// 已折叠的文件会先全部展开。
     pub(in crate::app) fn next_result(&mut self, backwards: bool) {
@@ -1257,14 +1401,18 @@ impl App {
         let delta = if backwards { -1 } else { 1 };
         self.step_result(delta, false);
 
-        if matches!(
+        while matches!(
             self.panels
                 .global
                 .selected_row()
                 .map(|i| self.panels.global.rows()[i]),
-            Some(ResultRow::File(_))
+            Some(ResultRow::File(_) | ResultRow::More(..))
         ) {
+            let before = self.panels.global.selected_row();
             self.step_result(delta, false);
+            if self.panels.global.selected_row() == before {
+                break;
+            }
         }
 
         if let Some(index) = self.panels.global.selected_row() {
@@ -1275,7 +1423,7 @@ impl App {
     /// 输入框中的条件是否与当前结果不一致（条件已修改但尚未搜索）。
     fn global_stale(&self) -> bool {
         let g = &self.panels.global;
-        g.due.is_some() || g.engine.query() != Some(&g.current_query())
+        g.due.is_some() || g.engine.query() != Some(&self.global_query())
     }
 
     /// 处理查找输入框中的 `↩` / `⇧↩`：跳到下一处、上一处，焦点留在输入框。

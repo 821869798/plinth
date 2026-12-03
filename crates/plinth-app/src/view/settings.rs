@@ -408,6 +408,18 @@ fn draw_row(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) 
                         } else {
                             t!("settings-agent-install-cli-missing")
                         }
+                    } else if setting == Setting::DefaultMarkdownApp {
+                        match app.settings.default_markdown_status {
+                            crate::app::DefaultMarkdownStatus::Default => {
+                                t!("settings-default-markdown-app-done")
+                            }
+                            crate::app::DefaultMarkdownStatus::Available => {
+                                t!("settings-default-markdown-app-desc")
+                            }
+                            crate::app::DefaultMarkdownStatus::Unavailable => {
+                                t!("settings-default-markdown-app-missing")
+                            }
+                        }
                     } else {
                         setting.description().unwrap_or_default()
                     };
@@ -564,6 +576,24 @@ fn draw_row(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) 
                         t!("settings-install-cli")
                     };
                     let enabled = !installed && bundled;
+                    draw_action_button(
+                        app,
+                        frame,
+                        row.control,
+                        label,
+                        ButtonRole::Normal,
+                        enabled,
+                        hovered,
+                    );
+                }
+                Setting::DefaultMarkdownApp => {
+                    let status = app.settings.default_markdown_status;
+                    let label = if status == crate::app::DefaultMarkdownStatus::Default {
+                        t!("settings-is-default")
+                    } else {
+                        t!("settings-set-default")
+                    };
+                    let enabled = status == crate::app::DefaultMarkdownStatus::Available;
                     draw_action_button(
                         app,
                         frame,

@@ -240,6 +240,7 @@ impl App {
             Target::ProjectName => Hover::ProjectName,
             Target::SidebarButton => Hover::SidebarButton,
             Target::WorkspaceHistory(forward) => Hover::WorkspaceHistory(forward),
+            Target::FocusMode => Hover::FocusMode,
             Target::Library(target) => Hover::Library(target),
             Target::Json(target) => Hover::Json(target),
             Target::NewTab => Hover::NewTab,
@@ -282,6 +283,7 @@ impl App {
             Target::PaneDivider(index) => Hover::PaneDivider(index),
             Target::TerminalHeader(hit) => Hover::TerminalHeader(hit),
             Target::TerminalBlock(hit) => Hover::TerminalBlock(hit),
+            Target::PerfHud => Hover::PerfHud,
             // 遮挡下方但没有按钮的区域，以及没有悬停效果的部件：输入条、顶栏空白、编辑区文字。
             Target::Blocked
             | Target::Prompt
@@ -329,6 +331,9 @@ impl App {
             .is_some_and(|card| card.contains(x, y))
         {
             return Target::Blocked;
+        }
+        if self.hits.perf_hud.is_some_and(|card| card.contains(x, y)) {
+            return Target::PerfHud;
         }
         if let Some((card, buttons)) = &self.hits.conflict_card
             && card.contains(x, y)
@@ -396,6 +401,9 @@ impl App {
         }
         if self.hits.document_title.contains(x, y) {
             return Target::Blocked;
+        }
+        if self.hits.focus_mode.contains(x, y) {
+            return Target::FocusMode;
         }
         if self.tabs.new_tab.contains(x, y) {
             return Target::NewTab;
@@ -480,8 +488,11 @@ impl App {
                     .and_then(|ws| ws.rows().get(row))
                 && entry.kind == plinth_editor::EntryKind::Dir
             {
-                let left =
-                    crate::layout::tree_indent_x(l.tree.x, entry.depth, self.panels.tree.scroll_x);
+                let left = crate::layout::tree_indent_x(
+                    l.tree.x,
+                    entry.depth + self.tree_depth_offset(),
+                    self.panels.tree.scroll_x,
+                );
                 if (left - 3.0..left + 14.0).contains(&x) {
                     return Target::TreeDisclosure(row);
                 }
@@ -524,10 +535,11 @@ impl App {
             return Target::ImageHandle;
         }
         // 可编辑的预览中单击文字用于放置光标，便于编辑链接文本；按住 `⌘`（其他平台为 `Ctrl`）
-        // 点击才打开链接。复制按钮、折叠块的标题仍然单击生效。
+        // 点击才打开外部或文件链接。预览控件和页内 `#锚点` 链接（含 `[TOC]` 目录项）直接单击生效。
         if let Some(link) = self.markdown_link_at(x, y)
             && (!self.markdown_live()
                 || self.markdown_link_is_control(link)
+                || self.markdown_link_is_anchor(link)
                 || if cfg!(target_os = "macos") {
                     self.pointer.modifiers.super_key()
                 } else {
@@ -906,6 +918,7 @@ impl App {
                 | Hover::MarkdownLink(_)
                 | Hover::PickerPart(crate::app::PickerPart::PropertyCalendar(_))
                 | Hover::Library(_)
+                | Hover::PerfHud
         ) || self.terminal.link.is_some()
         {
             // 终端中命令块的色带和吸顶的命令行同样可点击。
@@ -983,6 +996,9 @@ impl App {
 
         if parts.results.contains(x, y) || (over_overflow && self.in_result_overflow(x, y)) {
             let index = self.result_row_at(y)?;
+            if self.notebook_sidebar() && !g.replace_open {
+                return Some(Hover::Result(index));
+            }
             let (replace, dismiss) = self.result_actions(index);
 
             return Some(if dismiss.contains(x, y) {
@@ -1087,6 +1103,7 @@ pub(super) enum Target {
     ProjectName,
     SidebarButton,
     WorkspaceHistory(bool),
+    FocusMode,
     Library(crate::app::workspace::library::LibraryTarget),
     Json(crate::app::preview::json::Target),
     NewTab,
@@ -1151,5 +1168,7 @@ pub(super) enum Target {
     TerminalHeader(crate::app::terminal::HeaderHit),
     /// 终端中命令块的色带与吸顶的命令行。
     TerminalBlock(crate::app::terminal::BlockHit),
+    /// 右下角性能悬浮监控卡片。
+    PerfHud,
     None,
 }

@@ -118,8 +118,6 @@ pub struct PanelParts {
     pub scope: [Rect; 2],
     /// Label beside the notebook search scope.
     pub scope_label: Rect,
-    /// Return to the file tree.
-    pub close: Rect,
     /// 结果列表区域。
     pub results: Rect,
 }
@@ -167,19 +165,10 @@ impl PanelParts {
         } else {
             heading.bottom() + SIDEBAR_FIRST
         };
-        let close = if notebook {
-            Rect::new(right - BUTTON_SMALL, y, BUTTON_SMALL, PANEL_FIELD).intersect(panel)
-        } else {
-            Rect::default()
-        };
         let left = panel.x + 8.0;
         let width = (right - left).max(0.0);
 
-        let query_width = if notebook {
-            (close.x - left - 3.0).max(0.0)
-        } else {
-            width
-        };
+        let query_width = width;
         let query = Rect::new(left, y, query_width, heights.0);
         let inset = (PANEL_FIELD - PANEL_TOGGLE_H) / 2.0;
         // 箭头在输入框的高度上居中，其余按钮留在第一行。
@@ -199,8 +188,13 @@ impl PanelParts {
             )
         };
         let gap = if notebook { 2.0 } else { BUTTON_GAP };
-        let details = toggle(query.right() - inset, y);
-        let regex_toggle = toggle(details.x - gap, y);
+        let (details, regex_toggle) = if notebook {
+            (Rect::default(), toggle(query.right() - inset, y))
+        } else {
+            let details = toggle(query.right() - inset, y);
+            let regex_toggle = toggle(details.x - gap, y);
+            (details, regex_toggle)
+        };
         let word_toggle = toggle(regex_toggle.x - gap, y);
         let case_toggle = toggle(word_toggle.x - gap, y);
         y = query.bottom();
@@ -224,7 +218,7 @@ impl PanelParts {
             Default::default()
         };
 
-        let (include, exclude, details_band, ignored_toggle) = if details_shown > 0.0 {
+        let (include, exclude, details_band, ignored_toggle) = if !notebook && details_shown > 0.0 {
             let (area, shift) = band(&mut y, details_shown, 2.0 * row);
             let include = Rect::new(left, area.y + shift + PANEL_GAP, width, PANEL_FIELD);
             let exclude = Rect::new(left, include.bottom() + PANEL_GAP, width, PANEL_FIELD);
@@ -237,19 +231,16 @@ impl PanelParts {
         let mut scope = [Rect::default(); 2];
         let mut scope_label = Rect::default();
         if notebook {
-            y += 9.0;
-            let height = 24.0;
-            scope_label = Rect::new(left + 4.0, y, 59.0, height).intersect(panel);
-            let width = ((right - scope_label.right() - 4.0) / 2.0).clamp(0.0, 66.0);
-            scope = std::array::from_fn(|i| {
-                Rect::new(
-                    scope_label.right() + 2.0 + (width + 2.0) * i as f32,
-                    y,
-                    width,
-                    height,
-                )
-                .intersect(panel)
-            });
+            y += 8.0;
+            let height = 22.0;
+            scope_label = Rect::new(left + 2.0, y, 52.0, height).intersect(panel);
+            let gap = 12.0;
+            let btn_w = ((right - scope_label.right() - gap - 4.0) / 2.0).clamp(0.0, 56.0);
+            scope = [
+                Rect::new(scope_label.right() + 4.0, y, btn_w, height).intersect(panel),
+                Rect::new(scope_label.right() + 4.0 + btn_w + gap, y, btn_w, height)
+                    .intersect(panel),
+            ];
             y += height;
         }
 
@@ -269,7 +260,7 @@ impl PanelParts {
         let header = if notebook { summary } else { heading };
         let count = PanelTool::ALL.len();
         let tools = std::array::from_fn(|i| {
-            let button = if header.h > 0.0 {
+            let button = if !notebook && header.h > 0.0 {
                 toolbar_button(header, right, i, count)
             } else {
                 Rect::default()
@@ -296,7 +287,6 @@ impl PanelParts {
             summary,
             scope,
             scope_label,
-            close,
             results,
         }
     }

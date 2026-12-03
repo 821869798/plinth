@@ -210,6 +210,7 @@ impl App {
                 frame_interval: Duration::from_micros(16_667),
                 bench,
                 frame_log: crate::frame_log::FrameLog::from_env(),
+                perf_hud: Default::default(),
                 presented: 0,
                 dirty: true,
                 backdrop: crate::ui::SurfaceCache::default(),

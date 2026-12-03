@@ -17,6 +17,18 @@ use super::*;
 use crate::keymap::{self, Os, Stroke};
 use crate::layout::{KeyRows, KeysLayout, SettingsView};
 
+#[cfg(target_os = "macos")]
+pub use crate::macos::DefaultMarkdownStatus;
+
+#[cfg(not(target_os = "macos"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DefaultMarkdownStatus {
+    Default,
+    #[default]
+    Available,
+    Unavailable,
+}
+
 /// 设置浮层的状态。
 #[derive(Debug, Default)]
 pub struct SettingsState {
@@ -84,6 +96,8 @@ pub struct SettingsState {
     /// 卡片相对窗口中央的偏移（逻辑像素），拖动标题行时改变；窗口存在期间保留，再次打开时
     /// 卡片仍在原处。
     pub offset: (f32, f32),
+    /// macOS 默认 Markdown 文档打开方式的当前状态。
+    pub default_markdown_status: DefaultMarkdownStatus,
 }
 
 /// 设置浮层出现、消失的动画用的两张快照：动画开头画一次，途中每帧直接拿来用。
@@ -166,6 +180,10 @@ impl App {
         self.settings.error = self.broken_font(SettingsPage::default());
         self.settings.keyboard = false;
         self.settings.hover = None;
+        #[cfg(all(target_os = "macos", not(test)))]
+        {
+            self.settings.default_markdown_status = crate::macos::default_markdown_status();
+        }
         // 列出字体要读取字体文件，先在后台读好，打开字体菜单时不必等待；「默认 Shell」菜单中的
         // shell 同样在后台检测。
         #[cfg(not(target_arch = "wasm32"))]
@@ -251,6 +269,11 @@ impl App {
             SettingsPart::Action(Setting::AgentInstallCli)
                 if crate::shell_command::agent_cli_installed()
                     || crate::shell_command::bundled_agent_cli().is_none() =>
+            {
+                None
+            }
+            SettingsPart::Action(Setting::DefaultMarkdownApp)
+                if self.settings.default_markdown_status != DefaultMarkdownStatus::Available =>
             {
                 None
             }
@@ -707,6 +730,7 @@ impl App {
             Setting::Outline => self.config.outline != Some(false),
             Setting::LineNumbers => self.config.line_numbers != Some(false),
             Setting::DiffInline => self.config.diff_inline == Some(true),
+            Setting::PerformanceHud => self.config.ui_perf_hud == Some(true),
             Setting::AttributionEnabled => self.config.attribution_enabled == Some(true),
             Setting::AttributionShowHighlights => {
                 self.config.attribution_show_highlights != Some(false)
@@ -764,6 +788,12 @@ impl App {
             Setting::Outline => self.config.outline = Some(on),
             Setting::LineNumbers => self.config.line_numbers = Some(on),
             Setting::DiffInline => self.config.diff_inline = Some(on),
+            Setting::PerformanceHud => {
+                self.config.ui_perf_hud = Some(on);
+                if !on {
+                    self.hits.perf_hud = None;
+                }
+            }
             Setting::AttributionEnabled => {
                 self.config.attribution_enabled = Some(on);
                 if on {
@@ -828,6 +858,29 @@ impl App {
         // 关闭终端模块时辅助进程和里面的 shell 一起结束；开着时等用户按 ⌃` 再启动。
         if setting == Setting::TerminalModule && !on {
             self.stop_terminal();
+        }
+        if setting == Setting::MarkdownFocus {
+            if on {
+                if self.panels.sidebar.visible {
+                    self.set_sidebar(false);
+                    self.panels.sidebar.focus_hidden = true;
+                }
+                if matches!(
+                    self.focus,
+                    Focus::Tree | Focus::Outline | Focus::GlobalQuery
+                ) {
+                    self.focus = Focus::Editor;
+                }
+            } else if self.panels.sidebar.focus_hidden {
+                self.panels.sidebar.focus_hidden = false;
+                if self.layout.window.w == 0.0
+                    || self.layout.window.w >= SIDEBAR_AUTO_HIDE_WIDTH
+                {
+                    self.set_sidebar(true);
+                } else {
+                    self.panels.sidebar.auto_hidden = true;
+                }
+            }
         }
         self.save_config();
         self.request_redraw();

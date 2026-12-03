@@ -31,6 +31,7 @@ pub struct Hits {
     pub(crate) crumbs: Vec<(Rect, usize)>,
     pub(crate) workspace_history: [Rect; 2],
     pub(crate) document_title: Rect,
+    pub(crate) focus_mode: Rect,
     /// 文件树工具栏各按钮的位置，绘制时填入，点击时使用。
     pub(crate) tree_tools: Vec<(Rect, TreeTool)>,
     /// 工具栏收起后「⋯」按钮的位置；所有按钮都放得下时为 `None`。
@@ -52,6 +53,8 @@ pub struct Hits {
     pub(crate) notice_card: Option<Rect>,
     /// 提示条上按钮的位置，绘制时记录。
     pub(crate) notice_button: Option<Rect>,
+    /// 右下角性能悬浮监控卡片的区域，绘制时记录。
+    pub(crate) perf_hud: Option<Rect>,
     /// 上一帧绘制的链接（区域和地址），点击时据此查找。
     pub(crate) markdown_links: Vec<(plinth_render::Rect, String)>,
     /// 上一帧在可编辑的预览中绘制的、原文可以改写的图片。
@@ -121,6 +124,7 @@ impl Hits {
             crumbs,
             workspace_history,
             document_title,
+            focus_mode,
             tree_tools,
             tree_more,
             tree_segments,
@@ -131,6 +135,7 @@ impl Hits {
             terminal,
             notice_card,
             notice_button,
+            perf_hud,
             markdown_links,
             markdown_images,
             markdown_pictures,
@@ -166,6 +171,7 @@ impl Hits {
         crumbs.clear();
         *workspace_history = Default::default();
         *document_title = Rect::default();
+        *focus_mode = Rect::default();
         tree_tools.clear();
         *tree_more = None;
         tree_segments.clear();
@@ -176,6 +182,7 @@ impl Hits {
         terminal.clear();
         *notice_card = None;
         *notice_button = None;
+        *perf_hud = None;
         markdown_links.clear();
         markdown_images.clear();
         markdown_pictures.clear();

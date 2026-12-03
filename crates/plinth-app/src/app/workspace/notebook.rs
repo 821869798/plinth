@@ -11,8 +11,8 @@ const RECENT_LIMIT: usize = 2;
 pub(crate) enum SidebarTarget {
     Search,
     OutlineToggle,
-    BackToFiles,
     TreeMenu,
+    RootRow,
     FolderMenu,
     ViewModeToggle,
     FooterBg,
@@ -28,8 +28,8 @@ pub(crate) enum SidebarTarget {
 pub(crate) struct Navigation {
     pub(crate) search: Rect,
     pub(crate) outline: Rect,
-    pub(crate) back: Rect,
     pub(crate) tree_menu: Rect,
+    pub(crate) root_row: Rect,
     pub(crate) folder_menu: Rect,
     pub(crate) view_mode: Rect,
     pub(crate) footer: Rect,
@@ -66,6 +66,10 @@ impl App {
         self.library_root().is_some_and(|root| note_in(root, path))
     }
 
+    pub(crate) fn tree_depth_offset(&self) -> usize {
+        usize::from(self.notebook_sidebar() && !self.sidebar_flat_list())
+    }
+
     pub(crate) fn place_notebook_sidebar(&mut self) {
         let notebook = self.notebook_sidebar();
         if let Some(ws) = &mut self.editor.workspace {
@@ -85,15 +89,12 @@ impl App {
         let side = self.layout.sidebar;
         let bar = self.layout.sidebar_header;
         let header = Rect::new(bar.x + 8.0, bar.y, bar.w - 16.0, 25.0);
-        let search_close = if self.panels.sidebar.view == SidebarView::Search {
-            self.panel_parts().close
-        } else {
-            Rect::default()
-        };
+        let flat_list = self.sidebar_flat_list();
+        let row_h = self.tree_row_height();
         let nav = &mut self.panels.sidebar.navigation;
 
         match (notebook, self.panels.sidebar.view) {
-            (true, SidebarView::Files | SidebarView::Outline) => {
+            (true, SidebarView::Files | SidebarView::Outline | SidebarView::Search) => {
                 use crate::theme::BUTTON_GAP;
                 let toggle = self.layout.sidebar_button;
                 let step = toggle.w + BUTTON_GAP;
@@ -111,11 +112,17 @@ impl App {
                 nav.search = tool(toggle.w + step * 2.0);
                 if self.panels.sidebar.view == SidebarView::Files {
                     let top = TOP_BAR_END + 4.0;
+                    let tree_top = if !flat_list {
+                        nav.root_row = Rect::new(side.x, top, side.w, row_h).intersect(side);
+                        top + row_h
+                    } else {
+                        top
+                    };
                     self.layout.tree = Rect::new(
                         side.x,
-                        top,
+                        tree_top,
                         side.w,
-                        (side.bottom() - top).max(0.0),
+                        (side.bottom() - tree_top).max(0.0),
                     );
                 }
                 let footer = Rect::new(
@@ -143,7 +150,6 @@ impl App {
                 )
                 .intersect(side);
             }
-            (true, SidebarView::Search) => nav.back = search_close,
             (false, SidebarView::Files) => {
                 let width = (side.w - 44.0).clamp(0.0, 212.0);
                 let x = side.x + (side.w - width) / 2.0;
@@ -234,15 +240,14 @@ impl App {
     }
 
     pub(crate) fn sidebar_footer_opacity(&self) -> f32 {
-        let target = if self.sidebar_footer_wanted() {
+        if let Some((from, to, clock)) = self.panels.sidebar.footer_fade {
+            return clock.between(from, to);
+        }
+        if self.sidebar_footer_wanted() {
             1.0
         } else {
             0.0
-        };
-        let Some((from, clock)) = self.panels.sidebar.footer_fade else {
-            return target;
-        };
-        clock.between(from, target)
+        }
     }
 
     pub(in crate::app) fn sync_sidebar_footer(&mut self) {
@@ -250,11 +255,26 @@ impl App {
         if wanted == self.panels.sidebar.footer_shown {
             return;
         }
-        let current = self.sidebar_footer_opacity();
+        let current = match self.panels.sidebar.footer_fade {
+            Some((from, to, clock)) => clock.between(from, to),
+            None => {
+                if self.panels.sidebar.footer_shown {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+        };
+        let target = if wanted { 1.0 } else { 0.0 };
+        let duration = if wanted {
+            crate::app::animation::FOOTER_FADE_IN
+        } else {
+            crate::app::animation::FOOTER_FADE_OUT
+        };
         self.panels.sidebar.footer_shown = wanted;
         self.panels.sidebar.footer_fade = self
-            .clock(crate::app::animation::DETAILS_FADE)
-            .map(|clock| (current, clock));
+            .clock(duration)
+            .map(|clock| (current, target, clock));
         self.request_redraw();
     }
 
@@ -356,8 +376,8 @@ impl App {
         [
             (nav.search, SidebarTarget::Search),
             (nav.outline, SidebarTarget::OutlineToggle),
-            (nav.back, SidebarTarget::BackToFiles),
             (nav.tree_menu, SidebarTarget::TreeMenu),
+            (nav.root_row, SidebarTarget::RootRow),
             (nav.open_folder, SidebarTarget::OpenFolder),
             (nav.more, SidebarTarget::MoreFolders),
         ]
@@ -392,7 +412,13 @@ impl App {
     pub(in crate::app) fn press_notebook_sidebar(&mut self, target: SidebarTarget) {
         use crate::app::input::context_menu::{MenuTarget, menu_below};
         match target {
-            SidebarTarget::Search => self.focus_global_search(false, None),
+            SidebarTarget::Search => {
+                if self.panels.sidebar.view == SidebarView::Search {
+                    self.show_files();
+                } else {
+                    self.focus_global_search(false, None);
+                }
+            }
             SidebarTarget::OutlineToggle => {
                 if self.panels.sidebar.view == SidebarView::Outline {
                     self.show_files();
@@ -400,7 +426,6 @@ impl App {
                     self.show_outline();
                 }
             }
-            SidebarTarget::BackToFiles => self.show_files(),
             SidebarTarget::FolderMenu => {
                 let menu = self.panels.sidebar.navigation.folder_menu;
                 self.open_notebook_workspaces((menu.x, menu.y - 4.0));
@@ -440,6 +465,7 @@ impl App {
                 let menu = self.panels.sidebar.navigation.tree_menu;
                 self.open_context_menu(MenuTarget::TreeTools, menu_below(menu));
             }
+            SidebarTarget::RootRow => self.browse_library(),
             SidebarTarget::OpenFolder => self.pick(Pick::OpenFolder),
             SidebarTarget::Recent(i) => self.run_start_action(StartAction::Recent(i)),
             SidebarTarget::MoreFolders => {

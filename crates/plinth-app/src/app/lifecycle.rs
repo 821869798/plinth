@@ -37,6 +37,8 @@ pub(crate) struct FrameState {
     pub(in crate::app) bench: Bench,
     /// 帧日志（`PLINTH_FRAME_LOG`）。
     frame_log: crate::frame_log::FrameLog,
+    /// 内置性能悬浮监控的帧采样数据。
+    pub(crate) perf_hud: crate::app::perf_hud::PerfHud,
     /// 已呈现的帧数，供测量钩子使用。
     presented: usize,
     /// 是否需要重新绘制。

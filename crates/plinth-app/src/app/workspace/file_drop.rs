@@ -196,6 +196,9 @@ impl App {
                 });
             }
             self.note_opened_file(path);
+            if self.editor.workspace.is_none() && self.panels.sidebar.visible {
+                self.set_sidebar(false);
+            }
             return;
         };
         // 文件树里的路径是规范化的（例如 `/private/var` 而不是 `/var`），比较之前先规范化。

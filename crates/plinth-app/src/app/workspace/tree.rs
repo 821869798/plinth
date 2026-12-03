@@ -206,6 +206,8 @@ impl App {
     ///
     /// 动画中途反向时从当前位置继续。
     pub(in crate::app) fn set_sidebar(&mut self, visible: bool) {
+        self.panels.sidebar.auto_hidden = false;
+        self.panels.sidebar.focus_hidden = false;
         if visible == self.panels.sidebar.visible {
             return;
         }
@@ -219,6 +221,38 @@ impl App {
         self.request_redraw();
     }
 
+    /// 窗口宽度跨越 [`SIDEBAR_AUTO_HIDE_WIDTH`] 时自动收起或恢复侧栏。
+    pub(in crate::app) fn sync_sidebar_for_width(&mut self, prev_w: f32, width: f32) {
+        if prev_w >= SIDEBAR_AUTO_HIDE_WIDTH
+            && width < SIDEBAR_AUTO_HIDE_WIDTH
+            && self.panels.sidebar.visible
+        {
+            let from = self.sidebar_shown();
+            self.panels.sidebar.visible = false;
+            self.panels.sidebar.auto_hidden = true;
+            self.panels.sidebar.motion = self
+                .clock(SIDEBAR_ANIMATION)
+                .map(|clock| SidebarMotion { from, clock });
+            if matches!(
+                self.focus,
+                Focus::Tree | Focus::Outline | Focus::GlobalQuery
+            ) {
+                self.focus = Focus::Editor;
+            }
+            self.request_redraw();
+        } else if self.panels.sidebar.auto_hidden && width >= SIDEBAR_AUTO_HIDE_WIDTH {
+            self.panels.sidebar.auto_hidden = false;
+            if !self.panels.sidebar.visible {
+                let from = self.sidebar_shown();
+                self.panels.sidebar.visible = true;
+                self.panels.sidebar.motion = self
+                    .clock(SIDEBAR_ANIMATION)
+                    .map(|clock| SidebarMotion { from, clock });
+                self.request_redraw();
+            }
+        }
+    }
+
     /// 窗口建好时按现场恢复侧栏的开关：启动时恢复的目录在窗口创建之前打开。
     ///
     /// 侧栏直接到位，没有收起动画。
@@ -227,7 +261,10 @@ impl App {
             .editor
             .root()
             .and_then(|root| self.state.session_for(root));
-        if self.editor.workspace.is_none() && self.writing_workspace() {
+        if self.editor.workspace.is_none()
+            && self.editor.documents.is_empty()
+            && self.writing_workspace()
+        {
             self.panels.sidebar.visible = true;
         }
         if session.is_some_and(|session| session.sidebar_hidden) {
@@ -674,7 +711,13 @@ impl App {
     ///
     /// 新建时插入的那一行还没有条目序号，用槽位定位。
     fn scroll_tree_to_slot(&mut self, slot: usize, depth: usize, center: bool) {
-        let tree_h = self.layout.tree.h;
+        let tree_h = (self.layout.tree.h
+            - if self.notebook_sidebar() {
+                super::notebook::FOOTER
+            } else {
+                0.0
+            })
+        .max(0.0);
         let row_height = self.tree_row_height();
         let y = slot as f32 * row_height;
         let above = depth.min(self.tree_sticky_max()) as f32 * row_height;
@@ -689,7 +732,9 @@ impl App {
                 scroll_to_show(self.panels.tree.scroll, y - above, y + row_height, tree_h).max(0.0)
             }
         };
-        self.glide_pane(ScrollTarget::Tree, before);
+        if !self.sidebar_flat_list() {
+            self.glide_pane(ScrollTarget::Tree, before);
+        }
     }
 
     /// 在文件树里展开并选中当前文件。
@@ -715,14 +760,15 @@ impl App {
         };
 
         ws.reveal(path);
-        let depth = ws.selected.map(|index| ws.rows()[index].depth);
+        let selected = ws.selected;
+        let depth = selected.map(|index| ws.rows()[index].depth);
 
-        // 侧栏显示搜索时文件树不在屏幕上，只展开、选中，切回文件树时再滚动到该处。
-        if self.panels.sidebar.view == SidebarView::Search {
+        // 侧栏显示搜索、大纲或平铺列表时文件树不在屏幕上，只展开、选中，切回文件树后再滚动。
+        if self.panels.sidebar.view != SidebarView::Files || self.sidebar_flat_list() {
             return;
         }
 
-        if let Some(index) = ws.selected {
+        if let Some(index) = selected {
             self.scroll_tree_to(index, true);
         }
 
@@ -735,7 +781,7 @@ impl App {
     /// 横向滚动到能看见第 `depth` 级缩进，右边至少留出 40 逻辑像素（经验值）显示名字。
     fn reveal_tree_column(&mut self, depth: usize) {
         let tree = self.layout.tree;
-        let indent = depth as f32 * TREE_INDENT;
+        let indent = (depth + self.tree_depth_offset()) as f32 * TREE_INDENT;
 
         if indent < self.panels.tree.scroll_x {
             self.panels.tree.scroll_x = indent;

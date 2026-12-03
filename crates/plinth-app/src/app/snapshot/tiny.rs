@@ -113,3 +113,34 @@ fn every_surface_survives_a_tiny_window() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// 窗口缩窄到阈值以下时自动收起侧栏，放宽后自动恢复；在窄窗口下手动展开后保持打开。
+#[test]
+fn sidebar_auto_hides_below_threshold_and_restores_when_widened() {
+    let dir = sample_folder("tiny-sidebar-auto-hide");
+    let mut app = app_with(&dir.join("short.rs"), false);
+    paint(&mut app);
+    assert!(app.sidebar_open());
+    app.focus = Focus::Tree;
+
+    resize(&mut app, (SIDEBAR_AUTO_HIDE_WIDTH - 20.0, 600.0));
+    paint(&mut app);
+    assert!(!app.sidebar_open());
+    assert_eq!(app.focus, Focus::Editor);
+
+    resize(&mut app, SIZE);
+    paint(&mut app);
+    assert!(app.sidebar_open());
+
+    resize(&mut app, (SIDEBAR_AUTO_HIDE_WIDTH - 20.0, 600.0));
+    paint(&mut app);
+    assert!(!app.sidebar_open());
+
+    app.toggle_sidebar();
+    assert!(app.sidebar_open());
+    resize(&mut app, (SIDEBAR_AUTO_HIDE_WIDTH - 40.0, 600.0));
+    paint(&mut app);
+    assert!(app.sidebar_open());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

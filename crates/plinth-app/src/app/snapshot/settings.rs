@@ -1042,3 +1042,83 @@ fn the_window_frame_is_noted_once_resizing_settles() {
 
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn performance_hud_setting_toggles_overlay_and_click_expands_it() {
+    use crate::frame_log::FramePhases;
+    use web_time::Duration;
+
+    let mut app = blank_app(false);
+    paint(&mut app);
+    assert!(!app.switch_on(Setting::PerformanceHud));
+    assert_eq!(app.hits.perf_hud, None);
+
+    // 在设置中开启性能悬浮监控，关闭设置浮层后右下角出现紧凑胶囊，点击切换展开与收起。
+    app.open_settings();
+    app.settings_toggle(Setting::PerformanceHud);
+    assert_eq!(app.config.ui_perf_hud, Some(true));
+    assert!(app.switch_on(Setting::PerformanceHud));
+    app.close_settings();
+    app.settings.motion = None;
+    app.frame.perf_hud.record(
+        FramePhases {
+            parse: Duration::from_micros(250),
+            layout: Duration::from_micros(450),
+            draw: Duration::from_micros(1_200),
+            present: Duration::from_micros(300),
+            total: Duration::from_micros(2_200),
+        },
+        Duration::from_micros(8_333),
+    );
+    paint(&mut app);
+
+    let pill = app.hits.perf_hud.expect("perf hud pill should render");
+    assert!(!app.frame.perf_hud.expanded);
+    click(&mut app, (pill.x + pill.w / 2.0, pill.y + pill.h / 2.0));
+    paint(&mut app);
+    assert!(app.frame.perf_hud.expanded);
+    let card = app.hits.perf_hud.expect("perf hud expanded card should render");
+    assert!(card.h > pill.h && card.w >= pill.w);
+
+    click(&mut app, (card.x + card.w / 2.0, card.y + card.h / 2.0));
+    paint(&mut app);
+    assert!(!app.frame.perf_hud.expanded);
+
+    app.settings_toggle(Setting::PerformanceHud);
+    assert_eq!(app.config.ui_perf_hud, Some(false));
+    paint(&mut app);
+    assert_eq!(app.hits.perf_hud, None);
+}
+
+#[test]
+fn default_markdown_app_setting_is_listed_on_macos_and_becomes_default_on_click() {
+    let mut app = blank_app(false);
+    app.open_settings();
+    app.settings_show_page(SettingsPage::Editor);
+
+    let layout = app.settings_layout();
+    let row = layout.row(Setting::DefaultMarkdownApp);
+    if !cfg!(target_os = "macos") {
+        assert!(row.is_none());
+        return;
+    }
+
+    let row = row.expect("DefaultMarkdownApp should be listed on macOS").row;
+    if row.bottom() > layout.body.bottom() {
+        app.settings.scroll = (row.bottom() - layout.body.bottom() + 12.0).min(layout.max_scroll());
+    }
+    paint(&mut app);
+
+    let (x, y) = settings_point(&app, SettingsPart::Action(Setting::DefaultMarkdownApp));
+    assert_eq!(
+        app.settings_part_at(x, y),
+        Some(SettingsPart::Action(Setting::DefaultMarkdownApp))
+    );
+
+    click(&mut app, (x, y));
+    assert_eq!(
+        app.settings.default_markdown_status,
+        crate::app::DefaultMarkdownStatus::Default
+    );
+    assert_eq!(app.settings_part_at(x, y), None);
+}

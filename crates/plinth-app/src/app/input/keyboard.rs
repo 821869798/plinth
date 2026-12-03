@@ -456,8 +456,8 @@ impl App {
             }
             Key::Named(NamedKey::ArrowLeft) => match row {
                 Some(ResultRow::File(f)) => self.set_result_collapsed(f, true),
-                // 在匹配上按 `←` 回到该匹配所在文件的那一行。
-                Some(ResultRow::Match(f, _)) => {
+                // 在匹配或展开提示行上按 `←` 回到该文件标题行。
+                Some(ResultRow::Match(f, _) | ResultRow::More(f, _)) => {
                     let path = self.panels.global.engine.results[f].path.clone();
                     self.panels.global.selected = Some((path, None));
                 }
@@ -469,7 +469,9 @@ impl App {
                 }
             }
             Key::Named(NamedKey::Enter | NamedKey::Space) => match (row, selected) {
-                (Some(ResultRow::File(_)), Some(i)) => self.click_result(i, false),
+                (Some(ResultRow::File(_) | ResultRow::More(..)), Some(i)) => {
+                    self.click_result(i, false)
+                }
                 (Some(ResultRow::Match(..)), Some(i)) => {
                     // 回车在普通标签中打开并进入编辑区；空格留在结果列表，按预览标签的设置打开。
                     let enter = matches!(key, Key::Named(NamedKey::Enter));

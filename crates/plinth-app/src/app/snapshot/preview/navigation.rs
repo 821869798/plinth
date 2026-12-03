@@ -347,3 +347,35 @@ fn home_and_end_follow_the_wrapped_rows() {
     assert_eq!(app.live_caret_source().unwrap(), at);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn clicking_toc_or_anchor_links_jumps_directly_in_live_preview() {
+    let filler = "\n\n占位段落用于拉开滚动高度。\n".repeat(30);
+    let source = format!("[TOC]\n\n# 顶部标题\n\n[回到顶部](#顶部标题)\n{filler}\n## 底部小节\n\n结尾\n");
+    let (mut app, dir) = live_doc("md-toc-anchor-jump", &source);
+    let link_rect = |app: &App, needle: &str| {
+        app.hits
+            .markdown_links
+            .iter()
+            .find(|(_, url)| url == needle)
+            .map(|(r, _)| (r.x + r.w * 0.5, r.y + r.h * 0.5))
+    };
+
+    let (x, y) = link_rect(&app, "#底部小节").expect("TOC 应包含底部小节锚点");
+    click(&mut app, (x, y));
+    settle(&mut app);
+    assert!(app.preview.markdown.scroll() > 50.0);
+    assert!(matches!(
+        &app.preview.markdown.parsed.as_ref().unwrap().blocks[0],
+        plinth_preview::markdown::Block::List(..)
+    ));
+
+    // 滚动回上方以便点击正文的页内锚点链接，单击应直接跳到顶部标题而不必按住 Cmd。
+    app.preview.markdown.scroll_to(0.0);
+    paint(&mut app);
+    let (ax, ay) = link_rect(&app, "#顶部标题").expect("应命中 #顶部标题 锚点");
+    click(&mut app, (ax, ay));
+    settle(&mut app);
+    assert!(app.preview.markdown.scroll() > 0.0);
+    let _ = std::fs::remove_dir_all(&dir);
+}

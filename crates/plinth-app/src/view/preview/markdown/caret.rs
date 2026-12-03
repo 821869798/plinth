@@ -20,8 +20,13 @@ pub(super) fn draw_live_caret(
         if !preedit.is_empty() {
             return Rect::new(x, y, 2.0, h);
         }
+        let bar = Rect::new(x.round() - 1.0, y + 1.0, 2.0, h - 2.0);
+        if app.hardware_caret_eligible()
+            && frame.push_hardware_caret(bar.intersect(clip), p.caret, 1.0)
+        {
+            return Rect::new(x, y, 2.0, h);
+        }
         if app.blink.visible {
-            let bar = Rect::new(x.round() - 1.0, y + 1.0, 2.0, h - 2.0);
             frame.rect_clipped(bar, p.caret, 1.0, clip);
         }
         return Rect::new(x, y, 2.0, h);

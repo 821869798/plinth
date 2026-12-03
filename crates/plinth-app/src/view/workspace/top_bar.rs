@@ -7,14 +7,21 @@ use crate::app::TabHit;
 
 /// Use path history in writing windows and tabs in multi-document windows.
 pub(in crate::view) fn draw_top_bar(app: &mut App, frame: &mut Frame<'_>) {
-    if app.writing_workspace() && app.editor.documents.len() <= 1 {
-        app.tabs = Default::default();
-        draw_workspace_history(app, frame);
+    let draw = |app: &mut App, frame: &mut Frame<'_>| {
+        if app.writing_workspace() && app.editor.documents.len() <= 1 {
+            app.tabs = Default::default();
+            draw_workspace_history(app, frame);
+        } else {
+            draw_tabs(app, frame);
+        }
+        draw_preview_button(app, frame);
+        draw_browser_button(app, frame);
+    };
+    if app.focus_chrome_dimmed() {
+        frame.with_opacity(0.18, |frame| draw(app, frame));
     } else {
-        draw_tabs(app, frame);
+        draw(app, frame);
     }
-    draw_preview_button(app, frame);
-    draw_browser_button(app, frame);
 }
 
 fn draw_workspace_history(app: &mut App, frame: &mut Frame<'_>) {
@@ -22,32 +29,13 @@ fn draw_workspace_history(app: &mut App, frame: &mut Frame<'_>) {
     let p = app.palette;
     let button_y = bar.y + (bar.h - BUTTON) / 2.0;
 
-    // 单文档 / 主页模式下在顶栏右侧提供「+ 新建标签页」按钮；点击后立即切换到多标签栏。
+    // 单文档 / 主页模式下在顶栏右侧提供「+」新建标签页图标按钮；点击后立即切换到多标签栏。
     let new_tab = if bar.w >= BUTTON + 8.0 {
-        let label = plinth_i18n::t!("workspace-notebook-new-tab");
-        let label_w = frame.measure(FontKind::Ui, app.fonts.ui, label);
-        let pill_w = (10.0 + 9.0 + 6.0 + label_w + 10.0).ceil();
-        let rect = if bar.w >= pill_w + BUTTON * 2.0 + 24.0 {
-            Rect::new(bar.right() - pill_w, button_y, pill_w, BUTTON)
-        } else {
-            Rect::new(bar.right() - BUTTON, button_y, BUTTON, BUTTON)
-        };
+        let rect = Rect::new(bar.right() - BUTTON, button_y, BUTTON, BUTTON);
         let hovered = app.pointer.hover == Hover::NewTab;
-        let fill = if hovered { p.hover } else { p.hover.alpha(0.6) };
-        frame.rect_clipped(rect, fill, RADIUS_ROW, bar);
-        frame.stroke(
-            &icons::rounded_outline(rect.x + 0.5, rect.y + 0.5, rect.w - 1.0, rect.h - 1.0, RADIUS_ROW),
-            1.0,
-            p.border.alpha(0.45),
-            bar,
-        );
+        draw_button(frame, p, rect, bar, hovered, false);
         let color = if hovered { p.text } else { p.text_muted };
-        if rect.w > BUTTON + 4.0 {
-            icons::plus(frame, (rect.x + 14.5, center(rect).1), 9.0, color, bar);
-            ui_text(frame, app, rect.x + 25.0, rect, label, color, bar);
-        } else {
-            icons::plus(frame, center(rect), 9.0, color, bar);
-        }
+        icons::plus(frame, center(rect), 9.0, color, bar);
         app.tabs.new_tab = rect.intersect(bar);
         rect
     } else {
@@ -85,6 +73,27 @@ fn draw_workspace_history(app: &mut App, frame: &mut Frame<'_>) {
     let Some(doc) = app.editor.active().filter(|_| !app.library_shown()) else {
         return;
     };
+    let focus_button = if app.markdown_writing()
+        && new_tab.w > 0.0
+        && bar.w >= BUTTON * 2.0 + BUTTON_GAP + 12.0
+    {
+        let rect = Rect::new(new_tab.x - BUTTON_GAP - BUTTON, button_y, BUTTON, BUTTON);
+        let hovered = app.pointer.hover == Hover::FocusMode;
+        let active = app.markdown_focus();
+        draw_button(frame, p, rect, bar, hovered, active);
+        let color = if active {
+            p.accent
+        } else if hovered {
+            p.text
+        } else {
+            p.text_muted
+        };
+        icons::focus_mode(frame, center(rect), color, bar);
+        app.hits.focus_mode = rect.intersect(bar);
+        rect
+    } else {
+        Rect::default()
+    };
     let name = doc
         .path
         .as_deref()
@@ -93,7 +102,9 @@ fn draw_workspace_history(app: &mut App, frame: &mut Frame<'_>) {
     let text_x = icon_x + icons::FILE_WIDTH + 7.0;
     let dirty = doc.is_dirty();
     let dot_space = if dirty { 10.0 } else { 0.0 };
-    let right_limit = if new_tab.w > 0.0 {
+    let right_limit = if focus_button.w > 0.0 {
+        focus_button.x - 10.0
+    } else if new_tab.w > 0.0 {
         new_tab.x - 10.0
     } else {
         bar.right() - 8.0

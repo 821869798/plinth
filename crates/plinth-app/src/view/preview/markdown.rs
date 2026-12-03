@@ -1399,6 +1399,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         frame.rect_clipped(bar, p.accent.alpha(0.7), 1.0, area);
     }
     draw_source_numbers(app, frame, area);
+    draw_heading_badges(app, frame, area, left, origin_y, live_caret, live_selection);
     draw_broken_links(app, frame, area);
     toolbar::draw_selection_toolbar(app, frame, area);
 
@@ -1485,6 +1486,79 @@ fn draw_check(frame: &mut Frame<'_>, p: &Palette, r: Rect, checked: bool, clip: 
     } else {
         frame.rect_clipped(r, p.text_muted.alpha(0.6), 3.0, clip);
         frame.rect_clipped(r.inset(1.0, 1.0), p.editor_bg, 2.0, clip);
+    }
+}
+
+/// 光标聚焦或选区覆盖某标题时，在其左侧空白处绘制轻量的 `h1`–`h6` 层级标识。
+fn draw_heading_badges(
+    app: &App,
+    frame: &mut Frame<'_>,
+    area: Rect,
+    left: f32,
+    origin_y: f32,
+    live_caret: Option<usize>,
+    live_selection: Option<(usize, usize)>,
+) {
+    const BADGE_W: f32 = 22.0;
+    const BADGE_H: f32 = 17.0;
+    const BADGE_GAP: f32 = 8.0;
+    if !app.markdown_live() || app.focus != Focus::Editor {
+        return;
+    }
+    let (Some(parsed), Some(laid)) = (
+        app.preview.markdown.parsed.as_ref(),
+        app.preview.markdown.layout.as_ref(),
+    ) else {
+        return;
+    };
+    let reserved = if app.markdown_line_numbers_on() {
+        number_room(app, frame)
+    } else {
+        0.0
+    };
+    let badge_x = (left - BADGE_W - BADGE_GAP - reserved).round();
+    if badge_x < area.x + 2.0 {
+        return;
+    }
+    let p = app.palette;
+    let label_size = (app.fonts.ui_small - 1.5).max(10.0);
+    let fallback_offset = app.markdown_base_size() * 0.7;
+    for (b, block) in parsed.blocks.iter().enumerate() {
+        let plinth_preview::markdown::Block::Heading(level, _) = block else {
+            continue;
+        };
+        let Some(range) = parsed.ranges.get(b) else {
+            continue;
+        };
+        let active = match (live_selection, live_caret) {
+            (Some((sel_a, sel_b)), _) => sel_a < range.end && sel_b > range.start,
+            (None, Some(caret)) => range.start <= caret && caret <= range.end,
+            (None, None) => false,
+        };
+        if !active {
+            continue;
+        }
+        let offset = app.preview.markdown.motion.as_ref().map_or(0.0, |m| m.offset(b));
+        let block_top = origin_y + laid.top(b) + offset;
+        let center_y = laid
+            .block_at(b)
+            .and_then(|lb| {
+                lb.items().iter().find_map(|item| match item {
+                    Item::Text { baseline, size, .. } => Some(block_top + baseline - size * 0.36),
+                    _ => None,
+                })
+            })
+            .unwrap_or(block_top + fallback_offset);
+        let rect = Rect::new(badge_x, (center_y - BADGE_H * 0.5).round(), BADGE_W, BADGE_H);
+        if rect.bottom() < area.y || rect.y > area.bottom() {
+            continue;
+        }
+        frame.rect_clipped(rect, p.text_muted.alpha(p.text_muted.a * 0.35), 3.0, area);
+        frame.rect_clipped(rect.inset(1.0, 1.0), p.editor_bg, 2.0, area);
+        let label = format!("h{level}");
+        let tx = rect.x + (rect.w - frame.measure(FontKind::Ui, label_size, &label)) * 0.5;
+        let ty = crate::view::ui_baseline(app, rect, label_size);
+        frame.text(FontKind::Ui, label_size, tx, ty, &label, p.text_muted, area);
     }
 }
 

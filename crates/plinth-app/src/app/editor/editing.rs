@@ -470,7 +470,7 @@ impl App {
         if !cut
             && self.markdown_live()
             && self.focus == Focus::Editor
-            && self.copy_note_selection(false)
+            && self.copy_note_selection(true)
         {
             return;
         }
