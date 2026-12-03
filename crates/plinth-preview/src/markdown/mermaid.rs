@@ -11,13 +11,27 @@ mod class;
 mod er;
 mod gantt;
 mod git;
+mod kanban;
 mod mindmap;
+mod packet;
+mod quadrant;
+mod radar;
+mod sankey;
+mod timeline;
+mod xychart;
 
 pub use class::{Class, ClassBox, End, Relation};
 pub use er::{Attribute, Card, Entity, Er, Link};
 pub use gantt::{Gantt, Task, format_time, month_start};
 pub use git::{Commit, CommitKind, Git};
+pub use kanban::{Kanban, KanbanColumn};
 pub use mindmap::{MindNode, MindShape, Mindmap};
+pub use packet::{Packet, PacketField};
+pub use quadrant::{Quadrant, QuadrantPoint};
+pub use radar::{Radar, RadarAxis, RadarCurve};
+pub use sankey::{Sankey, SankeyLink};
+pub use timeline::{Timeline, TimelinePeriod, TimelineSection};
+pub use xychart::{XyAxis, XyChart, XySeries, XySeriesKind};
 
 /// 一个 mermaid 图的结构。
 #[derive(Debug, Clone, PartialEq)]
@@ -38,7 +52,21 @@ pub enum Diagram {
     Git(Git),
     /// 甘特图。
     Gantt(Gantt),
-    /// 识别出种类但尚未支持绘制的图，内容为种类名（如 `classDiagram`）。
+    /// 桑基图。
+    Sankey(Sankey),
+    /// XY 柱状/折线图。
+    XyChart(XyChart),
+    /// 四象限图。
+    Quadrant(Quadrant),
+    /// 时间轴。
+    Timeline(Timeline),
+    /// 看板图。
+    Kanban(Kanban),
+    /// 雷达图。
+    Radar(Radar),
+    /// 数据包结构图。
+    Packet(Packet),
+    /// 识别出种类但尚未支持绘制的图，内容为种类名（如 `C4Context`）。
     Unsupported(String),
 }
 
@@ -325,9 +353,36 @@ pub fn parse(source: &str) -> Option<Diagram> {
             gantt.title = gantt.title.or(title);
             Diagram::Gantt(gantt)
         }
-        "journey" | "timeline" | "quadrantChart" | "requirementDiagram" | "C4Context"
-        | "sankey-beta" | "xychart-beta" | "block-beta" | "packet-beta" | "kanban"
-        | "architecture-beta" | "radar-beta" => Diagram::Unsupported(kind.to_owned()),
+        "sankey-beta" | "sankey" => Diagram::Sankey(sankey::parse(&rest)?),
+        "xychart-beta" | "xychart" => {
+            let mut xy = xychart::parse(args, &rest)?;
+            xy.title = xy.title.or(title);
+            Diagram::XyChart(xy)
+        }
+        "quadrantChart" => {
+            let mut q = quadrant::parse(&rest)?;
+            q.title = q.title.or(title);
+            Diagram::Quadrant(q)
+        }
+        "timeline" => {
+            let mut tl = timeline::parse(&rest)?;
+            tl.title = tl.title.or(title);
+            Diagram::Timeline(tl)
+        }
+        "kanban" => Diagram::Kanban(kanban::parse(raw)?),
+        "radar-beta" | "radar" => {
+            let mut r = radar::parse(&rest)?;
+            r.title = r.title.or(title);
+            Diagram::Radar(r)
+        }
+        "packet-beta" | "packet" => {
+            let mut pkt = packet::parse(&rest)?;
+            pkt.title = pkt.title.or(title);
+            Diagram::Packet(pkt)
+        }
+        "journey" | "requirementDiagram" | "C4Context" | "block-beta" | "architecture-beta" => {
+            Diagram::Unsupported(kind.to_owned())
+        }
         _ => return None,
     })
 }

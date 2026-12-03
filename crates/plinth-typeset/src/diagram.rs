@@ -16,11 +16,18 @@ use plinth_render::rounded_outline;
 mod class;
 mod gantt;
 mod git;
+mod kanban;
 mod mindmap;
+mod packet;
 mod pie;
+mod quadrant;
+mod radar;
 mod rank;
+mod sankey;
 mod sequence;
 mod square;
+mod timeline;
+mod xychart;
 
 use rank::{Plan, Route, layout};
 use square::{Ports, square_routes};
@@ -371,6 +378,13 @@ impl Cx<'_, '_> {
             Diagram::Mindmap(map) => self.mindmap(map, size, look, items),
             Diagram::Git(git) => self.git(git, size, look, items),
             Diagram::Gantt(gantt) => self.gantt(gantt, size, look, items),
+            Diagram::Sankey(sk) => self.sankey(sk, size, look, items),
+            Diagram::XyChart(xy) => self.xychart(xy, size, look, items),
+            Diagram::Quadrant(q) => self.quadrant(q, size, look, items),
+            Diagram::Timeline(tl) => self.timeline(tl, size, look, items),
+            Diagram::Kanban(kb) => self.kanban(kb, size, look, items),
+            Diagram::Radar(rd) => self.radar(rd, size, look, items),
+            Diagram::Packet(pkt) => self.packet(pkt, size, look, items),
             Diagram::Unsupported(_) => (0.0, 0.0),
         };
         let bounds = items

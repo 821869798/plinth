@@ -376,6 +376,27 @@ fn real_sample_epidemic_modeling_covers_all_supported_syntax() {
                             Some(mermaid::Diagram::Gantt(_)) => {
                                 cov.mermaid_kinds.insert("gantt");
                             }
+                            Some(mermaid::Diagram::Sankey(_)) => {
+                                cov.mermaid_kinds.insert("sankey");
+                            }
+                            Some(mermaid::Diagram::XyChart(_)) => {
+                                cov.mermaid_kinds.insert("xychart");
+                            }
+                            Some(mermaid::Diagram::Quadrant(_)) => {
+                                cov.mermaid_kinds.insert("quadrant");
+                            }
+                            Some(mermaid::Diagram::Timeline(_)) => {
+                                cov.mermaid_kinds.insert("timeline");
+                            }
+                            Some(mermaid::Diagram::Kanban(_)) => {
+                                cov.mermaid_kinds.insert("kanban");
+                            }
+                            Some(mermaid::Diagram::Radar(_)) => {
+                                cov.mermaid_kinds.insert("radar");
+                            }
+                            Some(mermaid::Diagram::Packet(_)) => {
+                                cov.mermaid_kinds.insert("packet");
+                            }
                             Some(mermaid::Diagram::Unsupported(kind)) => {
                                 cov.unsupported_mermaid.push(kind);
                             }

@@ -613,7 +613,7 @@ flowchart TD
 ";
 
 /// 类图、实体关系图、思维导图、Git 提交图、甘特图的样本，每项为一个文档。
-const MORE_DIAGRAMS: [&str; 5] = [
+const MORE_DIAGRAMS: [&str; 12] = [
     r#"```mermaid
 classDiagram
   direction LR
@@ -715,6 +715,77 @@ gantt
   section 发布
   测试 :c1, after b3, 3d
   发布 :milestone, after c1, 0d
+```
+"#,
+    r#"```mermaid
+sankey-beta
+  收入,生活支出,40
+  收入,房贷,35
+  收入,储蓄,25
+  储蓄,指数基金,15
+  储蓄,现金储备,10
+```
+"#,
+    r#"```mermaid
+xychart-beta
+  title "季度对比"
+  x-axis [Q1, Q2, Q3, Q4]
+  y-axis "指标" 0 --> 120
+  bar "完成" [45, 72, 95, 110]
+  line "目标" [50, 70, 90, 105]
+```
+"#,
+    r#"```mermaid
+quadrantChart
+  title 优先级矩阵
+  x-axis 低复杂度 --> 高复杂度
+  y-axis 低价值 --> 高价值
+  quadrant-1 重点规划
+  quadrant-2 立即执行
+  quadrant-3 暂缓
+  quadrant-4 谨慎评估
+  本地渲染: [0.25, 0.85]
+  增量排版: [0.75, 0.80]
+  冗余动画: [0.65, 0.20]
+```
+"#,
+    r#"```mermaid
+timeline
+  title 产品演进
+  section 起步
+  2024 : 原型验证 : 核心引擎
+  section 成长
+  2025 : 实时预览 : 图表支持
+  2026 : 全量提速
+```
+"#,
+    r#"```mermaid
+kanban
+  todo[待办]
+    t1[桑基图]
+    t2[雷达图]
+  doing[进行中]
+    t3[联调测试]
+  done[已完成]
+    t4[硬件光标]
+```
+"#,
+    r#"```mermaid
+radar-beta
+  title 能力雷达
+  axis s["速度"], m["内存"], q["质量"], u["体验"]
+  curve a["Plinth"]{95, 96, 90, 88}
+  curve b["基准"]{70, 55, 82, 85}
+  max 100
+```
+"#,
+    r#"```mermaid
+packet-beta
+  title UDP 报文
+  0-15: "Source Port"
+  +16: "Dest Port"
+  +16: "Length"
+  +16: "Checksum"
 ```
 "#,
 ];

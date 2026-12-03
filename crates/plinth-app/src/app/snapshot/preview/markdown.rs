@@ -123,10 +123,8 @@ fn clicking_an_anchor_link_scrolls_to_the_heading() {
         .position(|(_, url)| url == "#安装")
         .expect("有转到「安装」的链接");
     let (rect, _) = app.hits.markdown_links[index].clone();
-    // 可编辑的预览中单击链接只放光标。
+    // 可编辑的预览中 `#锚点` 链接单击直接跳转。
     super::click(&mut app, (rect.x + 2.0, rect.y + 2.0));
-    assert_eq!(app.preview.markdown.scroll(), 0.0);
-    command_click(&mut app, (rect.x + 2.0, rect.y + 2.0));
     let top = app.preview.markdown.anchor_top("安装").unwrap();
     assert!(top > 0.0);
     // 标题滚动到顶部；其后的内容不足一屏时滚动到底为止。
@@ -257,6 +255,71 @@ fn more_diagram_kinds_draw_as_diagrams() {
         assert!(over <= 0.5, "超出 {over}：{source}");
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+/// 真实全图谱样例文档中的所有 16 种 Mermaid 图均能直接渲染且无横向溢出。
+#[test]
+fn mermaid_all_diagrams_fixture_renders_every_block() {
+    use plinth_preview::markdown::Block;
+    use plinth_preview::markdown::mermaid::{Diagram, parse as parse_mermaid};
+
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/markdown/mermaid-all-diagrams.md");
+    let text = std::fs::read_to_string(&fixture).unwrap();
+    let parsed = plinth_preview::markdown::parse(&text);
+    let mermaid_blocks: Vec<&str> = parsed
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            Block::Code { lang, text, .. } if lang == "mermaid" => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(mermaid_blocks.len(), 16);
+    for (idx, src) in mermaid_blocks.iter().enumerate() {
+        let diag = parse_mermaid(src).unwrap_or_else(|| panic!("第 {} 张图解析返回 None", idx + 1));
+        assert!(
+            !matches!(diag, Diagram::Unsupported(_)),
+            "第 {} 张图落入 Unsupported: {diag:?}",
+            idx + 1
+        );
+    }
+
+    let (mut app, dir) = live_doc("md-mermaid-all", &text);
+    app.set_preview_mode(PreviewMode::Preview);
+    settle(&mut app);
+
+    let expand = crate::app::preview::markdown::laid::EXPAND;
+    let step = (app.preview.markdown.area.h * 0.55).max(160.0);
+    let max_scroll = (app.preview.markdown.height - app.preview.markdown.area.h).max(0.0);
+    let mut y = 0.0f32;
+    let mut checked_blocks = 0usize;
+    loop {
+        app.set_pane_scroll(crate::app::ScrollTarget::Markdown, y.min(max_scroll));
+        paint(&mut app);
+        let area = app.preview.markdown.area;
+        for idx in 0..app.hits.markdown_codes.len() {
+            let block = app.hits.markdown_codes[idx];
+            if block.h < 24.0 || !area.contains(block.x + block.w / 2.0, block.y + block.h / 2.0) {
+                continue;
+            }
+            app.on_mouse_move(block.x + block.w / 2.0, block.y + block.h / 2.0);
+            paint(&mut app);
+            assert!(
+                app.hits.markdown_links.iter().any(|(_, url)| url == expand),
+                "scroll={y} 处图块未显示全屏按钮：{block:?}"
+            );
+            checked_blocks += 1;
+        }
+        let over = crate::view::preview::markdown::tests::overflow(&app);
+        assert!(over <= 0.5, "scroll={y} 超出 {over}");
+        if y >= max_scroll {
+            break;
+        }
+        y = (y + step).min(max_scroll);
+    }
+    assert!(checked_blocks >= 16);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 全屏查看：图覆盖编辑区并按适应查看区域的倍数显示；工具栏按钮、按键与按住 `⌘` 滚动可以

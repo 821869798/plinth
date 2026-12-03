@@ -344,3 +344,97 @@ fn gantt_tasks_resolve_dates_durations_and_dependencies() {
         "Feb 1"
     );
 }
+
+#[test]
+fn sankey_parses_csv_with_quotes_and_filters_invalid_rows() {
+    let Some(Diagram::Sankey(sk)) = parse(
+        "sankey-beta\n  \"Income, Gross\",Taxes,25.5\n  \"Income, Gross\",Savings,40\n  Taxes,Local,10\n  Bad,Bad,10\n  A,B,0\n",
+    ) else {
+        panic!();
+    };
+    assert_eq!(sk.nodes, ["Income, Gross", "Taxes", "Savings", "Local"]);
+    assert_eq!(sk.links.len(), 3);
+    assert_eq!((sk.links[0].source, sk.links[0].target, sk.links[0].value), (0, 1, 25.5));
+}
+
+#[test]
+fn xychart_parses_categories_range_and_series() {
+    let Some(Diagram::XyChart(xy)) = parse(
+        "xychart-beta horizontal\n  title \"营收\"\n  x-axis [Q1, Q2, Q3]\n  y-axis \"万元\" 0 --> 120\n  bar \"实际\" [50, 80, 110]\n  line \"目标\" [60, 75, 100]\n",
+    ) else {
+        panic!();
+    };
+    assert!(xy.horizontal);
+    assert_eq!(xy.title.as_deref(), Some("营收"));
+    assert_eq!(xy.y_label.as_deref(), Some("万元"));
+    assert_eq!(xy.y_range, Some((0.0, 120.0)));
+    assert_eq!(xy.series.len(), 2);
+    assert_eq!(xy.series[0].kind, XySeriesKind::Bar);
+    assert_eq!(xy.series[1].kind, XySeriesKind::Line);
+}
+
+#[test]
+fn quadrant_parses_axes_labels_and_clamps_points() {
+    let Some(Diagram::Quadrant(q)) = parse(
+        "quadrantChart\n  title 优先级\n  x-axis 低投入 --> 高投入\n  y-axis 低收益 --> 高收益\n  quadrant-1 重点推进\n  quadrant-2 速赢\n  A: [0.3, 0.8]\n  B: [1.5, -0.2]\n",
+    ) else {
+        panic!();
+    };
+    assert_eq!(q.title.as_deref(), Some("优先级"));
+    assert_eq!((q.x_left.as_str(), q.x_right.as_str()), ("低投入", "高投入"));
+    assert_eq!((q.labels[0].as_str(), q.labels[1].as_str()), ("重点推进", "速赢"));
+    assert_eq!(q.points[0].x, 0.3);
+    assert_eq!((q.points[1].x, q.points[1].y), (1.0, 0.0));
+}
+
+#[test]
+fn timeline_parses_sections_periods_and_continuations() {
+    let Some(Diagram::Timeline(tl)) = parse(
+        "timeline\n  title 演进\n  section 早期\n  2020 : 萌芽\n       : 验证\n  2021 : 上线 : 迭代\n",
+    ) else {
+        panic!();
+    };
+    assert_eq!(tl.title.as_deref(), Some("演进"));
+    assert_eq!(tl.sections.len(), 1);
+    assert_eq!(tl.sections[0].periods[0].events, ["萌芽", "验证"]);
+    assert_eq!(tl.sections[0].periods[1].events, ["上线", "迭代"]);
+}
+
+#[test]
+fn kanban_parses_columns_and_cards_by_indentation() {
+    let Some(Diagram::Kanban(kb)) = parse(
+        "kanban\n  todo[待办]\n    task1[调研方案]@{ assigned: 'alice' }\n    task2(写测试)\n  done[已完成]\n    task3[上线]\n",
+    ) else {
+        panic!();
+    };
+    assert_eq!(kb.columns.len(), 2);
+    assert_eq!(kb.columns[0].title, "待办");
+    assert_eq!(kb.columns[0].cards, ["调研方案", "写测试"]);
+    assert_eq!(kb.columns[1].cards, ["上线"]);
+}
+
+#[test]
+fn radar_parses_axes_curves_and_options() {
+    let Some(Diagram::Radar(rd)) = parse(
+        "radar-beta\n  title 能力模型\n  axis speed[\"速度\"], mem[\"内存\"], ux[\"体验\"]\n  curve p[\"Plinth\"]{95, 98, 90}\n  curve t[\"对比\"]{speed: 70, mem: 50, ux: 85}\n  graticule circle\n  max 100\n  ticks 4\n",
+    ) else {
+        panic!();
+    };
+    assert!(rd.circle);
+    assert_eq!((rd.max, rd.ticks), (Some(100.0), 4));
+    assert_eq!(rd.curves[0].values, [95.0, 98.0, 90.0]);
+    assert_eq!(rd.curves[1].values, [70.0, 50.0, 85.0]);
+}
+
+#[test]
+fn packet_parses_ranges_and_plus_widths() {
+    let Some(Diagram::Packet(pkt)) = parse(
+        "packet-beta\n  title 报文头\n  0-15: \"Source Port\"\n  +16: \"Dest Port\"\n  32: \"Flag\"\n",
+    ) else {
+        panic!();
+    };
+    assert_eq!(pkt.title.as_deref(), Some("报文头"));
+    assert_eq!((pkt.fields[0].start, pkt.fields[0].end), (0, 15));
+    assert_eq!((pkt.fields[1].start, pkt.fields[1].end), (16, 31));
+    assert_eq!((pkt.fields[2].start, pkt.fields[2].end), (32, 32));
+}
