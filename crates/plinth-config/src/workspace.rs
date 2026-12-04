@@ -158,10 +158,11 @@ impl WorkspaceLayout {
 
     /// 返回本机写锁文件路径（位于用户本机状态目录 `locks/<workspace-id>.lock`）。
     pub fn lock_path(&self) -> Option<PathBuf> {
-        state_dir().map(|dir| {
-            dir.join("locks")
-                .join(format!("{}.lock", self.workspace_id()))
-        })
+        let dir = std::env::var_os("PLINTH_LOCK_DIR")
+            .filter(|dir| !dir.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| state_dir().map(|dir| dir.join("locks")))?;
+        Some(dir.join(format!("{}.lock", self.workspace_id())))
     }
 
     /// 阻塞获取本机工作区写锁；释放返回的 [`WorkspaceLock`] 即解锁。

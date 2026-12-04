@@ -992,10 +992,6 @@ enum HookPhase {
 }
 
 fn acquire_workspace_lock(layout: &WorkspaceLayout) -> Result<WorkspaceLock> {
-    if let Some(dir) = std::env::var_os("PLINTH_LOCK_DIR").filter(|d| !d.is_empty()) {
-        let lock_path = PathBuf::from(dir).join(format!("{}.lock", layout.workspace_id()));
-        return WorkspaceLayout::acquire_lock_at(&lock_path).map_err(CliError::io);
-    }
     layout.acquire_lock().map_err(CliError::io)
 }
 

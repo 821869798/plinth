@@ -8,6 +8,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc;
 
+use plinth_config::WorkspaceLock;
 use plinth_editor::{SaveJob, Saved};
 
 use super::*;
@@ -51,15 +52,18 @@ impl App {
         job: SaveJob,
         quiet: bool,
         edited: bool,
+        lock: Option<WorkspaceLock>,
     ) {
         self.disk.saves.running.insert(id);
         let sender = self.disk.saves.results.0.clone();
         let save = move || {
+            let saved = job.run();
+            drop(lock);
             let _ = sender.send(Done {
                 id,
                 quiet,
                 edited,
-                saved: job.run(),
+                saved,
             });
         };
         self.spawn_then(UserEvent::Saved, save);
