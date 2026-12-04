@@ -9,6 +9,28 @@ fn apply_plan(text: &str, plan: &EditPlan) -> String {
 }
 
 #[test]
+fn table_navigation_uses_local_rope_rows_and_preserves_crlf() {
+    let text = format!(
+        "前置段落\r\n\r\n| a | b |\r\n| --- | --- |\r\n{}n | 中\r\n",
+        "| x | y |\r\n".repeat(2_000)
+    );
+    let rope = Rope::from_str(&text);
+    let parsed = markdown::parse(&text);
+    let caret = text.rfind('中').unwrap();
+    let bridge = SourceBridge::new(&rope, &parsed, 1, Some(1));
+    let leaf = bridge.leaf_at(caret).unwrap();
+    let next = plan_table_step(&rope, &leaf, caret, TableStep::Next).unwrap();
+    let (transaction, _) = next.into_transaction(
+        &rope,
+        Selection::point(rope.byte_to_char(caret)),
+        LineEnding::CrLf,
+    );
+    let change = &transaction.unwrap().changes[0];
+    assert_eq!(rope.char_to_byte(change.start), caret + '中'.len_utf8());
+    assert_eq!(change.inserted, "\r\n|  |  |");
+}
+
+#[test]
 fn inline_format_toggles_bold_and_respects_code_blocks() {
     let text = "hello world\n\n```rust\nlet x = 1;\n```\n";
     let rope = Rope::from_str(text);

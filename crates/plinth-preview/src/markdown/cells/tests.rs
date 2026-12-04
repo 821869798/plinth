@@ -18,6 +18,7 @@ fn rows_split_into_cells() {
     assert_eq!(contents("| ``a | ` | b`` | c |"), ["``a | ` | b``", "c"]);
     assert_eq!(contents("| a \\\\| b |"), ["a \\\\", "b"]);
     assert_eq!(cells("|  | x |")[0].content, 2..2);
+    assert_eq!(contents("|　| x |"), ["", "x"]);
     assert!(is_delimiter("|---|:-:|"));
     assert!(is_delimiter("--- | ---"));
     assert!(!is_delimiter("| a | b |"));
@@ -72,6 +73,26 @@ fn tab_and_enter_move_between_cells() {
         walk("| `a | b`^ | c |\n|---|---|\n| 1 | 2 |", Step::Next),
         "| `a | b` | [c] |\n|---|---|\n| 1 | 2 |"
     );
+}
+
+#[test]
+fn navigation_skips_empty_rows_and_appends_before_the_line_ending() {
+    let text = "| a | b |\n|---|---|\n|\n| 中 |\n";
+    let target = step(text, text.find('b').unwrap(), Step::Down).unwrap();
+    assert_eq!(&text[target.select], "中");
+    assert!(step(text, text.find("|\n| 中").unwrap(), Step::Next).is_none());
+    assert!(step(text, usize::MAX, Step::Next).is_none());
+    let caret = text.find('中').unwrap();
+    let previous = step(text, caret, Step::Previous).unwrap();
+    assert_eq!(&text[previous.select], "b");
+
+    for ending in ["\n", "\r\n"] {
+        let text = format!("a | b{ending}--- | ---{ending}c | d{ending}");
+        let caret = text.rfind('d').unwrap();
+        let target = step(&text, caret, Step::Next).unwrap();
+        let (at, _) = target.insert.unwrap();
+        assert_eq!(&text[at..], ending);
+    }
 }
 
 /// 在 `text` 的 `^` 处按 `how` 修改表格，返回修改后的文字，光标位置用 `^` 标出。
@@ -216,4 +237,13 @@ fn table_change_at_move_sort_insert_and_copy() {
         "| Name | Score |\n| --- | --- |\n|  |  |\n|  |  |\n| Carol | 30 |"
     );
     assert_eq!(caret, cell_caret(&cleared, 1, 0).unwrap());
+}
+
+#[test]
+fn sorting_keeps_the_caret_on_a_utf8_boundary() {
+    let table = "| name |\n| --- |\n| aa^a |\n| a中 |";
+    assert_eq!(
+        edit(table, Change::SortColumn { ascending: false }).unwrap(),
+        "| name |\n| --- |\n| a^中 |\n| aaa |"
+    );
 }

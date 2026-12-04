@@ -4,7 +4,7 @@
 //! 输出纯数据编辑方案（[`EditPlan`]、[`EnterPlan`]、[`BackspaceAction`] 等），不直接依赖宿主应用或
 //! 编辑器状态，从而可在无界面环境中独立运行与验证。
 
-use std::ops::Range;
+use std::{borrow::Cow, ops::Range};
 
 use plinth_core::{Change, EditKind, LineEnding, Selection, Transaction};
 use plinth_preview::markdown::{
@@ -549,8 +549,19 @@ pub fn plan_table_step(
     if !leaf.table || !(leaf.leaf.start..=leaf.leaf.end).contains(&caret_byte) {
         return None;
     }
-    let text = rope.byte_slice(leaf.leaf.clone()).to_string();
-    let target = cells::step(&text, caret_byte - leaf.leaf.start, step)?;
+    let table = rope.get_byte_slice(leaf.leaf.clone())?;
+    let caret = caret_byte - leaf.leaf.start;
+    let line = table.byte_to_line(caret);
+    let row = |i| {
+        let row = table.line(i);
+        let text = row
+            .as_str()
+            .map_or_else(|| Cow::Owned(row.to_string()), Cow::Borrowed);
+        (table.line_to_byte(i), text)
+    };
+    let before = (0..line).rev().map(row);
+    let after = (line + 1..table.len_lines()).map(row);
+    let target = cells::step_in_rows(caret, step, row(line), before, after)?;
     let insert = target.insert.map(|(at, row)| {
         (
             rope.byte_to_char((leaf.leaf.start + at).min(rope.len_bytes())),
