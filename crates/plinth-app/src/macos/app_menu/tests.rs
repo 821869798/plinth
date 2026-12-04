@@ -182,37 +182,26 @@ fn open_service_is_added_once_and_reads_only_file_urls() {
 }
 
 #[test]
-fn menu_items_take_the_display_name() {
-    // 关于命令使用单独的标签，隐藏与退出仍使用显示名。
-    let about = Some(sel!(orderFrontStandardAboutPanel:));
+fn application_items_use_the_labels_for_their_actions() {
+    use plinth_i18n::t;
+
+    let app = "Plinth Dev";
     assert_eq!(
-        application_item_title(about, "About plinth-dev", "plinth-dev", "Plinth Dev").as_deref(),
-        Some("About")
+        application_item_title(Some(sel!(orderFrontStandardAboutPanel:)), false, app).as_deref(),
+        Some(t!("menu-app-about"))
     );
     assert_eq!(
-        application_item_title(about, "About plinth", "plinth", "plinth").as_deref(),
-        Some("About")
+        application_item_title(Some(sel!(hide:)), false, app),
+        Some(t!("menu-app-hide", app = app))
     );
     assert_eq!(
-        application_item_title(None, "Quit plinth", "plinth", "Plinth").as_deref(),
-        Some("Quit Plinth")
-    );
-    // 不以进程名结尾的项、只是以这几个字母结尾的词，以及显示名与进程名相同（不在应用包中运行）
-    // 时都不改。
-    assert_eq!(
-        application_item_title(None, "Hide Others", "plinth", "Plinth"),
-        None
+        application_item_title(Some(sel!(terminate:)), false, app),
+        Some(t!("menu-app-quit", app = app))
     );
     assert_eq!(
-        application_item_title(None, "Services", "plinth", "Plinth"),
-        None
+        application_item_title(Some(sel!(terminate:)), true, app).as_deref(),
+        Some(t!("menu-app-quit-keep-windows"))
     );
-    assert_eq!(
-        application_item_title(None, "Quit xplinth", "plinth", "Plinth"),
-        None
-    );
-    assert_eq!(
-        application_item_title(None, "Quit plinth", "plinth", "plinth"),
-        None
-    );
+    assert_eq!(application_item_title(Some(sel!(new:)), false, app), None);
+    assert_eq!(application_item_title(None, false, app), None);
 }
