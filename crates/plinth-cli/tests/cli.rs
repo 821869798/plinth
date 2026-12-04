@@ -62,6 +62,25 @@ fn run_cli(
 }
 
 #[test]
+fn invalid_write_source_preserves_the_file_in_both_modes() {
+    let ws = temp_dir("invalid-source");
+    let note = ws.join("note.md");
+    let original = b"Before\r\n";
+    std::fs::write(&note, original).unwrap();
+    for dry_run in [false, true] {
+        let mut args = ["write", "note.md", "--text", "After", "--source", "invalid"].to_vec();
+        if dry_run {
+            args.push("--dry-run");
+        }
+        let result = run_cli(&ws, &ws.join("locks"), &args, None, &[]);
+        assert_eq!(result.status.code(), Some(2));
+        assert_eq!(std::fs::read(&note).unwrap(), original);
+        assert!(!ws.join("locks").exists());
+    }
+    let _ = std::fs::remove_dir_all(ws);
+}
+
+#[test]
 fn init_ls_outline_read_and_write_with_expect_rev_conflict() {
     let ws = temp_dir("core");
     let locks = ws.join("_locks");

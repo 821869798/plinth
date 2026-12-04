@@ -429,6 +429,15 @@ fn cmd_write(opts: &GlobalOpts, args: &[String]) -> Result<String> {
             "用法：plinth-cli write <FILE> (--text STR | --stdin | --from PATH) [--expect-rev REV] [--dry-run]",
         )
     })?;
+    let explicit_source = match source_arg.as_deref() {
+        None => None,
+        Some("human") => Some(None),
+        Some(other) => {
+            let kind = ContributorKind::parse(other)
+                .ok_or_else(|| CliError::usage(format!("无效的 --source：{other}")))?;
+            Some(Some(kind))
+        }
+    };
     let new_text = load_input_text(text_arg, use_stdin, from_path)?;
 
     let layout = WorkspaceLayout::new(&opts.workspace);
@@ -482,16 +491,6 @@ fn cmd_write(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     }
 
     write_atomic_bytes(&disk_path, new_text.as_bytes()).map_err(CliError::io)?;
-
-    let explicit_source = match source_arg.as_deref() {
-        None => None,
-        Some("human") => Some(None),
-        Some(other) => {
-            let kind = ContributorKind::parse(other)
-                .ok_or_else(|| CliError::usage(format!("无效的 --source：{other}")))?;
-            Some(Some(kind))
-        }
-    };
 
     let mut tracked_spans = 0usize;
     match explicit_source {
