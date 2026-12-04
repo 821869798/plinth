@@ -99,6 +99,7 @@ fn plan_local(
     new_len: usize,
     line_of_byte: &impl Fn(usize) -> usize,
     slice: &impl Fn(Range<usize>) -> String,
+    max_window_bytes: usize,
 ) -> Option<LocalPlan> {
     if old_edit.start != new_edit.start || old_edit.end > doc.len || new_edit.end > new_len {
         return None;
@@ -180,6 +181,13 @@ fn plan_local(
     if old_start > old_edit.start || old_end < old_edit.end {
         return None;
     }
+    let new_end = shift_byte(old_end, byte_delta);
+    if new_end < old_start
+        || new_end > new_len
+        || (old_end - old_start).max(new_end - old_start) > max_window_bytes
+    {
+        return None;
+    }
     // 被替换的旧块若含代码块/公式/HTML/折叠块，保守回退全文解析。
     if doc.blocks[b0..b1].iter().any(block_may_affect_boundary) {
         return None;
@@ -191,10 +199,6 @@ fn plan_local(
         return None;
     }
 
-    let new_end = shift_byte(old_end, byte_delta);
-    if new_end < old_start || new_end > new_len {
-        return None;
-    }
     let window_text = slice(old_start..new_end);
     // 局部窗口边界校验：非首块窗口必须仍以空行起头，非尾块窗口必须仍以空行结尾。
     if b0 > 0 && !starts_with_blank_line(window_text.as_bytes()) {
@@ -319,7 +323,37 @@ pub fn reparse_local_in_place(
     line_of_byte: impl Fn(usize) -> usize,
     slice: impl Fn(Range<usize>) -> String,
 ) -> bool {
-    let Some(plan) = plan_local(doc, old_edit, new_edit, new_len, &line_of_byte, &slice) else {
+    reparse_local_bounded(
+        doc,
+        old_edit,
+        new_edit,
+        new_len,
+        line_of_byte,
+        slice,
+        usize::MAX,
+    )
+}
+
+/// 在旧、新窗口均不超过 `max_window_bytes` 时尝试就地局部重解析。
+/// 窗口超限时在读取切片前返回 `false`，文档保持原样。
+pub fn reparse_local_bounded(
+    doc: &mut Markdown,
+    old_edit: Range<usize>,
+    new_edit: Range<usize>,
+    new_len: usize,
+    line_of_byte: impl Fn(usize) -> usize,
+    slice: impl Fn(Range<usize>) -> String,
+    max_window_bytes: usize,
+) -> bool {
+    let Some(plan) = plan_local(
+        doc,
+        old_edit,
+        new_edit,
+        new_len,
+        &line_of_byte,
+        &slice,
+        max_window_bytes,
+    ) else {
         return false;
     };
     let LocalPlan {
@@ -455,6 +489,24 @@ pub fn reparse_local(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oversized_list_window_is_rejected_before_reading_the_source() {
+        let source = format!("# 标题\n\n{}\n结尾。\n", "- 列表条目\n".repeat(10_000));
+        let mut parsed = parse(&source);
+        let original = parsed.clone();
+        let at = source.find("列表").unwrap();
+        assert!(!reparse_local_bounded(
+            &mut parsed,
+            at..at,
+            at..at + 1,
+            source.len() + 1,
+            |_| panic!("oversized window should not need line positions"),
+            |_| panic!("oversized window should not read the source"),
+            128 * 1024,
+        ));
+        assert_eq!(parsed, original);
+    }
 
     fn apply_and_check(doc: &str, old_range: Range<usize>, insert: &str, expect_incremental: bool) {
         let prev = parse(doc);
