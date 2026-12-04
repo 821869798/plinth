@@ -298,7 +298,10 @@ fn table_hover_controls_insert_align_sort_move_and_delete() {
         .expect("corner menu button");
     super::click(
         &mut app,
-        (table_btn.x + table_btn.w / 2.0, table_btn.y + table_btn.h / 2.0),
+        (
+            table_btn.x + table_btn.w / 2.0,
+            table_btn.y + table_btn.h / 2.0,
+        ),
     );
     assert!(matches!(
         app.overlays.context_menu.as_ref().map(|m| &m.target),
@@ -546,7 +549,10 @@ fn select_table_and_click_outside_clears_table_selection() {
         .unwrap();
     super::click(
         &mut app,
-        (table_btn.x + table_btn.w / 2.0, table_btn.y + table_btn.h / 2.0),
+        (
+            table_btn.x + table_btn.w / 2.0,
+            table_btn.y + table_btn.h / 2.0,
+        ),
     );
     assert!(matches!(
         app.overlays.context_menu.as_ref().map(|m| &m.target),
@@ -571,7 +577,9 @@ fn select_table_and_click_outside_clears_table_selection() {
 
 #[test]
 fn stale_native_menu_without_popup_clears_on_click_and_restores_hover() {
-    use crate::app::input::context_menu::{ContextMenu, MenuCommand, MenuEntry, MenuTarget, TableMenuKind};
+    use crate::app::input::context_menu::{
+        ContextMenu, MenuCommand, MenuEntry, MenuTarget, TableMenuKind,
+    };
     use winit::event::MouseButton;
 
     let (mut app, dir) = live_doc("md-stale-native-menu", "| a | b |\n|---|---|\n| c | d |\n");
@@ -589,7 +597,10 @@ fn stale_native_menu_without_popup_clears_on_click_and_restores_hover() {
     paint(&mut app);
 
     // Clicking outside clears stale popup: None menu and restores table hover on mouse move.
-    app.on_mouse_move(app.preview.markdown.area.x + 10.0, app.preview.markdown.area.y + 10.0);
+    app.on_mouse_move(
+        app.preview.markdown.area.x + 10.0,
+        app.preview.markdown.area.y + 10.0,
+    );
     app.on_mouse_down(MouseButton::Left);
     assert!(app.overlays.context_menu.is_none());
 

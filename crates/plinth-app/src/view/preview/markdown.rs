@@ -861,9 +861,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
                         rows,
                         ..
                     } => {
-                        if live_table
-                            && let Some(range) = laid.block_range(i)
-                        {
+                        if live_table && let Some(range) = laid.block_range(i) {
                             let r = at(rect);
                             let visible = r.intersect(area);
                             if visible.w > 0.0 && visible.h > 0.0 {
@@ -968,9 +966,9 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     // 光标的绘制位置：找不到时（空文档、光标在第一块之前）位于内容左上角。
     // 滑动过程中随所在的块移动。
     let live_point = live_caret.map(|source| {
-        let (x, y, h) =
-            laid.caret_point(source)
-                .unwrap_or((0.0, pad, line_box(0.0, key.base).1));
+        let (x, y, h) = laid
+            .caret_point(source)
+            .unwrap_or((0.0, pad, line_box(0.0, key.base).1));
         let gap_row = laid.blank_point(source).is_some();
         // 空行的命中高度由段距决定：槽位高于正文光标时按正文字号居中，窄槽位保留安全高度避免撞进邻接段落。
         let (y, h) = if gap_row {

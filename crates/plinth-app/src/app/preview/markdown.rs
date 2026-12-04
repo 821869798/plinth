@@ -642,15 +642,13 @@ impl App {
             return false;
         }
         let line = rope.char_to_line(caret);
-        if rope
-            .line(line)
-            .chars()
-            .any(|c| c != '\n' && c != '\r')
-        {
+        if rope.line(line).chars().any(|c| c != '\n' && c != '\r') {
             return false;
         }
         self.live_fenced().is_none()
-            && self.live_leaf().is_none_or(|leaf| leaf.prose && !leaf.table)
+            && self
+                .live_leaf()
+                .is_none_or(|leaf| leaf.prose && !leaf.table)
     }
 
     /// 当前文档正在等待首次 Markdown 解析完成时，返回开始等待的时刻（供 [`App::holding_frame`] 使用）。
@@ -1124,8 +1122,14 @@ impl App {
         if hit.visible.w <= 0.0 || hit.visible.h <= 0.0 {
             return None;
         }
-        let cx = x.clamp(hit.visible.x, (hit.visible.right() - 0.5).max(hit.visible.x));
-        let cy = y.clamp(hit.visible.y, (hit.visible.bottom() - 0.5).max(hit.visible.y));
+        let cx = x.clamp(
+            hit.visible.x,
+            (hit.visible.right() - 0.5).max(hit.visible.x),
+        );
+        let cy = y.clamp(
+            hit.visible.y,
+            (hit.visible.bottom() - 0.5).max(hit.visible.y),
+        );
         Self::table_cell_coords(hit, cx, cy)
     }
 

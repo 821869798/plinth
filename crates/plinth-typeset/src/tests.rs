@@ -150,7 +150,14 @@ fn focused_empty_table_never_degrades_to_raw_source() {
 
     // Caret in first empty cell, on delimiter line, and on outer pipe all render Item::Table.
     for caret in [0, 2, md_src.find("---").unwrap(), md_src.len() - 1] {
-        let raw = Raw::new(Arc::from(md_src), 0..md_src.len(), md_src.len(), caret, false, None);
+        let raw = Raw::new(
+            Arc::from(md_src),
+            0..md_src.len(),
+            md_src.len(),
+            caret,
+            false,
+            None,
+        );
         let mut laid = Vec::new();
         renderer.draw(|frame| {
             let accent = Color::hex(0x3574f0);
@@ -197,7 +204,11 @@ fn focused_empty_table_never_degrades_to_raw_source() {
         });
         let (rect, cols, rows) = table.expect("table must stay rendered as Item::Table");
         assert_eq!((cols, rows), (3, 3));
-        assert!(rect.w > 500.0, "empty table should span content width, got {}", rect.w);
+        assert!(
+            rect.w > 500.0,
+            "empty table should span content width, got {}",
+            rect.w
+        );
     }
 }
 

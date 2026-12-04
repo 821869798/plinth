@@ -69,7 +69,10 @@ fn writing_commands_edit_the_markdown_source() {
     app.run(plinth_editor::Command::Undo);
     put_caret(&mut app, "正文", true);
     assert!(app.run_action(Action::MarkdownTable));
-    assert!(marked(&app).ends_with("正文\n\n| | |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n"));
+    assert!(
+        marked(&app)
+            .ends_with("正文\n\n| | |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n")
+    );
 
     // 选中文字插入链接：剪贴板里是网址时作为地址。
     app.run(plinth_editor::Command::Undo);
@@ -987,7 +990,11 @@ fn picked_media_and_files_insert_relative_markdown_links() {
     std::fs::write(&doc_file, b"pdf").unwrap();
 
     app.on_picked(Pick::InsertImage(id), Some(photo));
-    assert!(doc_text(&app).contains("![pic](pic.png)"), "{}", doc_text(&app));
+    assert!(
+        doc_text(&app).contains("![pic](pic.png)"),
+        "{}",
+        doc_text(&app)
+    );
 
     app.run(plinth_editor::Command::Insert("\n".into()));
     app.on_picked(Pick::AttachFile(id), Some(doc_file));

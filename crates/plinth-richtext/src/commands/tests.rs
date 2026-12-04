@@ -157,8 +157,13 @@ fn writing_commands_and_fenced_exit_produce_atomic_plans() {
         "| A | B |  |\n| --- | --- |---|\n| 1 | 2 |  |\n"
     );
 
-    let default_table = plan_writing(&Rope::from_str(""), Selection::point(0), WritingCommand::Table, false)
-        .expect("应生成默认 3x3 表格");
+    let default_table = plan_writing(
+        &Rope::from_str(""),
+        Selection::point(0),
+        WritingCommand::Table,
+        false,
+    )
+    .expect("应生成默认 3x3 表格");
     assert_eq!(
         apply_plan("", &default_table),
         "|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |"
