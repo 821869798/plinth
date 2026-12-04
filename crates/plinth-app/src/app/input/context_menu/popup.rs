@@ -769,6 +769,10 @@ impl App {
                 plinth_config::FolderDrop::ALL.get(i)
                     == Some(&self.config.drop_folder.unwrap_or_default())
             }
+            MenuCommand::SettingsLanguage(choice) => {
+                self.config.language.unwrap_or_default() == choice
+            }
+            MenuCommand::OpenFolderMode(choice) => self.config.open_folder_in_new_window == choice,
             MenuCommand::AutoSave(i) => {
                 plinth_config::AutoSave::ALL.get(i)
                     == Some(&self.config.auto_save.unwrap_or_default())
@@ -821,6 +825,16 @@ impl App {
                         .is_some_and(|cur| (cur - v).abs() < 0.005)
                 })
             }
+            MenuCommand::LetterSpacing(None) => {
+                self.config.markdown_letter_spacing.unwrap_or_default() == 0.0
+            }
+            MenuCommand::LetterSpacing(Some(i)) => crate::layout::LETTER_SPACING_OPTIONS
+                .get(i)
+                .is_some_and(|&value| {
+                    self.config
+                        .markdown_letter_spacing
+                        .is_some_and(|current| (current - value).abs() < 0.0005)
+                }),
             MenuCommand::ContentWidth(None) => self.config.markdown_content_width.is_none(),
             MenuCommand::ContentWidth(Some(i)) => {
                 crate::layout::CONTENT_WIDTH_OPTIONS.get(i)

@@ -2476,6 +2476,7 @@ dependencies = [
  "plinth-preview",
  "plinth-render",
  "plinth-syntax",
+ "unicode-segmentation",
 ]
 
 [[package]]

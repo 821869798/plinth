@@ -577,6 +577,11 @@ impl App {
             Key::Named(NamedKey::Tab) => self.settings_move(!shift),
             Key::Named(NamedKey::ArrowLeft) => self.settings_step(false),
             Key::Named(NamedKey::ArrowRight) => self.settings_step(true),
+            Key::Named(NamedKey::Enter) if self.settings_searching() => {
+                if self.settings_layout().row(self.settings.selected).is_some() {
+                    self.settings_open_result(self.settings.selected);
+                }
+            }
             Key::Named(NamedKey::Enter | NamedKey::Space) => self.settings_activate(),
             _ if cmd && base == "f" => self.focus_settings_search(),
             // 直接打字即开始搜索：焦点移到搜索框，这个字写进去。
@@ -588,12 +593,15 @@ impl App {
         }
     }
 
-    /// 处理设置分类栏顶部搜索框中的按键：`↓`、`↩`、`Tab` 进入搜索结果，`Esc` 先清空搜索框，
+    /// `↓` 和 `Tab` 进入搜索结果，`↩` 跳到选中的设置项，`Esc` 先清空搜索框。
     /// 搜索框为空时关闭设置，其余交给输入框。
     fn on_key_settings_search(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         match &event.logical_key {
-            Key::Named(NamedKey::ArrowDown | NamedKey::Enter | NamedKey::Tab) => {
-                self.settings_enter_results();
+            Key::Named(NamedKey::ArrowDown | NamedKey::Tab) => self.settings_enter_results(),
+            Key::Named(NamedKey::Enter) if self.settings_searching() => {
+                if self.settings_layout().row(self.settings.selected).is_some() {
+                    self.settings_open_result(self.settings.selected);
+                }
             }
             Key::Named(NamedKey::Escape) if self.settings.search.text().is_empty() => {
                 self.close_settings();

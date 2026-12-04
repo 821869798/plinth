@@ -40,13 +40,12 @@ pub(super) fn control_rect(setting: Setting, row: Rect, editing: bool) -> Rect {
     let (w, h) = match setting.control() {
         // 整行都可点击。
         SettingControl::Action | SettingControl::Search => return row,
-        SettingControl::Font => (SETTINGS_CHOICE_W, SETTINGS_CONTROL_H),
-        SettingControl::Command | SettingControl::Choice | SettingControl::Link => {
-            (SETTINGS_CHOICE_W, SETTINGS_CONTROL_H)
-        }
+        SettingControl::Font | SettingControl::Text => (SETTINGS_CHOICE_W, SETTINGS_CONTROL_H),
+        SettingControl::Command
+        | SettingControl::Choice
+        | SettingControl::Link
+        | SettingControl::CopyValue => (SETTINGS_CHOICE_W, SETTINGS_CONTROL_H),
         SettingControl::Number => (SETTINGS_NUMBER_W, SETTINGS_CONTROL_H),
-        // 产品信息铺满整行。
-        SettingControl::Product => return row,
         SettingControl::Button => (SETTINGS_BUTTON_W, SETTINGS_CONTROL_H),
         SettingControl::Switch => (SETTINGS_SWITCH_W, SETTINGS_SWITCH_H),
         SettingControl::Stepper => (SETTINGS_STEP_W * 2.0 + SETTINGS_VALUE_W, SETTINGS_CONTROL_H),
@@ -56,9 +55,10 @@ pub(super) fn control_rect(setting: Setting, row: Rect, editing: bool) -> Rect {
     let w = w.min((row.w - SETTINGS_INSET * 2.0 - 80.0).max(0.0));
     // 可见内容的右缘对齐组内分隔线的右端：文字、图标类控件的底色向外多出内边距。
     let pad = match setting.control() {
-        SettingControl::Choice | SettingControl::Link | SettingControl::Stepper => {
-            SETTINGS_GLYPH_PAD
-        }
+        SettingControl::Choice
+        | SettingControl::Link
+        | SettingControl::CopyValue
+        | SettingControl::Stepper => SETTINGS_GLYPH_PAD,
         SettingControl::Font | SettingControl::Command if !editing => SETTINGS_GLYPH_PAD,
         _ => 0.0,
     };

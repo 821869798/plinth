@@ -82,7 +82,12 @@ pub(crate) fn detect_clipboard_ai_hint(
 impl App {
     /// 重新读取当前工作区 `.plinth/config.json` 中的 `attribution` 开关缓存。
     pub(in crate::app) fn refresh_project_attribution(&mut self) {
-        let Some(root) = self.editor.root() else {
+        let root = if self.settings.standalone {
+            self.settings.project.0.as_deref()
+        } else {
+            self.editor.root()
+        };
+        let Some(root) = root else {
             self.attribution.project_enabled = None;
             self.attribution.project_show_highlights = None;
             return;

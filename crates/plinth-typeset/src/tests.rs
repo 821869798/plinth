@@ -10,6 +10,10 @@ const TOKEN: Color = Color::hex(0x0000ff);
 
 /// 以宽 `width`（逻辑像素）、正文字号 16 排版 `markdown`，返回各顶层块排出的内容和高度。
 fn lay(markdown: &str, width: f32) -> Vec<(Out, f32)> {
+    lay_with_spacing(markdown, width, 0.0)
+}
+
+fn lay_with_spacing(markdown: &str, width: f32, letter_spacing: f32) -> Vec<(Out, f32)> {
     let parsed = plinth_preview::markdown::parse(markdown);
     let mut renderer =
         Renderer::offscreen(800.0, 600.0, 1.0, Color::hex(0xffffff), None, None).unwrap();
@@ -23,6 +27,7 @@ fn lay(markdown: &str, width: f32) -> Vec<(Out, f32)> {
             base: 16.0,
             line_height: BODY_LINE,
             paragraph_gap: PARAGRAPH_GAP,
+            letter_spacing,
             token: &|_| TOKEN,
             surface: Color::hex(0xffffff),
             accent,
@@ -154,6 +159,7 @@ fn focused_empty_table_never_degrades_to_raw_source() {
                 base: 16.0,
                 line_height: BODY_LINE,
                 paragraph_gap: PARAGRAPH_GAP,
+                letter_spacing: 0.0,
                 token: &|_| TOKEN,
                 surface: Color::hex(0xffffff),
                 accent,
@@ -488,4 +494,41 @@ fn cjk_latin_spacing_and_punctuation_squeeze_and_kerning_work_without_mutating_t
             spans[0].advances[0]
         );
     }
+}
+
+#[test]
+fn letter_spacing_changes_wrap_and_keeps_graphemes_and_line_ends_together() {
+    let advances = |out: &Out| -> Vec<f32> {
+        out.items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Text {
+                    span: Some(span), ..
+                } => Some(span.advances.iter().copied()),
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    };
+    let wide = |source, spacing| advances(&lay_with_spacing(source, 600.0, spacing)[0].0);
+    let source = "中**文**字";
+    let normal = wide(source, 0.0);
+    let expanded = wide(source, 0.125);
+    let compact = wide(source, -0.03125);
+    assert_eq!(expanded, [normal[0] + 2.0, normal[1] + 2.0, normal[2]]);
+    assert_eq!(compact, [normal[0] - 0.5, normal[1] - 0.5, normal[2]]);
+
+    let normal = wide("👩‍💻字", 0.0);
+    let expanded = wide("👩‍💻字", 0.125);
+    assert_eq!(expanded, [normal[0], normal[1], normal[2] + 2.0, normal[3]]);
+    assert_eq!(wide("`code`", 0.0), wide("`code`", 0.125));
+
+    let word = "甲乙";
+    let normal = wide(word, 0.0);
+    let width = normal.iter().sum::<f32>();
+    let default = lay(word, width);
+    let wrapped = lay_with_spacing(word, width, 0.125);
+    assert_eq!(lines(&default[0].0), 1);
+    assert_eq!(lines(&wrapped[0].0), 2);
+    assert_eq!(advances(&wrapped[0].0), normal);
 }

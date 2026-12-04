@@ -538,7 +538,7 @@ fn a_dropped_folder_is_added_or_opened_as_configured() {
     assert!(app.extra_folders().is_empty());
 
     // 设置页的编辑器一页列出这一项，菜单里打勾的是当前的取值。
-    assert_eq!(Setting::DropFolder.page(), Some(SettingsPage::Editor));
+    assert_eq!(Setting::DropFolder.page(), Some(SettingsPage::Workspace));
     assert_eq!(
         crate::layout::drop_folder_label(FolderDrop::Open),
         plinth_i18n::t!("settings-drop-folder-open")

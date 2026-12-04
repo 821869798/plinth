@@ -43,3 +43,5 @@ config-label-contrast = contrast
 config-label-line-height = line height
 config-label-content-width = content width
 config-label-paragraph-spacing = paragraph spacing
+
+config-label-letter-spacing = letter spacing

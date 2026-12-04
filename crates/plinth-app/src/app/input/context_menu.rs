@@ -189,6 +189,8 @@ pub enum MenuCommand {
     /// 设置中「自动保存」菜单的一项，参数为
     /// [`AutoSave::ALL`](plinth_config::AutoSave::ALL) 中的序号（从 0 起）。
     AutoSave(usize),
+    SettingsLanguage(plinth_i18n::LocaleChoice),
+    OpenFolderMode(Option<bool>),
     /// 设置中「默认 Shell」菜单的一项：`None` 为系统默认，`Some(i)` 为检测到的第 `i` 个 shell
     /// （从 0 起）。
     DefaultShell(Option<usize>),
@@ -208,6 +210,7 @@ pub enum MenuCommand {
     CodeFont(usize),
     /// 设置外观页中「行高」菜单的一项：`None` 为自动（跟随主题），`Some(i)` 为预设序号。
     LineHeight(Option<usize>),
+    LetterSpacing(Option<usize>),
     /// 设置外观页中「内容宽度」菜单的一项：`None` 为自动（跟随主题），`Some(i)` 为预设序号。
     ContentWidth(Option<usize>),
     /// 设置外观页中「段落间距」菜单的一项：`None` 为自动（跟随主题），`Some(i)` 为预设序号。
@@ -435,6 +438,8 @@ impl MenuCommand {
             MenuCommand::DropFolder(i) => plinth_config::FolderDrop::ALL
                 .get(i)
                 .map_or("", |&choice| crate::layout::drop_folder_label(choice)),
+            MenuCommand::SettingsLanguage(choice) => crate::layout::language_label(choice),
+            MenuCommand::OpenFolderMode(choice) => crate::layout::open_folder_label(choice),
             MenuCommand::AutoSave(i) => plinth_config::AutoSave::ALL
                 .get(i)
                 .map_or("", |&choice| crate::layout::auto_save_label(choice)),
@@ -445,7 +450,9 @@ impl MenuCommand {
             | MenuCommand::LineHeight(None)
             | MenuCommand::ContentWidth(None)
             | MenuCommand::ParagraphSpacing(None) => t!("settings-follow-theme"),
+            MenuCommand::LetterSpacing(None) => t!("settings-letter-spacing-default"),
             MenuCommand::LineHeight(Some(_))
+            | MenuCommand::LetterSpacing(Some(_))
             | MenuCommand::ContentWidth(Some(_))
             | MenuCommand::ParagraphSpacing(Some(_)) => "",
             MenuCommand::Font(i)
@@ -635,6 +642,8 @@ pub enum MenuTarget {
     DropFolder,
     /// 设置的编辑器页中的「自动保存」。
     AutoSave,
+    SettingsLanguage,
+    OpenFolderMode,
     /// 设置外观页中的「浅色主题」。
     LightTheme,
     /// 设置外观页中的「深色主题」。
@@ -645,6 +654,7 @@ pub enum MenuTarget {
     CodeFont,
     /// 设置外观页中的「行高」。
     LineHeight,
+    LetterSpacing,
     /// 设置外观页中的「内容宽度」。
     ContentWidth,
     /// 设置外观页中的「段落间距」。

@@ -197,22 +197,25 @@ fn long_descriptions_wrap_and_make_the_row_taller() {
     let mut app = app_with(&dir, false);
     app.open_settings();
     app.settings_show_page(SettingsPage::Editor);
-    let row = |app: &App, setting| app.settings_layout().row(setting).unwrap().row;
+    let row = |app: &mut App, setting: Setting| {
+        app.settings_show_page(setting.page().unwrap());
+        app.settings_layout().row(setting).unwrap().row
+    };
 
     // 默认大小的窗口中各项说明都放得下一行。
-    assert_eq!(row(&app, Setting::WholeLines).h, SETTINGS_ROW_TALL);
-    assert_eq!(row(&app, Setting::ConfirmClose).h, SETTINGS_ROW_TALL);
+    assert_eq!(row(&mut app, Setting::WholeLines).h, SETTINGS_ROW_TALL);
+    assert_eq!(row(&mut app, Setting::ConfirmClose).h, SETTINGS_ROW_TALL);
 
     // 放大界面后可用宽度变小：较长的说明折成两行，该行加高一行的行距，不超过上限；短说明仍是
     // 一行。
     app.set_zoom(200);
-    let h = row(&app, Setting::WholeLines).h;
+    let h = row(&mut app, Setting::WholeLines).h;
     let most = SETTINGS_ROW_TALL + (SETTINGS_DESC_LINES - 1) as f32 * SETTINGS_DESC_LINE;
     assert!(
         h >= SETTINGS_ROW_TALL + SETTINGS_DESC_LINE && h <= most,
         "{h}"
     );
-    assert_eq!(row(&app, Setting::ConfirmClose).h, SETTINGS_ROW_TALL);
+    assert_eq!(row(&mut app, Setting::ConfirmClose).h, SETTINGS_ROW_TALL);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -276,39 +279,26 @@ fn settings_keyboard_walks_every_item_and_adjusts() {
         }
     }
     assert_eq!(seen, Setting::all(custom_font_size, app.settings_modules()));
-    assert_eq!(app.settings.selected, Setting::License);
-    assert_eq!(app.settings_layout().page, SettingsPage::About);
-    // 往回走过关于页与连接 Agent 页，回到快捷键页的搜索框。
-    let about_items: usize = SettingsPage::About
-        .sections(custom_font_size)
-        .iter()
-        .map(|s| s.items.len())
+    assert_eq!(app.settings.selected, Setting::AgentHookCommand);
+    assert_eq!(app.settings_layout().page, SettingsPage::Agent);
+    // 快捷键排在终端和 Agent 之前，向上走过两页后聚焦其搜索框。
+    let trailing_items: usize = [SettingsPage::Terminal, SettingsPage::Agent]
+        .into_iter()
+        .flat_map(|page| page.sections(custom_font_size))
+        .map(|section| section.items.len())
         .sum();
-    let agent_items: usize = SettingsPage::Agent
-        .sections(custom_font_size)
-        .iter()
-        .map(|s| s.items.len())
-        .sum();
-    for _ in 0..(about_items + agent_items) {
+    for _ in 0..trailing_items {
         app.settings_move(false);
     }
     assert_eq!(app.settings.selected, Setting::KeySearch);
     assert_eq!(app.settings_layout().page, SettingsPage::Keys);
     assert_eq!(app.focus, Focus::KeySearch);
-    // 向回走一步是终端页的最后一项，焦点回到浮层。
     app.settings_move(false);
     assert_eq!(app.focus, Focus::Settings);
-    let last = if cfg!(target_os = "macos") {
-        Setting::TerminalOptionAsMeta
-    } else {
-        Setting::TerminalConfirmClose
-    };
-    assert_eq!(app.settings.selected, last);
+    assert_eq!(app.settings.selected, Setting::WorkspaceConfig);
 
     // 主题：← → 在三个选项之间切换，到头后不再变化。
-    for _ in 0..Setting::all(custom_font_size, app.settings_modules()).len() {
-        app.settings_move(false);
-    }
+    app.settings_show_page(SettingsPage::Appearance);
     assert_eq!(app.settings.selected, Setting::Theme);
     app.set_theme_choice(ThemeChoice::Auto);
     app.settings_step(true);
@@ -326,10 +316,9 @@ fn settings_keyboard_walks_every_item_and_adjusts() {
     app.settings_move(true);
     assert_eq!(app.settings.selected, Setting::DarkTheme);
 
-    // 跳过字体与排版各项，进入编辑器页的「字号」：→ 加 1；到达上限后不再变化，对应一侧的按钮变淡。
-    for _ in 0..8 {
-        app.settings_move(true);
-    }
+    // 从源码字体移到字号：→ 加 1；到达上限后不再变化，对应一侧的按钮变淡。
+    app.settings_open_result(Setting::EditorFont);
+    app.settings_move(true);
     assert_eq!(app.settings.selected, Setting::EditorSize);
     let before = app.fonts.code;
     app.settings_step(true);
@@ -356,7 +345,7 @@ fn settings_mouse_controls_use_the_same_geometry_as_drawing() {
     app.open_settings();
     paint(&mut app);
 
-    // 编辑器的设置在第二页：点击分类栏切换过去。
+    // 点击分类栏切换到编辑器。
     click_part(&mut app, SettingsPart::Page(SettingsPage::Editor));
     assert_eq!(app.settings_layout().page, SettingsPage::Editor);
     let before = app.fonts.code;
@@ -404,10 +393,11 @@ fn settings_pages_are_listed_on_the_left() {
     assert_eq!(
         pages,
         [
+            SettingsPage::General,
             SettingsPage::Appearance,
             SettingsPage::Editor,
+            SettingsPage::Workspace,
             SettingsPage::Keys,
-            SettingsPage::About,
         ]
     );
 
@@ -421,14 +411,7 @@ fn settings_pages_are_listed_on_the_left() {
             .iter()
             .map(|&(page, _)| page)
             .collect::<Vec<_>>(),
-        [
-            SettingsPage::Appearance,
-            SettingsPage::Editor,
-            SettingsPage::Terminal,
-            SettingsPage::Keys,
-            SettingsPage::Agent,
-            SettingsPage::About,
-        ]
+        SettingsPage::ALL
     );
     for &(_, row) in &layout.pages {
         assert!(layout.nav.contains(row.x, row.y) && row.right() <= layout.nav.right());
@@ -442,6 +425,7 @@ fn settings_pages_are_listed_on_the_left() {
             custom_font_size,
             terminal: 1.0,
             agent: 1.0,
+            modules: app.settings_modules(),
             editing: None,
             scroll: 0.0,
             offset: (0.0, 0.0),
@@ -476,7 +460,7 @@ fn settings_pages_are_listed_on_the_left() {
     );
     app.settings.scroll = 30.0;
     click_part(&mut app, SettingsPart::Page(SettingsPage::Editor));
-    assert_eq!(app.settings.selected, Setting::EditorFont);
+    assert_eq!(app.settings.selected, Setting::SelectionToolbar);
     assert_eq!(app.settings.scroll, 0.0);
     assert!(app.settings.open);
 
@@ -802,33 +786,26 @@ fn measure_settings_motion() {
 }
 
 #[test]
-fn the_about_page_shows_the_version_and_the_update_state() {
+fn general_settings_shows_the_version_and_the_update_state() {
     use crate::plinth::UpdateState;
 
     let dir = sample_folder("settings-about");
     let mut app = app_with(&dir.join("short.rs"), false);
     app.open_settings();
     paint(&mut app);
-    // 最后一页是「关于」：版本号、更新状态和「检查更新」、定时检查的开关（从「编辑器」页移过来）。
-    assert_eq!(SettingsPage::ALL.last(), Some(&SettingsPage::About));
-    click_part(&mut app, SettingsPart::Page(SettingsPage::About));
+    assert_eq!(app.settings_layout().page, SettingsPage::General);
     paint(&mut app);
     let layout = app.settings_layout();
     for setting in [Setting::Version, Setting::Updates, Setting::CheckUpdates] {
         assert!(layout.row(setting).is_some(), "{setting:?}");
     }
-    assert_eq!(Setting::CheckUpdates.page(), Some(SettingsPage::About));
-    // 顶部是产品信息：图标、名称和版本号；点击版本号复制到剪贴板，点击图标没有反应。
-    let row = layout.row(Setting::Version).unwrap().row;
-    let parts = crate::layout::ProductParts::new(row);
-    let center = |r: Rect| (r.x + r.w / 2.0, r.y + r.h / 2.0);
-    let (x, y) = center(parts.version);
+    assert_eq!(Setting::CheckUpdates.page(), Some(SettingsPage::General));
+    app.settings_open_result(Setting::Version);
+    let (x, y) = settings_point(&app, SettingsPart::Copy(Setting::Version));
     assert_eq!(
-        layout.part_at(x, y),
+        app.settings_part_at(x, y),
         Some(SettingsPart::Copy(Setting::Version))
     );
-    let (x, y) = center(parts.logo);
-    assert_eq!(layout.part_at(x, y), None);
     click_part(&mut app, SettingsPart::Copy(Setting::Version));
     assert_eq!(
         app.clipboard.copied.as_deref(),
@@ -838,6 +815,7 @@ fn the_about_page_shows_the_version_and_the_update_state() {
 
     // 当前版本不检查更新时按钮点了没有反应；能检查时点了交给 Sparkle（测试里不启用）。
     assert!(!app.can_check_updates());
+    app.settings_open_result(Setting::Updates);
     click_part(&mut app, SettingsPart::Action(Setting::Updates));
     assert_eq!(app.settings.selected, Setting::Updates);
     assert!(app.overlays.context_menu.is_none());
@@ -849,14 +827,14 @@ fn the_about_page_shows_the_version_and_the_update_state() {
 }
 
 #[test]
-fn the_about_page_links_out_and_hides_unavailable_updates() {
+fn general_settings_links_out_and_hides_unavailable_updates() {
     use crate::layout::{about_link, about_value};
     use crate::plinth::UpdateState;
 
     let dir = search_folder("settings-about-links");
     let mut app = app_with(&dir, false);
     app.open_settings();
-    app.settings_show_page(SettingsPage::About);
+    app.settings_show_page(SettingsPage::General);
 
     // 链接取自 Cargo.toml：显示名去掉协议和 github.com，许可证链接到仓库中的全文。
     let value = |setting| about_value(setting).unwrap();
@@ -870,10 +848,11 @@ fn the_about_page_links_out_and_hides_unavailable_updates() {
     assert_eq!(about_link(Setting::Version), None);
 
     // 版本号和链接只有文字那一块可点，控件左侧的空白不算。
-    for part in [
-        SettingsPart::Link(Setting::Website),
-        SettingsPart::Copy(Setting::Version),
+    for (setting, part) in [
+        (Setting::Version, SettingsPart::Copy(Setting::Version)),
+        (Setting::Website, SettingsPart::Link(Setting::Website)),
     ] {
+        app.settings_open_result(setting);
         let (x, y) = settings_point(&app, part);
         assert_eq!(app.settings_part_at(x, y), Some(part));
     }
@@ -882,6 +861,7 @@ fn the_about_page_links_out_and_hides_unavailable_updates() {
     assert_eq!(app.settings_part_at(control.x + 2.0, y), None);
 
     // 不支持应用内更新时不显示「检查更新」按钮，也点不到。
+    app.settings_open_result(Setting::Updates);
     let button = app.settings_layout().row(Setting::Updates).unwrap().control;
     let (x, y) = (button.x + button.w / 2.0, button.y + button.h / 2.0);
     *app.link.shared.update_state.borrow_mut() = UpdateState::Off;
@@ -944,12 +924,13 @@ fn line_numbers_and_the_status_bar_can_be_hidden() {
 
 /// 「关于」页的「更新日志」一行与是否支持应用内更新无关，点击后关闭设置。
 #[test]
-fn the_about_page_opens_the_release_notes() {
+fn general_settings_opens_the_release_notes() {
     let mut app = blank_app(false);
     app.open_settings();
-    app.settings_show_page(SettingsPage::About);
+    app.settings_show_page(SettingsPage::General);
     paint(&mut app);
     assert!(!app.updates_supported());
+    app.settings_open_result(Setting::ReleaseNotes);
     click_part(&mut app, SettingsPart::Link(Setting::ReleaseNotes));
     assert!(!app.settings.open);
 }
@@ -1100,7 +1081,7 @@ fn performance_hud_setting_toggles_overlay_and_click_expands_it() {
 fn default_markdown_app_setting_is_listed_on_macos_and_becomes_default_on_click() {
     let mut app = blank_app(false);
     app.open_settings();
-    app.settings_show_page(SettingsPage::Editor);
+    app.settings_show_page(SettingsPage::General);
 
     let layout = app.settings_layout();
     let row = layout.row(Setting::DefaultMarkdownApp);
@@ -1169,5 +1150,5 @@ fn experimental_agent_switch_controls_agent_page_and_search() {
     app.settings_toggle(Setting::ExperimentalAgent);
     assert!(!app.agent_enabled());
     assert!(!has_agent_page(&app));
-    assert_eq!(app.settings_layout().page, SettingsPage::Appearance);
+    assert_eq!(app.settings_layout().page, SettingsPage::General);
 }

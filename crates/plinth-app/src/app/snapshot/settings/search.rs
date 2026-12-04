@@ -12,10 +12,14 @@ fn search(app: &mut App, query: &str) {
 }
 
 /// 返回当前列出的设置项和各组标题。
-fn listed(app: &App) -> (Vec<Setting>, Vec<&'static str>) {
+fn listed(app: &App) -> (Vec<Setting>, Vec<String>) {
     let layout = app.settings_layout();
     let rows = layout.rows.iter().map(|r| r.setting).collect();
-    let titles = layout.headings.iter().map(|&(_, title)| title).collect();
+    let titles = layout
+        .headings
+        .iter()
+        .map(|(_, title)| title.clone())
+        .collect();
     (rows, titles)
 }
 
@@ -31,7 +35,7 @@ fn search_finds_settings_on_every_page() {
     assert!(app.settings_layout().searching);
     let (rows, titles) = listed(&app);
     assert_eq!(rows, [Setting::EditorSize, Setting::TerminalSize]);
-    assert_eq!(titles, ["编辑器", "终端"]);
+    assert_eq!(titles, ["编辑器 › 源码与纯文本", "终端 › 布局与字体"]);
     assert_eq!(app.settings.selected, Setting::EditorSize);
 
     // 说明也参与匹配，不区分大小写：「导出」出现在外观页「内容宽度」的说明中。
@@ -42,10 +46,10 @@ fn search_finds_settings_on_every_page() {
     search(&mut app, "主题");
     let (rows, titles) = listed(&app);
     assert!(rows.contains(&Setting::LightTheme) && rows.contains(&Setting::DarkTheme));
-    assert!(titles.contains(&"主题"));
+    assert!(titles.iter().any(|title| title == "外观 › 主题"));
 
     // 已撤下的设置页也不参与搜索。
-    for query in ["拼写检查", "严格模式", "SSH 远程", "Markdown 行号"] {
+    for query in ["拼写检查", "严格模式", "SSH 远程"] {
         search(&mut app, query);
         assert!(listed(&app).0.is_empty(), "{query}");
     }
@@ -110,4 +114,31 @@ fn keyboard_and_clicks_move_in_and_out_of_search() {
     app.open_settings();
     assert!(!app.settings_layout().searching);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn search_matches_sections_and_opens_the_selected_row() {
+    let mut app = blank_app(false);
+    app.open_settings();
+    search(&mut app, "文件与工作区 图片命名");
+    assert_eq!(
+        listed(&app),
+        (
+            vec![Setting::ImageName],
+            vec!["文件与工作区 › 图片与附件".to_owned()]
+        )
+    );
+    click_part(&mut app, SettingsPart::Result(Setting::ImageName));
+    let layout = app.settings_layout();
+    assert_eq!(layout.page, SettingsPage::Workspace);
+    assert_eq!(app.settings.selected, Setting::ImageName);
+    assert!(!layout.searching);
+    let row = layout.row(Setting::ImageName).unwrap().row;
+    assert!(row.y >= layout.body.y && row.bottom() <= layout.body.bottom());
+
+    search(&mut app, "快捷键");
+    assert!(listed(&app).0.contains(&Setting::KeySearch));
+    app.settings_open_result(Setting::KeySearch);
+    assert_eq!(app.settings_layout().page, SettingsPage::Keys);
+    assert_eq!(app.focus, Focus::KeySearch);
 }

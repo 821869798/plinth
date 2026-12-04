@@ -204,7 +204,7 @@ pub(crate) fn compute(
     cards.push(cli_card);
 
     // 4. AI 内容归属与 Hooks
-    let attr_card = build_attribution_card(x, y, card_w, inner_w, ui_size, small_size, measure);
+    let attr_card = build_attribution_card(app, Rect::new(x, y, card_w, 0.0), measure);
     collect_card_parts(&attr_card, &mut parts);
     y = attr_card.rect.bottom();
     cards.push(attr_card);
@@ -369,14 +369,13 @@ fn build_snippet_card(
 }
 
 fn build_attribution_card(
-    x: f32,
-    y: f32,
-    card_w: f32,
-    inner_w: f32,
-    ui_size: f32,
-    small_size: f32,
+    app: &App,
+    card: Rect,
     measure: &mut dyn FnMut(FontKind, f32, &str) -> f32,
 ) -> CardGeom {
+    let (x, y, card_w) = (card.x, card.y, card.w);
+    let inner_w = (card_w - CARD_PAD_X * 2.0).max(0.0);
+    let (ui_size, small_size) = (app.fonts.ui, app.fonts.ui_small);
     let header_args = CardBuildArgs {
         x,
         y,
@@ -395,12 +394,34 @@ fn build_attribution_card(
     };
     let (badge, action, header_bottom) = build_header(&header_args, measure);
     let desc_top = header_bottom + 6.0;
-    let desc_lines: Vec<String> = wrap_text(header_args.desc, inner_w, |s| {
+    let mut desc_lines: Vec<String> = wrap_text(header_args.desc, inner_w, |s| {
         measure(FontKind::Ui, small_size, s)
     })
     .into_iter()
     .map(str::to_owned)
     .collect();
+    for (setting, value) in [
+        (Setting::AttributionEnabled, app.attribution.project_enabled),
+        (
+            Setting::AttributionShowHighlights,
+            app.attribution.project_show_highlights,
+        ),
+    ] {
+        if let Some(value) = value {
+            let state = if value {
+                t!("settings-agent-override-on")
+            } else {
+                t!("settings-agent-override-off")
+            };
+            let text = t!(
+                "settings-agent-workspace-override",
+                setting = setting.label(),
+                state = state
+            );
+            let lines = wrap_text(&text, inner_w, |s| measure(FontKind::Ui, small_size, s));
+            desc_lines.extend(lines.into_iter().map(str::to_owned));
+        }
+    }
     let desc_h = (desc_lines.len().max(1) as f32) * SETTINGS_DESC_LINE;
 
     let group_x = x + CARD_PAD_X;

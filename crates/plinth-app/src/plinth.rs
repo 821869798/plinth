@@ -91,6 +91,8 @@ pub enum Request {
     OpenSettings(WindowKey, Option<SettingsPage>),
     /// Open release notes in a document window rather than a preferences tab.
     SettingsReleaseNotes,
+    /// Open a workspace settings file in the editor window that opened Settings.
+    SettingsOpenFile(PathBuf),
     /// 启动时为上次开着的目录新建窗口：用该目录记下的大小和位置，不相对当前窗口错开。
     RestoreWindow(PathBuf),
     /// 把这个窗口切到前台（它开着要打开的目录）。
@@ -611,6 +613,12 @@ impl Plinth {
                         if let Some(app) = self.settings_document() {
                             app.raise();
                             app.open_release_notes(crate::release_notes::Scope::All);
+                        }
+                    }
+                    Request::SettingsOpenFile(path) => {
+                        if let Some(app) = self.settings_document() {
+                            app.raise();
+                            app.open_path(&path);
                         }
                     }
                     Request::RestoreWindow(folder) => {

@@ -619,6 +619,7 @@ impl Laid {
                 base: key.base,
                 line_height: key.line_height,
                 paragraph_gap: key.paragraph_gap,
+                letter_spacing: key.letter_spacing,
                 token: input.token,
                 surface: input.surface,
                 accent: input.accent,

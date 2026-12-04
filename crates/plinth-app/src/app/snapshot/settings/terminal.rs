@@ -233,16 +233,16 @@ fn the_terminal_page_is_listed_only_when_the_module_is_on() {
     };
     assert!(listed(&app));
 
-    // 配置文件中关闭终端模块（另一个窗口或手动修改）：不再列出该页，停在该页时回到外观页。
+    // 配置文件中关闭终端模块（另一个窗口或手动修改）：不再列出该页，停在该页时回到通用页。
     let mut config = app.config.clone();
     config.terminal_enabled = Some(false);
     app.adopt_config(config);
     assert!(!listed(&app));
-    assert_eq!(app.settings_layout().page, SettingsPage::Appearance);
-    // 键盘向上从快捷键跳到编辑器，跳过关闭的终端页。
+    assert_eq!(app.settings_layout().page, SettingsPage::General);
+    // 关闭终端后，快捷键的上一项是文件与工作区的末项。
     app.settings_show_page(SettingsPage::Keys);
     app.settings_move(false);
-    assert_eq!(app.settings.selected.page(), Some(SettingsPage::Editor));
+    assert_eq!(app.settings.selected.page(), Some(SettingsPage::Workspace));
 
     // 从命令面板重新开启后立即列出。
     assert!(app.run_action(crate::keymap::Action::EnableTerminal));
@@ -273,16 +273,19 @@ fn the_terminal_page_slides_in_and_out_with_the_module() {
         let pages = app.settings_layout().pages;
         pages.into_iter().find(|&(p, _)| p == page).map(|(_, r)| r)
     };
+    app.config.experimental_agent = Some(true);
     let keys = row(&app, SettingsPage::Keys).unwrap();
+    let agent = row(&app, SettingsPage::Agent).unwrap();
     assert!(row(&app, SettingsPage::Terminal).is_none());
 
-    // 开启：「终端」一项从零高度展开，快捷键一项随之下移，内容尚未完全显示；结束时是整行高度。
+    // 终端从零高度展开，下面的 Agent 随之下移，快捷键位置保持不变。
     app.settings_toggle(Setting::TerminalModule);
     freeze_terminal_page(&mut app, true, MODULE_FADE / 2);
     let terminal = row(&app, SettingsPage::Terminal).unwrap();
     assert!(terminal.h > 0.0 && terminal.h < SETTINGS_NAV_ROW);
-    let moved = row(&app, SettingsPage::Keys).unwrap();
-    assert!(moved.y > keys.y && moved.y < keys.y + SETTINGS_NAV_ROW + 2.0);
+    assert_eq!(row(&app, SettingsPage::Keys), Some(keys));
+    let moved = row(&app, SettingsPage::Agent).unwrap();
+    assert!(moved.y > agent.y && moved.y < agent.y + SETTINGS_NAV_ROW + 2.0);
     assert!(app.motion.module_fx.terminal.opacity(true) < 1.0);
     freeze_terminal_page(&mut app, true, MODULE_FADE);
     assert_eq!(
@@ -300,10 +303,10 @@ fn the_terminal_page_slides_in_and_out_with_the_module() {
     let opacity = app.motion.module_fx.terminal.opacity(false);
     assert!(opacity > 0.0 && opacity < 1.0);
     app.settings_show_page(SettingsPage::Terminal);
-    assert_eq!(app.settings_layout().page, SettingsPage::Appearance);
+    assert_eq!(app.settings_layout().page, SettingsPage::General);
     freeze_terminal_page(&mut app, false, EXIT_FADE + MODULE_FADE);
     assert!(row(&app, SettingsPage::Terminal).is_none());
-    assert_eq!(row(&app, SettingsPage::Keys).unwrap(), keys);
+    assert_eq!(row(&app, SettingsPage::Agent), Some(agent));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

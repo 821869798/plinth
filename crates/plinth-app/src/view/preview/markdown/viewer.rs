@@ -161,6 +161,7 @@ fn lay_diagram(
         base,
         line_height: app.markdown_line_height(),
         paragraph_gap: app.markdown_paragraph_gap(),
+        letter_spacing: 0.0,
         token: &token,
         surface: p.editor_bg,
         accent: p.accent,

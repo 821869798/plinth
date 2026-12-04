@@ -84,13 +84,12 @@ impl Tool {
 impl App {
     /// 鼠标选中文字后记录选区，之后选区不变且能应用格式时显示工具栏。
     pub(in crate::app) fn offer_selection_toolbar(&mut self) {
-        let enabled = self.config.markdown_selection_toolbar != Some(false);
         let picked = self
             .editor
             .active()
             .filter(|d| !d.selection.is_empty())
             .map(|d| (d.id, d.selection));
-        self.preview.markdown.toolbar = picked.filter(|_| enabled && self.toolbar_supported());
+        self.preview.markdown.toolbar = picked.filter(|_| self.toolbar_supported());
         self.request_redraw();
     }
 
@@ -102,7 +101,8 @@ impl App {
     }
 
     fn toolbar_supported(&self) -> bool {
-        self.markdown_live()
+        self.config.markdown_selection_toolbar != Some(false)
+            && self.markdown_live()
             && self.live_leaf().is_none_or(|leaf| leaf.prose)
             && self.inline_format_available()
     }

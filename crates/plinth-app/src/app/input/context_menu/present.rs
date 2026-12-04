@@ -244,11 +244,31 @@ impl App {
             MenuTarget::BodyFont => body_font_menu(),
             MenuTarget::CodeFont => code_font_menu(self.config.editor_font.as_deref()),
             MenuTarget::LineHeight => line_height_menu(),
+            MenuTarget::LetterSpacing => {
+                std::iter::once(MenuEntry::Item(MenuCommand::LetterSpacing(None), true))
+                    .chain(
+                        crate::layout::LETTER_SPACING_OPTIONS
+                            .iter()
+                            .enumerate()
+                            .map(|(i, _)| {
+                                MenuEntry::Item(MenuCommand::LetterSpacing(Some(i)), true)
+                            }),
+                    )
+                    .collect()
+            }
             MenuTarget::ContentWidth => content_width_menu(),
             MenuTarget::ParagraphSpacing => paragraph_spacing_menu(),
             MenuTarget::Whitespace => whitespace_menu(),
             MenuTarget::DropFolder => (0..plinth_config::FolderDrop::ALL.len())
                 .map(|i| MenuEntry::Item(MenuCommand::DropFolder(i), true))
+                .collect(),
+            MenuTarget::SettingsLanguage => plinth_i18n::LocaleChoice::ALL
+                .into_iter()
+                .map(|choice| MenuEntry::Item(MenuCommand::SettingsLanguage(choice), true))
+                .collect(),
+            MenuTarget::OpenFolderMode => crate::layout::OPEN_FOLDER_OPTIONS
+                .into_iter()
+                .map(|choice| MenuEntry::Item(MenuCommand::OpenFolderMode(choice), true))
                 .collect(),
             MenuTarget::AutoSave => (0..plinth_config::AutoSave::ALL.len())
                 .map(|i| MenuEntry::Item(MenuCommand::AutoSave(i), true))
@@ -586,10 +606,13 @@ impl App {
                 | MenuTarget::BodyFont
                 | MenuTarget::CodeFont
                 | MenuTarget::LineHeight
+                | MenuTarget::LetterSpacing
                 | MenuTarget::ContentWidth
                 | MenuTarget::ParagraphSpacing
                 | MenuTarget::Whitespace
                 | MenuTarget::DropFolder
+                | MenuTarget::SettingsLanguage
+                | MenuTarget::OpenFolderMode
                 | MenuTarget::AutoSave
                 | MenuTarget::TerminalPosition
                 | MenuTarget::TerminalTabPosition
@@ -603,11 +626,14 @@ impl App {
             MenuTarget::BodyFont => Some(Setting::BodyFont),
             MenuTarget::CodeFont => Some(Setting::CodeFont),
             MenuTarget::LineHeight => Some(Setting::LineHeight),
+            MenuTarget::LetterSpacing => Some(Setting::LetterSpacing),
             MenuTarget::ContentWidth => Some(Setting::ContentWidth),
             MenuTarget::ParagraphSpacing => Some(Setting::ParagraphSpacing),
             MenuTarget::Whitespace => Some(Setting::RenderWhitespace),
             MenuTarget::DropFolder => Some(Setting::DropFolder),
             MenuTarget::AutoSave => Some(Setting::AutoSave),
+            MenuTarget::SettingsLanguage => Some(Setting::Language),
+            MenuTarget::OpenFolderMode => Some(Setting::OpenFolder),
             MenuTarget::TerminalPosition => Some(Setting::TerminalPosition),
             MenuTarget::TerminalTabPosition => Some(Setting::TerminalTabPosition),
             MenuTarget::OptionAsMeta => Some(Setting::TerminalOptionAsMeta),

@@ -146,11 +146,7 @@ impl App {
 
     /// 切换底部状态栏显示并写回配置。
     pub(in crate::app) fn toggle_status_bar(&mut self) {
-        let on = !self.status_bar_shown();
-        self.config.status_bar = Some(on);
-        self.relayout();
-        self.save_config();
-        self.request_redraw();
+        self.settings_toggle(crate::layout::Setting::StatusBar);
     }
 
     /// 应用主题选择：`Auto` 交由系统决定，`Dark`、`Light` 固定为指定外观。

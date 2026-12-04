@@ -822,12 +822,13 @@ impl App {
             let editing = self.settings.editing.as_ref().map(|(s, _)| *s);
             let icon = match self.settings_part_at(x, y) {
                 Some(SettingsPart::Field(s))
-                    if s.control() == SettingControl::Font || editing == Some(s) =>
+                    if matches!(s.control(), SettingControl::Font | SettingControl::Text)
+                        || editing == Some(s) =>
                 {
                     CursorIcon::Text
                 }
                 Some(SettingsPart::KeySearch | SettingsPart::SearchField) => CursorIcon::Text,
-                Some(SettingsPart::Link(_)) => CursorIcon::Pointer,
+                Some(SettingsPart::Link(_) | SettingsPart::Result(_)) => CursorIcon::Pointer,
                 _ => CursorIcon::Default,
             };
             self.set_cursor_icon(icon);
