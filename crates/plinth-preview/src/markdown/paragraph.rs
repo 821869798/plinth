@@ -260,7 +260,7 @@ pub fn fence_language_span(line: &str) -> Option<std::ops::Range<usize>> {
     if run < 3 {
         return None;
     }
-    let info = &body[run..];
+    let info = body[run..].trim_start();
     if mark == '`' && info.contains('`') {
         return None;
     }

@@ -247,7 +247,7 @@ impl App {
         fence_byte: usize,
         button_rect: plinth_render::Rect,
     ) {
-        let Some((doc_id, revision, line, span, current_query, start_char, end_char)) =
+        let Some((doc_id, revision, current_query, start_char, end_char)) =
             self.editor.active().and_then(|doc| {
                 if doc.readonly_reason().is_some() {
                     return None;
@@ -259,21 +259,12 @@ impl App {
                 let line_start = rope.line_to_char(line);
                 let start_char = line_start + line_str[..span.start].chars().count();
                 let end_char = line_start + line_str[..span.end].chars().count();
-                let query = line_str[span.clone()].to_owned();
-                Some((
-                    doc.id,
-                    doc.revision,
-                    line,
-                    span,
-                    query,
-                    start_char,
-                    end_char,
-                ))
+                let query = line_str[span].to_owned();
+                Some((doc.id, doc.revision, query, start_char, end_char))
             })
         else {
             return;
         };
-        let _ = (line, span);
         if self.preview.markdown.suggest.at == Some((doc_id, start_char, Kind::CodeLanguage)) {
             let suggest = &mut self.preview.markdown.suggest;
             suggest.at = None;
@@ -503,7 +494,7 @@ impl App {
         };
         let hit = hit.clone();
         suggest.at = None;
-        suggest.anchor = None;
+        let from_badge = suggest.anchor.take().is_some();
         self.hits.suggest_card = None;
         if self.editor.active().is_none_or(|d| d.id != id) {
             return;
@@ -523,7 +514,7 @@ impl App {
             return;
         }
         if let Hit::Language { id: lang_id, .. } = hit {
-            self.accept_code_language(id, start, lang_id);
+            self.accept_code_language(id, start, lang_id, from_badge);
             return;
         }
         let root = self.editor.root().map(Path::to_path_buf);
@@ -558,64 +549,67 @@ impl App {
         self.request_redraw();
     }
 
-    fn accept_code_language(&mut self, doc_id: DocumentId, start: usize, lang_id: String) {
-        let mut accepted_caret = None;
-        if let Some(doc) = self.editor.active()
+    fn accept_code_language(
+        &mut self,
+        doc_id: DocumentId,
+        start: usize,
+        lang_id: String,
+        from_badge: bool,
+    ) {
+        use plinth_preview::markdown::paragraph::{fence_language_accept, fence_language_span};
+
+        let Some(doc) = self.editor.active_mut() else {
+            return;
+        };
+        let Some(rope) = doc.text().rope() else {
+            return;
+        };
+        let line = rope.char_to_line(start.min(rope.len_chars()));
+        let line_str = super::writing::line_text(rope, line);
+        let Some(span) = fence_language_span(&line_str) else {
+            return;
+        };
+        let line_start = rope.line_to_char(line);
+        if start != line_start + line_str[..span.start].chars().count() {
+            return;
+        }
+        let next_line = line + 1;
+        let next_str =
+            (next_line < rope.len_lines()).then(|| super::writing::line_text(rope, next_line));
+        let (body_prefix, next_prefix_chars) =
+            fence_language_accept(&line_str, next_str.as_deref());
+        let token_end = line_start + line_str[..span.end].chars().count();
+        let (end, insert, caret_col) = match body_prefix {
+            Some(prefix) if !from_badge => {
+                // 补全进入正文时，把开围栏剩余的信息保留在换行之前。
+                let suffix = &line_str[span.end..];
+                (
+                    line_start + line_str.chars().count(),
+                    format!("{lang_id}{suffix}\n{prefix}"),
+                    Some(prefix.chars().count()),
+                )
+            }
+            Some(_) => (token_end, lang_id.clone(), None),
+            None => (
+                token_end,
+                lang_id.clone(),
+                next_str.map(|_| next_prefix_chars),
+            ),
+        };
+        let end_of_language = start + lang_id.chars().count();
+        doc.selection = plinth_core::Selection::new(start, end);
+        self.run_source_edit(plinth_editor::Command::Paste(insert));
+        if let Some(doc) = self.editor.active_mut()
             && let Some(rope) = doc.text().rope()
         {
-            let line = rope.char_to_line(start.min(rope.len_chars()));
-            let line_str = super::writing::line_text(rope, line);
-            let line_start_char = rope.line_to_char(line);
-            let token_end_char =
-                plinth_preview::markdown::paragraph::fence_language_span(&line_str)
-                    .map_or(doc.selection.head.min(rope.len_chars()), |span| {
-                        line_start_char + line_str[..span.end].chars().count()
-                    });
-            let next_str =
-                (line + 1 < rope.len_lines()).then(|| super::writing::line_text(rope, line + 1));
-            let (body_prefix, next_prefix_chars) =
-                plinth_preview::markdown::paragraph::fence_language_accept(
-                    &line_str,
-                    next_str.as_deref(),
-                );
-            let (insert, next_line_target) = if let Some(prefix) = body_prefix {
-                (format!("{lang_id}\n{prefix}"), None)
-            } else if next_str.is_some() {
-                (lang_id.clone(), Some((line + 1, next_prefix_chars)))
+            let pos = if let Some(col) = caret_col
+                && next_line < rope.len_lines()
+            {
+                let line_len = super::writing::line_text(rope, next_line).chars().count();
+                rope.line_to_char(next_line) + col.min(line_len)
             } else {
-                (lang_id.clone(), None)
+                end_of_language.min(rope.len_chars())
             };
-            let is_multiline = next_line_target.is_none() && insert.contains('\n');
-            let end_after_paste = start + insert.chars().count();
-            if let Some(doc) = self.editor.active_mut() {
-                doc.selection = plinth_core::Selection::new(start, token_end_char);
-            }
-            self.run_source_edit(plinth_editor::Command::Paste(insert));
-            if is_multiline {
-                if let Some(doc) = self.editor.active()
-                    && let Some(rope) = doc.text().rope()
-                {
-                    let body_line = (line + 1).min(rope.len_lines().saturating_sub(1));
-                    let eol_char = rope.line_to_char(body_line)
-                        + super::writing::line_text(rope, body_line).chars().count();
-                    accepted_caret = Some(eol_char);
-                }
-            } else if let Some((target_line, prefix_chars)) = next_line_target {
-                if let Some(doc) = self.editor.active()
-                    && let Some(rope) = doc.text().rope()
-                    && target_line < rope.len_lines()
-                {
-                    let line_len = super::writing::line_text(rope, target_line).chars().count();
-                    accepted_caret =
-                        Some(rope.line_to_char(target_line) + prefix_chars.min(line_len));
-                }
-            } else {
-                accepted_caret = Some(end_after_paste);
-            }
-        }
-        if let Some(pos) = accepted_caret
-            && let Some(doc) = self.editor.active_mut()
-        {
             doc.selection = plinth_core::Selection::point(pos);
         }
         if !lang_id.is_empty() {

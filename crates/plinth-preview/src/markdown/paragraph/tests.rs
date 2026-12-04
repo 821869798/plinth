@@ -123,9 +123,11 @@ fn fence_lang_detection_handles_opening_and_closing_fences() {
     assert_eq!(code_fence_lang("- ```ts"), Some(5));
     assert_eq!(code_fence_lang("    ```"), None);
     assert_eq!(code_fence_lang("``"), None);
+    assert_eq!(code_fence_lang("``` py"), Some(4));
     assert_eq!(code_fence_lang("```rust "), None);
     assert_eq!(code_fence_lang("```rust`a"), None);
     assert_eq!(fence_language_span("```rust {1,3}"), Some(3..7));
+    assert_eq!(fence_language_span("``` \trust {1,3}"), Some(5..9));
     assert_eq!(fence_language_span("```"), Some(3..3));
 
     assert!(is_opening_fence_line(["# Title", ""]));

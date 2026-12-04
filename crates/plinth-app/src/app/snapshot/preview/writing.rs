@@ -1039,71 +1039,78 @@ fn typing_code_fence_suggests_languages_and_accepts_into_body() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[test]
-fn clicking_code_block_language_badge_switches_language_in_place() {
+fn open_code_language_badge(app: &mut App) {
     use crate::app::preview::markdown::laid::CODE_LANG;
-    use crate::app::preview::markdown::suggest::{Hit, Kind};
-    use winit::keyboard::{Key, NamedKey};
-    let (mut app, dir) = live_doc("md-code-lang-badge", "```rust\nfn main() {}\n```\n\n后文\n");
     let code = *app.hits.markdown_codes.first().expect("code block drawn");
     app.on_mouse_move(code.x + 20.0, code.y + 10.0);
-    paint(&mut app);
-    let (badge, url) = app
-        .hits
-        .markdown_links
-        .iter()
-        .find(|(_, u)| u.starts_with(CODE_LANG))
-        .cloned()
-        .expect("code block offers clickable language badge on hover");
-    assert!(url.starts_with(CODE_LANG));
-
-    super::click(&mut app, (badge.x + badge.w / 2.0, badge.y + badge.h / 2.0));
-    paint(&mut app);
-    assert!(matches!(
-        app.preview.markdown.suggest.at,
-        Some((_, _, Kind::CodeLanguage))
-    ));
-    assert!(app.hits.suggest_card.is_some());
-
-    // Pick Python by clicking its row in the suggest card.
-    let py_idx = app
-        .preview
-        .markdown
-        .suggest
-        .hits
-        .iter()
-        .position(|h| matches!(h, Hit::Language { id, .. } if id == "python"))
-        .expect("python present in language list");
-    app.preview.markdown.suggest.selected = py_idx;
-    assert!(app.suggest_key(&Key::Named(NamedKey::Enter)));
-    settle(&mut app);
-    assert_eq!(doc_text(&app), "```python\nfn main() {}\n```\n\n后文\n");
-
-    // Clicking the badge again and choosing Plain text clears the language tag.
-    let code = *app.hits.markdown_codes.first().expect("code block drawn");
-    app.on_mouse_move(code.x + 20.0, code.y + 10.0);
-    paint(&mut app);
+    paint(app);
     let (badge, _) = app
         .hits
         .markdown_links
         .iter()
         .find(|(_, u)| u.starts_with(CODE_LANG))
         .cloned()
-        .expect("language badge still clickable");
-    super::click(&mut app, (badge.x + badge.w / 2.0, badge.y + badge.h / 2.0));
-    paint(&mut app);
-    let plain_idx = app
+        .expect("code block offers clickable language badge on hover");
+    super::click(app, (badge.x + badge.w / 2.0, badge.y + badge.h / 2.0));
+    paint(app);
+    assert!(app.hits.suggest_card.is_some());
+}
+
+fn choose_code_language(app: &mut App, language: &str) {
+    use crate::app::preview::markdown::suggest::Hit;
+    use winit::keyboard::{Key, NamedKey};
+    let selected = app
         .preview
         .markdown
         .suggest
         .hits
         .iter()
-        .position(|h| matches!(h, Hit::Language { id, .. } if id.is_empty()))
-        .expect("plain text present in language list");
-    app.preview.markdown.suggest.selected = plain_idx;
+        .position(|h| matches!(h, Hit::Language { id, .. } if id == language))
+        .expect("language present in suggestion list");
+    app.preview.markdown.suggest.selected = selected;
     assert!(app.suggest_key(&Key::Named(NamedKey::Enter)));
+    settle(app);
+}
+
+#[test]
+fn clicking_code_block_language_badge_switches_language_in_place() {
+    let (mut app, dir) = live_doc(
+        "md-code-lang-badge",
+        "``` rust\nfn main() {}\n```\n\n后文\n",
+    );
+    open_code_language_badge(&mut app);
+    choose_code_language(&mut app, "python");
+    assert_eq!(doc_text(&app), "``` python\nfn main() {}\n```\n\n后文\n");
+
+    open_code_language_badge(&mut app);
+    choose_code_language(&mut app, "");
+    assert_eq!(doc_text(&app), "``` \nfn main() {}\n```\n\n后文\n");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn code_language_badge_keeps_attributes_on_an_empty_code_block() {
+    let (mut app, dir) = live_doc("md-code-lang-empty-badge", "```rust {1}\n```\n");
+    open_code_language_badge(&mut app);
+    choose_code_language(&mut app, "python");
+    assert_eq!(doc_text(&app), "```python {1}\n```\n");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn code_language_completion_opens_the_body_after_fence_attributes() {
+    let (mut app, dir) = live_doc("md-code-lang-complete-attributes", "```p {1}\n```\n");
+    app.start_live_editing();
     settle(&mut app);
-    assert_eq!(doc_text(&app), "```\nfn main() {}\n```\n\n后文\n");
+    app.editor.active_mut().unwrap().selection = plinth_core::Selection::point(4);
+    app.track_suggest();
+    app.run(plinth_editor::Command::Insert("y".into()));
+    app.track_suggest();
+    paint(&mut app);
+    choose_code_language(&mut app, "python");
+    assert_eq!(with_caret(&app), "```python {1}\n|\n```\n");
 
     let _ = std::fs::remove_dir_all(&dir);
 }
