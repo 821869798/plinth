@@ -554,10 +554,8 @@ impl App {
                 self.request_redraw();
             }
             UserEvent::OpenSettings => self.open_settings(),
-            UserEvent::InstallShellCommand => self.install_shell_command(),
-            UserEvent::OpenReleaseNotes => {
-                self.open_release_notes(crate::release_notes::Scope::All);
-            }
+            #[cfg(target_os = "macos")]
+            UserEvent::DesktopMenuAction(action) => self.run_desktop_menu_action(action),
             // 编号为所弹出菜单中的序号，按记录的菜单查找对应的命令。
             UserEvent::MenuCommand(tag) => {
                 let command = self.overlays.context_menu.as_ref().and_then(|menu| {

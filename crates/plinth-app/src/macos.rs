@@ -9,6 +9,7 @@
 
 mod app_menu;
 mod default_app;
+mod desktop_menu;
 mod dialogs;
 mod display_link;
 // 测试中以 `TreeState::dragged_out` 代替系统的拖放。
@@ -21,18 +22,22 @@ pub mod install;
 mod mouse;
 mod pasteboard;
 mod recent_documents;
+mod settings_preview;
 mod text_input;
 mod updates;
 mod window;
 mod window_menu;
 
 pub use app_menu::{
-    add_install_command_menu, add_release_notes_menu, add_settings_menu, intercept_quit,
-    on_menu_command, on_open_files, on_reopen, suspend_menu_shortcuts,
+    add_settings_menu, intercept_quit, on_menu_command, on_open_files, on_reopen,
+    suspend_menu_shortcuts,
 };
 pub use default_app::DefaultMarkdownStatus;
 #[cfg_attr(test, allow(unused_imports))]
 pub use default_app::{default_markdown_status, set_default_markdown_app};
+pub(crate) use desktop_menu::{
+    MenuState as DesktopMenuState, install as install_desktop_menu, refresh as refresh_desktop_menu,
+};
 pub(crate) use dialogs::application_icon_pixels;
 pub use dialogs::{
     AlertButton, MOD_COMMAND, MenuIcon, MenuItem, MenuPlace, Panel, alert, key_equivalent,

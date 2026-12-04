@@ -1,8 +1,28 @@
 ## Menu bar and Dock menu
 
+menu-file = File
+menu-edit = Edit
+menu-paragraph = Paragraph
+menu-format = Format
+menu-view = View
+menu-help = Help
+menu-settings-preview = Settings UI Preview…
+menu-settings-preview-title = Settings Preview
+menu-fullscreen = Enter or Exit Full Screen
+menu-quick-start = Quick Start
+menu-report-issue = Report an Issue…
+menu-privacy = Privacy
+menu-attribution-group = AI Attribution
+menu-theme-group = Theme
+menu-open-file = Open File…
+menu-command-palette = Command Palette…
+menu-sidebar = Sidebar
+menu-status-bar = Status Bar
+menu-read-only = Read-Only
+menu-source-mode = Source Mode
+menu-display-attribution = Show AI Attribution
+menu-tabs-and-splits = Tabs and Splits
 menu-settings = Settings…
-menu-install-command = Install plinth Command…
-menu-release-notes = Release Notes
 menu-check-updates = Check for Updates
 menu-window = Window
 menu-window-minimize = Minimize

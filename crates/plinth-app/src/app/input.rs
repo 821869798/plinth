@@ -5,6 +5,8 @@
 use super::*;
 
 pub(super) mod context_menu;
+#[cfg(target_os = "macos")]
+mod desktop_menu;
 pub(super) mod keyboard;
 pub(super) mod mouse;
 pub(super) mod palette;
