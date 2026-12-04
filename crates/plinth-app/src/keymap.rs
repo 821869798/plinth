@@ -694,3 +694,38 @@ pub fn single_stroke(action: Action, context: Context) -> Option<Stroke> {
         .find(|b| b.action == action && b.second.is_none() && b.when.covers(context))
         .map(|b| b.first)
 }
+
+// 输入框使用系统常见的编辑键，与文档的可配置键位相互独立。
+const FIELD_EDIT_KEYS: [(Action, char, bool); 6] = [
+    (Action::Undo, 'z', false),
+    (Action::Redo, 'z', true),
+    (Action::Cut, 'x', false),
+    (Action::Copy, 'c', false),
+    (Action::Paste, 'v', false),
+    (Action::SelectAll, 'a', false),
+];
+
+pub(crate) fn field_edit_action(base: &str, shift: bool, mac: bool) -> Option<Action> {
+    let &[key] = base.as_bytes() else { return None };
+    if !mac && key == b'y' {
+        return Some(Action::Redo);
+    }
+    FIELD_EDIT_KEYS
+        .iter()
+        .find_map(|&(action, letter, shifted)| {
+            (char::from(key) == letter && (letter != 'z' || shift == shifted)).then_some(action)
+        })
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn field_edit_stroke(action: Action) -> Option<Stroke> {
+    let &(_, key, shift) = FIELD_EDIT_KEYS.iter().find(|entry| entry.0 == action)?;
+    Some(Stroke {
+        key: KeyCode::Char(key),
+        mods: if shift {
+            Mods::META | Mods::SHIFT
+        } else {
+            Mods::META
+        },
+    })
+}

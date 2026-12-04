@@ -3,6 +3,24 @@
 use super::*;
 
 impl App {
+    pub(super) fn run_field_edit_action(&mut self, action: crate::keymap::Action) -> bool {
+        use crate::keymap::Action::*;
+
+        match action {
+            Copy => self.copy_field(false),
+            Cut => self.copy_field(true),
+            Paste => self.paste(),
+            Undo => self.edit_field(TextField::undo),
+            Redo => self.edit_field(TextField::redo),
+            SelectAll => self.edit_field(|field| {
+                field.select_all();
+                false
+            }),
+            _ => return false,
+        }
+        true
+    }
+
     /// 返回 `Focus::Prompt` 对应的输入框：文件树中正在输入名字的那一行，或跳转条；都没有时
     /// 返回 `None`。
     fn prompt_field_mut(&mut self) -> Option<&mut TextField> {
