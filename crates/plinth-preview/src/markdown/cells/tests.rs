@@ -203,4 +203,18 @@ fn table_change_at_move_sort_insert_and_copy() {
         copy_column(table, 0).as_deref(),
         Some("Name\nBob\nalice\nCarol")
     );
+
+    // Cell bounds, copy_cells, clear_cells.
+    let bounds = cell_bounds(table, 1, 1).unwrap();
+    assert_eq!(table[bounds].trim(), "20");
+    assert_eq!(
+        copy_cells(table, 1..=2, 0..=1).as_deref(),
+        Some("Bob\t20\nalice\t10")
+    );
+    let (cleared, caret) = clear_cells(table, 1..=2, 0..=1).unwrap();
+    assert_eq!(
+        cleared,
+        "| Name | Score |\n| --- | --- |\n|  |  |\n|  |  |\n| Carol | 30 |"
+    );
+    assert_eq!(caret, cell_caret(&cleared, 1, 0).unwrap());
 }

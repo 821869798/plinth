@@ -4,7 +4,7 @@
 //! 另外还处理插入、删除行和列，修改列的对齐方式（[`change`]）。切分只用当前原文（GFM 的
 //! 规则：`|` 分格，`\|` 不分；两头的 `|` 可有可无），不依赖解析结果，输入快于后台解析时也正确。
 
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 /// 一行里的一个单元格。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -338,6 +338,112 @@ pub fn change_at(text: &str, row: usize, col: usize, change: Change) -> Option<(
         return None;
     }
     apply_change(parsed, visual_row, col.min(cols.saturating_sub(1)), 0, change)
+}
+
+/// 返回字节偏移 `caret`（相对 `text` 起点）所在的视觉 `(row, col)`；位于分隔行或不在表格内时为 `None`。
+pub fn cell_at(text: &str, caret: usize) -> Option<(usize, usize)> {
+    let parsed = parse_table(text)?;
+    let here = (0..parsed.end)
+        .find(|&i| (parsed.starts[i]..=parsed.starts[i] + parsed.lines[i].len()).contains(&caret))?;
+    if here == parsed.delim {
+        return None;
+    }
+    let visual_row = parsed.visual.iter().position(|&i| i == here)?;
+    let row = cells(parsed.lines[here]);
+    let at = caret - parsed.starts[here];
+    let col = row
+        .iter()
+        .position(|c| at <= c.segment.end)
+        .unwrap_or(row.len().checked_sub(1)?);
+    Some((visual_row, col))
+}
+
+/// 返回视觉第 `row` 行、第 `col` 列单元格（含左右留白，不含 `|`）相对 `text` 起点的字节范围。
+pub fn cell_bounds(text: &str, row: usize, col: usize) -> Option<Range<usize>> {
+    let parsed = parse_table(text)?;
+    let line_idx = *parsed.visual.get(row)?;
+    let cell = cells(parsed.lines[line_idx]).into_iter().nth(col)?;
+    let start = parsed.starts[line_idx];
+    Some(start + cell.segment.start..start + cell.segment.end)
+}
+
+/// 返回视觉第 `row` 行、第 `col` 列单元格有效内容（不含左右留白与 `|`）相对 `text` 起点的字节范围。
+pub fn cell_content_bounds(text: &str, row: usize, col: usize) -> Option<Range<usize>> {
+    let parsed = parse_table(text)?;
+    let line_idx = *parsed.visual.get(row)?;
+    let cell = cells(parsed.lines[line_idx]).into_iter().nth(col)?;
+    let start = parsed.starts[line_idx];
+    Some(start + cell.content.start..start + cell.content.end)
+}
+
+/// 按制表符/换行分隔复制 `rows × cols` 矩形选区内各单元格的文本。
+pub fn copy_cells(
+    text: &str,
+    rows: RangeInclusive<usize>,
+    cols: RangeInclusive<usize>,
+) -> Option<String> {
+    let parsed = parse_table(text)?;
+    let max_row = parsed.visual.len().checked_sub(1)?;
+    let (r0, r1) = ((*rows.start()).min(max_row), (*rows.end()).min(max_row));
+    if r0 > r1 {
+        return None;
+    }
+    let cols_count = cells(parsed.lines[parsed.delim]).len();
+    let max_col = cols_count.checked_sub(1)?;
+    let (c0, c1) = ((*cols.start()).min(max_col), (*cols.end()).min(max_col));
+    if c0 > c1 {
+        return None;
+    }
+    let out = (r0..=r1)
+        .map(|r| {
+            let line = parsed.lines[parsed.visual[r]];
+            let row_cells = cells(line);
+            (c0..=c1)
+                .map(|c| {
+                    row_cells
+                        .get(c)
+                        .map_or("", |cell| line[cell.content.clone()].trim())
+                })
+                .collect::<Vec<_>>()
+                .join("\t")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    Some(out)
+}
+
+/// 清空 `rows × cols` 矩形选区内各单元格的内容并保留表格结构，返回新全文与左上角选中格光标位置。
+pub fn clear_cells(
+    text: &str,
+    rows: RangeInclusive<usize>,
+    cols: RangeInclusive<usize>,
+) -> Option<(String, usize)> {
+    let parsed = parse_table(text)?;
+    let max_row = parsed.visual.len().checked_sub(1)?;
+    let (r0, r1) = ((*rows.start()).min(max_row), (*rows.end()).min(max_row));
+    if r0 > r1 {
+        return None;
+    }
+    let cols_count = cells(parsed.lines[parsed.delim]).len();
+    let max_col = cols_count.checked_sub(1)?;
+    let (c0, c1) = ((*cols.start()).min(max_col), (*cols.end()).min(max_col));
+    if c0 > c1 {
+        return None;
+    }
+    let mut out: Vec<String> = parsed.lines.iter().map(|l| (*l).to_owned()).collect();
+    for r in r0..=r1 {
+        let line_idx = parsed.visual[r];
+        let line = &mut out[line_idx];
+        let row_cells = cells(line);
+        for c in (c0..=c1).rev() {
+            if let Some(cell) = row_cells.get(c) {
+                line.replace_range(cell.segment.clone(), "  ");
+            }
+        }
+    }
+    let new = out.join("\n");
+    let caret = cell_caret(&new, r0, c0).unwrap_or(0);
+    Some((new, caret))
 }
 
 /// 返回视觉第 `row` 行、第 `col` 列单元格内容起点的字节偏移（相对 `text` 起点）。

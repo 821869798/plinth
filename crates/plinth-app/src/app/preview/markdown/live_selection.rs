@@ -19,13 +19,14 @@ struct SelectionTarget {
     selection: Selection,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) struct LiveDrag {
     origin: Selection,
     unit: SelectionUnit,
     document: DocumentId,
     revision: u64,
     tail_click: Option<(f32, f32)>,
+    table_anchor: Option<(usize, std::ops::Range<usize>, usize, usize)>,
 }
 
 impl LiveDrag {
@@ -57,6 +58,7 @@ impl App {
             || (self.pointer.drag == Drag::MarkdownText
                 && preview
                     .live_drag
+                    .as_ref()
                     .is_some_and(|drag| drag.matches_doc(doc.id, doc.revision)));
         if selecting && !composing {
             let at = preview.live.layout_caret_for(doc.id, doc.revision)?;
@@ -89,13 +91,53 @@ impl App {
         } else {
             self.click_count(x, y)
         };
+        let clicked_cell = self.table_cell_at(x, y);
+        let shift = self.pointer.modifiers.shift_key();
+        if count == 1
+            && shift
+            && let Some((hit, r1, c1)) = &clicked_cell
+        {
+            if let Some(mut sel) = self
+                .active_table_selection()
+                .filter(|s| s.block == hit.block)
+            {
+                sel.focus = (*r1, *c1);
+                self.preview.markdown.table_selection = Some(sel);
+                return;
+            }
+            if let Some(doc) = self.editor.active()
+                && let Some(rope) = doc.text().rope()
+                && let Some(caret) = self.live_caret_source()
+                && hit.range.contains(&caret)
+                && let end = hit.range.end.min(rope.len_bytes())
+                && let text = rope.byte_slice(hit.range.start..end).to_string()
+                && let Some((r0, c0)) =
+                    plinth_preview::markdown::cells::cell_at(&text, caret - hit.range.start)
+                && (r0, c0) != (*r1, *c1)
+            {
+                self.preview.markdown.table_selection = Some(super::TableSelection {
+                    doc: doc.id,
+                    revision: doc.revision,
+                    block: hit.block,
+                    range: hit.range.clone(),
+                    anchor: (r0, c0),
+                    focus: (*r1, *c1),
+                });
+                if let Some(doc) = self.editor.active_mut() {
+                    let p = doc.selection.anchor;
+                    doc.selection = Selection::point(p);
+                }
+                return;
+            }
+        }
+        self.preview.markdown.table_selection = None;
         let tail = count == 1
             && self.pointer.modifiers.is_empty()
             && self.preview.markdown.layout.as_ref().is_some_and(|layout| {
                 let preview = &self.preview.markdown;
                 y >= preview.area.y + layout.body_bottom() - preview.scroll()
             });
-        let source = if tail {
+        let mut source = if tail {
             self.editor
                 .active()
                 .and_then(|doc| doc.text().rope())
@@ -103,14 +145,48 @@ impl App {
         } else {
             self.live_click_source(x, y)
         };
+        if let Some((hit, r, c)) = &clicked_cell
+            && let Some(doc) = self.editor.active()
+            && let Some(rope) = doc.text().rope()
+            && let end = hit.range.end.min(rope.len_bytes())
+            && hit.range.start < end
+        {
+            let text = rope.byte_slice(hit.range.start..end).to_string();
+            if let Some(bounds) = plinth_preview::markdown::cells::cell_bounds(&text, *r, *c) {
+                let abs = (hit.range.start + bounds.start)..=(hit.range.start + bounds.end);
+                if source.is_none_or(|s| !abs.contains(&s))
+                    && let Some(cell_caret) =
+                        plinth_preview::markdown::cells::cell_caret(&text, *r, *c)
+                {
+                    source = Some(hit.range.start + cell_caret);
+                }
+            }
+        }
         let Some(source) = source else {
             self.start_live_editing();
             return;
         };
-        let Some((unit, target)) = self.selection_from_click(source, count) else {
+        let Some((unit, mut target)) = self.selection_from_click(source, count) else {
             return;
         };
-        let shift = self.pointer.modifiers.shift_key();
+        if let Some((hit, r, c)) = &clicked_cell
+            && let Some(doc) = self.editor.active()
+            && let Some(rope) = doc.text().rope()
+            && let end = hit.range.end.min(rope.len_bytes())
+            && hit.range.start < end
+        {
+            let text = rope.byte_slice(hit.range.start..end).to_string();
+            if let Some(content) =
+                plinth_preview::markdown::cells::cell_content_bounds(&text, *r, *c)
+            {
+                let lo = rope.byte_to_char((hit.range.start + content.start).min(end));
+                let hi = rope.byte_to_char((hit.range.start + content.end).min(end));
+                let a = target.selection.anchor.clamp(lo, hi);
+                let h = target.selection.head.clamp(lo, hi);
+                target.selection = Selection::new(a, h);
+                target.position = target.position.clamp(lo, hi);
+            }
+        }
         let upstream = count == 1 && self.live_row_affinity(source, y);
 
         let Some(doc) = self.editor.active_mut() else {
@@ -141,6 +217,7 @@ impl App {
             document: doc.id,
             revision: doc.revision,
             tail_click: tail.then_some((x, y)),
+            table_anchor: clicked_cell.map(|(hit, r, c)| (hit.block, hit.range, r, c)),
         });
         self.pointer.drag = Drag::MarkdownText;
         self.reset_blink();
@@ -167,7 +244,55 @@ impl App {
             }
             drag.tail_click = None;
         }
-        let drag = *drag;
+        let drag = drag.clone();
+        if drag.unit == SelectionUnit::Character
+            && let Some((block, ref range, r0, c0)) = drag.table_anchor
+            && let Some((hit, r1, c1)) = self.table_cell_in(block, x, y)
+        {
+            if (r1, c1) != (r0, c0) {
+                self.preview.markdown.table_selection = Some(super::TableSelection {
+                    doc: doc_id,
+                    revision: doc_rev,
+                    block,
+                    range: range.clone(),
+                    anchor: (r0, c0),
+                    focus: (r1, c1),
+                });
+                if let Some(doc) = self.editor.active_mut() {
+                    let p = doc.selection.anchor;
+                    doc.selection = Selection::point(p);
+                }
+                self.request_redraw();
+                return;
+            }
+            self.preview.markdown.table_selection = None;
+            let Some(rope) = self.editor.active().and_then(|d| d.text().rope()) else {
+                return;
+            };
+            let end = hit.range.end.min(rope.len_bytes());
+            let text = rope.byte_slice(hit.range.start..end).to_string();
+            let Some(bounds) = plinth_preview::markdown::cells::cell_bounds(&text, r0, c0) else {
+                return;
+            };
+            let min_byte = hit.range.start + bounds.start;
+            let max_byte = hit.range.start + bounds.end;
+            let fallback = hit.range.start
+                + plinth_preview::markdown::cells::cell_caret(&text, r0, c0).unwrap_or(bounds.start);
+            let source = self
+                .preview
+                .markdown
+                .source_at(x, y)
+                .map_or(fallback, |s| s.clamp(min_byte, max_byte));
+            let Some(target) = self.selection_target(source, drag.unit) else {
+                return;
+            };
+            let Some(doc) = self.editor.active_mut() else {
+                return;
+            };
+            doc.selection = drag.extend_to(target);
+            self.reset_blink();
+            return;
+        }
         let Some(source) = self.preview.markdown.source_at(x, y) else {
             return;
         };

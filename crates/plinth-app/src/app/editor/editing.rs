@@ -467,6 +467,25 @@ impl App {
             }
             return;
         }
+        if self.markdown_live()
+            && self.focus == Focus::Editor
+            && let Some(sel) = self.active_table_selection()
+        {
+            if let Some(rope) = self.editor.active().and_then(|d| d.text().rope()) {
+                let end = sel.range.end.min(rope.len_bytes());
+                let text = rope.byte_slice(sel.range.start..end).to_string();
+                if let Some(tsv) =
+                    plinth_preview::markdown::cells::copy_cells(&text, sel.rows(), sel.cols())
+                    && self.clipboard.set_text(tsv, false)
+                {
+                    self.flash(t!("editor-selection-copied"));
+                }
+            }
+            if cut {
+                self.clear_table_selection(sel);
+            }
+            return;
+        }
         if !cut
             && self.markdown_live()
             && self.focus == Focus::Editor

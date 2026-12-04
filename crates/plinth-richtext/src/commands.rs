@@ -523,6 +523,22 @@ pub fn plan_table_op(
     Some(diff_replace_plan(rope, range.start, &text, &new, at, true))
 }
 
+/// 清空表格矩形选区 `rows × cols` 内的单元格内容并保留表格边框结构。
+pub fn plan_clear_cells(
+    rope: &Rope,
+    table_range: Range<usize>,
+    rows: std::ops::RangeInclusive<usize>,
+    cols: std::ops::RangeInclusive<usize>,
+) -> Option<EditPlan> {
+    let range = table_range.start..table_range.end.min(rope.len_bytes());
+    if range.start >= range.end {
+        return None;
+    }
+    let text = rope.byte_slice(range.clone()).to_string();
+    let (new, at) = cells::clear_cells(&text, rows, cols)?;
+    Some(diff_replace_plan(rope, range.start, &text, &new, at, true))
+}
+
 /// 规划表格单元格切换（Tab / ⇧Tab / Enter）。
 pub fn plan_table_step(
     rope: &Rope,
