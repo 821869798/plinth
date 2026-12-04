@@ -1,11 +1,11 @@
 //! macOS 菜单栏。文档命令仍由编辑器的 `Action` 分发，窗口命令交给 `AppKit`。
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use objc2::runtime::Bool;
 use plinth_i18n::t;
 
-use crate::keymap::{ACTIONS, Action};
+use crate::keymap::{self, ACTIONS, Action, Context, Lookup, Stroke};
 
 use super::app_menu::{DELEGATE, add_method};
 use super::files::ns_string;
@@ -17,6 +17,7 @@ static HANDLER: OnceLock<Handler> = OnceLock::new();
 
 thread_local! {
     static ITEMS: RefCell<Vec<CommandItem>> = const { RefCell::new(Vec::new()) };
+    static KEY_CONTEXT: Cell<Option<(Context, bool)>> = const { Cell::new(None) };
 }
 
 struct CommandItem {
@@ -128,8 +129,58 @@ extern "C-unwind" fn open_link(_this: *mut AnyObject, _cmd: Sel, sender: *mut An
     }
 }
 
-extern "C-unwind" fn menu_will_open(_this: *mut AnyObject, _cmd: Sel, _menu: *mut AnyObject) {
+extern "C-unwind" fn menu_will_open(_this: *mut AnyObject, _cmd: Sel, menu: *mut AnyObject) {
     apply_states();
+    show_shortcuts(menu, KEY_CONTEXT.get());
+}
+
+extern "C-unwind" fn menu_did_close(_this: *mut AnyObject, _cmd: Sel, menu: *mut AnyObject) {
+    // 菜单关闭后继续由窗口按焦点和输入法状态分发快捷键。
+    show_shortcuts(menu, None);
+}
+
+fn effective_shortcut(action: Action, context: Context, field: bool) -> Option<Stroke> {
+    if field && let Some(stroke) = keymap::field_edit_stroke(action) {
+        return Some(stroke);
+    }
+    let action = match (action, context) {
+        (Action::Copy, Context::Terminal) => Action::TerminalCopy,
+        (Action::Paste, Context::Terminal) => Action::TerminalPaste,
+        (Action::Find, Context::Terminal) => Action::FindInTerminal,
+        (action, _) => action,
+    };
+    let stroke = keymap::single_stroke(action, context)?;
+    match keymap::lookup(&keymap::current(), stroke, None, context) {
+        Lookup::Run(actions) if actions.first() == Some(&action) => Some(stroke),
+        _ => None,
+    }
+}
+
+fn show_shortcuts(menu: *mut AnyObject, context: Option<(Context, bool)>) {
+    let Some(empty) = ns_string("") else {
+        return;
+    };
+    ITEMS.with_borrow(|items| {
+        for entry in items {
+            // SAFETY: AppKit 在主线程调用菜单委托，登记的菜单项由 `ITEMS` 持有。
+            unsafe {
+                let parent: *mut AnyObject = msg_send![&*entry.item, menu];
+                let child: *mut AnyObject = msg_send![&*entry.item, submenu];
+                if parent != menu || !child.is_null() {
+                    continue;
+                }
+                let shortcut = context
+                    .and_then(|(context, field)| effective_shortcut(entry.action, context, field))
+                    .and_then(super::key_equivalent)
+                    .and_then(|(key, mask)| Some((ns_string(&key)?, mask)));
+                let (key, mask) = shortcut
+                    .as_ref()
+                    .map_or((&empty, 0), |(key, mask)| (key, *mask));
+                let () = msg_send![&*entry.item, setKeyEquivalent: &**key];
+                let () = msg_send![&*entry.item, setKeyEquivalentModifierMask: mask];
+            }
+        }
+    });
 }
 
 fn apply_states() {
@@ -155,7 +206,8 @@ fn apply_states() {
 }
 
 /// 同步当前键窗口的命令状态，鼠标移动等不改变可用性的事件不写 `AppKit` 属性。
-pub(crate) fn refresh(state: impl Fn(Action) -> MenuState) {
+pub(crate) fn refresh(context: Option<(Context, bool)>, state: impl Fn(Action) -> MenuState) {
+    KEY_CONTEXT.set(context);
     let changed = ITEMS.with_borrow_mut(|items| {
         let mut changed = false;
         for entry in items {
@@ -182,6 +234,7 @@ pub(crate) fn install(run: impl Fn(Action) + Send + Sync + 'static) {
     add_method(delegate_class, c"plinthShowSettingsPreview:", preview);
     add_method(delegate_class, c"plinthOpenHelpLink:", open_link);
     add_method(delegate_class, c"menuWillOpen:", menu_will_open);
+    add_method(delegate_class, c"menuDidClose:", menu_did_close);
 
     use Action::*;
     use Entry::{Delegate, Divider, Group, Link, System};
@@ -492,5 +545,29 @@ unsafe fn native_item(title: &str, selector: Option<Sel>) -> Option<Retained<Any
             item, initWithTitle: &*label, action: selector, keyEquivalent: &*key
         ];
         Retained::from_raw(item)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keymap::{Custom, KeyCode, Mods, Preset};
+
+    #[test]
+    fn menu_shows_effective_bindings_and_the_settings_field_edit_keys() {
+        let custom_save = Stroke {
+            key: KeyCode::Char('6'),
+            mods: Mods::META | Mods::CTRL,
+        };
+        let mut custom = Custom::default();
+        custom.set(Action::Save, vec![(custom_save, None)]);
+        keymap::install(Preset::VsCode, &custom);
+        assert_eq!(
+            effective_shortcut(Action::Save, Context::Editor, false),
+            Some(custom_save)
+        );
+        let copy = effective_shortcut(Action::Copy, Context::Other, true).unwrap();
+        assert_eq!(copy.key, KeyCode::Char('c'));
+        assert_eq!(copy.mods, Mods::META);
     }
 }

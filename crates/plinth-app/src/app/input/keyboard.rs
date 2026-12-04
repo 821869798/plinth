@@ -173,7 +173,7 @@ impl App {
     }
 
     /// 返回当前焦点对应的键位上下文，键位表按它划分适用范围。
-    pub(in crate::app) fn key_context(&self) -> Context {
+    pub(crate) fn key_context(&self) -> Context {
         match self.focus {
             Focus::Editor if self.markdown_keys() => Context::Markdown,
             Focus::Editor => Context::Editor,
@@ -780,20 +780,12 @@ impl App {
             Unit::Char
         };
 
-        if cmd {
-            match base {
-                "a" => {
-                    return self.edit_field(|f| {
-                        f.select_all();
-                        false
-                    });
-                }
-                "c" | "x" => return self.copy_field(base == "x"),
-                "z" if shift => return self.edit_field(TextField::redo),
-                "z" => return self.edit_field(TextField::undo),
-                "y" if !mac => return self.edit_field(TextField::redo),
-                _ => {}
-            }
+        if cmd
+            && let Some(action) = keymap::field_edit_action(base, shift, mac)
+            && action != keymap::Action::Paste
+            && self.run_field_edit_action(action)
+        {
+            return;
         }
 
         let movement = |forward: bool, unit: Unit| {

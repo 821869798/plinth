@@ -4,7 +4,6 @@ use plinth_config::ThemeChoice;
 use plinth_editor::PreviewMode;
 
 use crate::app::{App, Focus};
-use crate::field::TextField;
 use crate::keymap::{Action, Module};
 use crate::macos::DesktopMenuState;
 
@@ -108,21 +107,8 @@ impl App {
         if !self.desktop_menu_state(action).enabled {
             return;
         }
-        if self.focus.is_field() {
-            // Menu clicks bypass the input-box keyboard handlers.
-            match action {
-                Copy => return self.copy_field(false),
-                Cut => return self.copy_field(true),
-                Undo => return self.edit_field(TextField::undo),
-                Redo => return self.edit_field(TextField::redo),
-                SelectAll => {
-                    return self.edit_field(|field| {
-                        field.select_all();
-                        false
-                    });
-                }
-                _ => {}
-            }
+        if self.focus.is_field() && self.run_field_edit_action(action) {
+            return;
         }
         if self.focus.in_terminal() {
             match action {

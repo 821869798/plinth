@@ -1049,7 +1049,8 @@ impl ApplicationHandler<Envelope> for Plinth {
                 .iter()
                 .chain(&self.settings)
                 .find(|slot| Some(slot.key) == key);
-            crate::macos::refresh_desktop_menu(|action| {
+            let context = app.map(|slot| (slot.app.key_context(), slot.app.focus.is_field()));
+            crate::macos::refresh_desktop_menu(context, |action| {
                 let mut state =
                     app.map_or_else(Default::default, |slot| slot.app.desktop_menu_state(action));
                 if action == crate::keymap::Action::NewWindow && self.template.is_none() {

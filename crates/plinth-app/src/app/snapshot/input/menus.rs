@@ -3,6 +3,35 @@
 
 use super::*;
 
+#[cfg(target_os = "macos")]
+#[test]
+fn desktop_menu_commands_follow_the_document_and_settings_search_focus() {
+    use crate::keymap::Action;
+
+    let mut app = blank_app(false);
+    assert!(app.desktop_menu_state(Action::NewFile).enabled);
+    assert!(!app.desktop_menu_state(Action::Save).enabled);
+
+    let dir = sample_folder("desktop-menu-focus");
+    let path = dir.join("note.md");
+    std::fs::write(&path, "# Title\n\nText\n").unwrap();
+    app.open_path(&path);
+    app.set_preview_mode(plinth_editor::PreviewMode::Source);
+    assert!(app.desktop_menu_state(Action::Save).enabled);
+    assert!(app.desktop_menu_state(Action::MarkdownBold).enabled);
+    assert!(app.run_action(Action::ToggleReadOnly));
+    assert!(!app.desktop_menu_state(Action::Paste).enabled);
+
+    app.settings.open = true;
+    app.focus = Focus::SettingsSearch;
+    app.settings.search.set_text("font");
+    assert!(!app.desktop_menu_state(Action::Save).enabled);
+    assert!(app.desktop_menu_state(Action::SelectAll).enabled);
+    app.run_desktop_menu_action(Action::SelectAll);
+    assert_eq!(app.settings.search.selected_text(), "font");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn closing_unsaved_tabs_asks_save_discard_or_cancel() {
     let dir = search_folder("closing");
