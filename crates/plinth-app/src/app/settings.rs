@@ -483,7 +483,16 @@ impl App {
     pub(crate) fn keys_layout_with(&self, rows: KeyRows) -> KeysLayout {
         let query = self.settings.keys_query.text();
         let recorded = self.settings.keys_recorded;
-        let keep = |row: &keymap::Row| keymap::row_matches(row, query, Os::CURRENT, recorded);
+        let terminal_on = self.terminal_enabled();
+        let agent_on = self.agent_enabled();
+        let keep = |row: &keymap::Row| {
+            let module_ok = match row.action.module() {
+                Some(crate::keymap::Module::Terminal) => terminal_on,
+                Some(crate::keymap::Module::Agent) => agent_on,
+                None => true,
+            };
+            module_ok && keymap::row_matches(row, query, Os::CURRENT, recorded)
+        };
         let body = self.settings_layout().body;
         let scroll = self.settings.scroll;
         let layout = KeysLayout::compute(body, keymap::current_rows(), keep, rows, scroll);

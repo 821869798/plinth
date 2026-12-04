@@ -1,5 +1,5 @@
 //! 「快捷键」页：在「键位方案」菜单中切换方案和恢复全部默认，点击一行或「编辑」展开修改快捷键
-//! （去掉已有的键、加上新键、冲突说明、保存与放弃），恢复默认、右键菜单，以及采用导入的快捷键。
+//! （去掉已有的键、加上新键、冲突说明、保存与放弃）、恢复默认与右键菜单。
 
 use super::*;
 use crate::app::input::context_menu::{MenuCommand, MenuTarget};
@@ -211,4 +211,24 @@ fn shoot_keys_page() {
         shoot(&mut app, &format!("keys-slide-{theme}"));
         app.settings.key_slide = None;
     }
+}
+
+#[test]
+fn keys_list_hides_disabled_module_commands() {
+    let mut app = keys_page();
+    let has_action = |app: &App, action: Action| {
+        app.keys_layout()
+            .rows()
+            .any(|(_, row)| row.action == action)
+    };
+
+    assert!(!has_action(&app, Action::ToggleTerminal));
+    assert!(!has_action(&app, Action::PasteAsAi));
+
+    app.config.terminal_enabled = Some(true);
+    assert!(has_action(&app, Action::ToggleTerminal));
+    assert!(!has_action(&app, Action::PasteAsAi));
+
+    app.config.experimental_agent = Some(true);
+    assert!(has_action(&app, Action::PasteAsAi));
 }
