@@ -21,6 +21,56 @@ fn press(app: &mut App, rect: Rect) {
 }
 
 #[test]
+fn library_note_card_preserves_markdown_table() {
+    use plinth_preview::markdown::Align;
+
+    let sample = sample_folder("library-note-table");
+    let dir = sample.join("notes");
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(
+        dir.join("比较.md"),
+        "| 项目 | 结果 |\n| :--- | ---: |\n| 甲 | 42 |\n| 乙 | 15 |\n| 丙 | 23 |\n\n后续说明。",
+    )
+    .unwrap();
+    let mut app = blank_app(false);
+    app.open_path(&dir);
+    paint(&mut app);
+    std::fs::remove_dir_all(sample).unwrap();
+
+    let CardContent::Note(lines) = &app.library.cards[0].content else {
+        panic!("缺少笔记预览")
+    };
+    let [PreviewLine::Table(table), PreviewLine::Text(after)] = lines.as_slice() else {
+        panic!("表格和后续正文的摘要不正确：{lines:?}")
+    };
+    assert_eq!(table.aligns, [Align::Left, Align::Right]);
+    assert_eq!(table.rows, [["项目", "结果"], ["甲", "42"], ["乙", "15"]]);
+    assert!(table.header && table.more_rows && !table.more_columns);
+    assert_eq!(after, "后续说明。");
+
+    let card = hit(&app, LibraryTarget::Card(0));
+    let x = card.x + card.w * 0.5;
+    let margin = (card.w * 0.075).clamp(10.0, 22.0);
+    let title = (card.w * 0.074).clamp(12.0, 20.0);
+    let normal = (card.w * 0.04).clamp(7.0, 10.8);
+    let top = card.y + margin + title * 2.18 - normal;
+    let image = app.frame.renderer.as_ref().unwrap().image().unwrap();
+    let pixel = |x: f32, y: f32| {
+        let (x, y) = ((x * SCALE) as usize, (y * SCALE) as usize);
+        image.pixels[y * image.width as usize + x]
+    };
+    for row in [0.65, 2.55, 4.45] {
+        let y = top + normal * row;
+        assert_ne!(pixel(x + 0.5, y), pixel(x - 3.0, y), "缺少表格列间分隔线");
+        assert_eq!(pixel(x - 3.0, y), pixel(x + 3.0, y));
+    }
+    assert_ne!(
+        pixel(x - 3.0, top + normal * 0.65),
+        pixel(x - 3.0, top + normal * 2.55)
+    );
+}
+
+#[test]
 fn home_updates_when_files_change_on_disk() {
     let dir = sample_folder("home-refresh");
     let root = plinth_config::files::canonicalize(&dir).unwrap();

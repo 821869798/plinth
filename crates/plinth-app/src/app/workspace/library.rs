@@ -8,7 +8,7 @@ use std::sync::{Arc, mpsc};
 
 use plinth_editor::{DirEntry, EntryKind, Reading, list_dir};
 use plinth_i18n::t;
-use plinth_preview::markdown::{self, Block, IMAGE_MARK, is_markdown};
+use plinth_preview::markdown::{self, Align, Block, IMAGE_MARK, is_markdown};
 
 use super::*;
 use crate::app::scroll::ScrollTarget;
@@ -30,6 +30,8 @@ const CACHED_PREVIEW_BYTES_PER_FOLDER: usize = 8 * 1024 * 1024;
 const PREVIEW_BYTES: u64 = 4096;
 const PREVIEW_LINES: usize = 14;
 const LINE_CHARS: usize = 200;
+const PREVIEW_TABLE_ROWS: usize = 3;
+const PREVIEW_TABLE_COLUMNS: usize = 6;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub(crate) enum LibraryTarget {
@@ -163,7 +165,17 @@ pub(crate) enum PreviewLine {
     List(String),
     Quote(String),
     Code(String),
+    Table(Box<PreviewTable>),
     Rule,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PreviewTable {
+    pub(crate) aligns: Vec<Align>,
+    pub(crate) rows: Vec<Vec<String>>,
+    pub(crate) header: bool,
+    pub(crate) more_rows: bool,
+    pub(crate) more_columns: bool,
 }
 
 pub(crate) type Attachments = HashMap<PathBuf, Arc<AttachmentPreview>>;
@@ -1193,40 +1205,52 @@ pub(crate) fn preview_lines(text: &str) -> Vec<PreviewLine> {
     }
     let md = markdown::parse(&text[skip..]);
     let mut out = Vec::new();
-    collect_lines(&md.blocks, &mut out, 0);
+    let mut remaining = PREVIEW_LINES;
+    collect_lines(&md.blocks, &mut out, &mut remaining, 0);
     out
 }
 
-fn collect_lines(blocks: &[Block], out: &mut Vec<PreviewLine>, depth: usize) {
+fn preview_text(text: &str) -> String {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut chars = text.chars().filter(|&c| c != IMAGE_MARK && !c.is_control());
+    let mut preview: String = chars.by_ref().take(LINE_CHARS).collect();
+    if chars.next().is_some() {
+        preview.push('…');
+    }
+    preview
+}
+
+fn collect_lines(
+    blocks: &[Block],
+    out: &mut Vec<PreviewLine>,
+    remaining: &mut usize,
+    depth: usize,
+) {
     if depth >= 5 {
         return;
     }
     for block in blocks {
-        if out.len() >= PREVIEW_LINES {
+        if *remaining == 0 {
             return;
         }
-        let push = |out: &mut Vec<_>, text: &str, kind: fn(String) -> PreviewLine| {
-            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            let mut chars = text.chars().filter(|&c| c != IMAGE_MARK && !c.is_control());
-            let mut s: String = chars.by_ref().take(LINE_CHARS).collect();
-            if chars.next().is_some() {
-                s.push('…');
-            }
-            if !s.trim().is_empty() && out.len() < PREVIEW_LINES {
-                out.push(kind(s));
+        let mut push = |text: &str, kind: fn(String) -> PreviewLine| {
+            let text = preview_text(text);
+            if !text.trim().is_empty() && *remaining > 0 {
+                out.push(kind(text));
+                *remaining -= 1;
             }
         };
         match block {
-            Block::Paragraph(text) => push(out, &text.text, PreviewLine::Text),
-            Block::Heading(_, text) => push(out, &text.text, PreviewLine::Heading),
+            Block::Paragraph(text) => push(&text.text, PreviewLine::Text),
+            Block::Heading(_, text) => push(&text.text, PreviewLine::Heading),
             Block::Code { text, .. } => {
                 for line in text.lines().take(3) {
-                    push(out, line, PreviewLine::Code);
+                    push(line, PreviewLine::Code);
                 }
             }
             Block::Quote(_, children) => {
                 let from = out.len();
-                collect_lines(children, out, depth + 1);
+                collect_lines(children, out, remaining, depth + 1);
                 for line in &mut out[from..] {
                     if let PreviewLine::Text(text) = line {
                         *line = PreviewLine::Quote(std::mem::take(text));
@@ -1236,7 +1260,7 @@ fn collect_lines(blocks: &[Block], out: &mut Vec<PreviewLine>, depth: usize) {
             Block::List(_, items) => {
                 for item in items.iter().take(5) {
                     let from = out.len();
-                    collect_lines(&item.blocks, out, depth + 1);
+                    collect_lines(&item.blocks, out, remaining, depth + 1);
                     if let Some(line @ PreviewLine::Text(_)) = out.get_mut(from)
                         && let PreviewLine::Text(text) = line
                     {
@@ -1244,19 +1268,42 @@ fn collect_lines(blocks: &[Block], out: &mut Vec<PreviewLine>, depth: usize) {
                     }
                 }
             }
-            Block::Table(_, rows, _) => {
-                for row in rows.iter().take(3) {
-                    let text = row
-                        .iter()
-                        .map(|cell| cell.text.as_str())
-                        .collect::<Vec<_>>()
-                        .join("  ·  ");
-                    push(out, &text, PreviewLine::Code);
+            Block::Table(aligns, rows, header) => {
+                let columns = rows
+                    .iter()
+                    .map(Vec::len)
+                    .max()
+                    .unwrap_or(0)
+                    .max(aligns.len());
+                let shown = columns.min(PREVIEW_TABLE_COLUMNS);
+                if shown > 0 && !rows.is_empty() {
+                    let count = rows.len().min(PREVIEW_TABLE_ROWS).min(*remaining);
+                    out.push(PreviewLine::Table(Box::new(PreviewTable {
+                        aligns: (0..shown)
+                            .map(|i| aligns.get(i).copied().unwrap_or_default())
+                            .collect(),
+                        rows: rows[..count]
+                            .iter()
+                            .map(|row| {
+                                row.iter()
+                                    .take(shown)
+                                    .map(|c| preview_text(&c.text))
+                                    .collect()
+                            })
+                            .collect(),
+                        header: *header,
+                        more_rows: rows.len() > count,
+                        more_columns: columns > shown,
+                    })));
+                    *remaining -= count;
                 }
             }
-            Block::Rule(_) => out.push(PreviewLine::Rule),
-            Block::Math(text, _) => push(out, text, PreviewLine::Code),
-            Block::Details { summary, .. } => push(out, &summary.text, PreviewLine::Heading),
+            Block::Rule(_) => {
+                out.push(PreviewLine::Rule);
+                *remaining -= 1;
+            }
+            Block::Math(text, _) => push(text, PreviewLine::Code),
+            Block::Details { summary, .. } => push(&summary.text, PreviewLine::Heading),
             Block::Footnote(..) => {}
         }
     }
