@@ -6,6 +6,8 @@
 
 use std::ops::{Range, RangeInclusive};
 
+use memchr::{memchr, memrchr};
+
 /// 一行里的一个单元格。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cell {
@@ -63,12 +65,12 @@ pub fn cells(line: &str) -> Vec<Cell> {
             let start = w[0].map_or(lead, |p| p + 1);
             let end = w[1].unwrap_or(trail).max(start);
             let inner = &line[start..end];
-            let left = inner.len() - inner.trim_start().len();
-            let content = if inner.trim().is_empty() {
-                let at = (start + 1).min(end);
+            let trimmed = inner.trim_start();
+            let content = if trimmed.is_empty() {
+                let at = start + inner.chars().next().map_or(0, char::len_utf8);
                 at..at
             } else {
-                start + left..start + inner.trim_end().len()
+                end - trimmed.len()..start + inner.trim_end().len()
             };
             Cell {
                 segment: start..end,
@@ -158,72 +160,92 @@ pub struct Target {
 ///
 /// 光标在表头下面那一行或不在任何一格中时返回 `None`。
 pub fn step(text: &str, caret: usize, step: Step) -> Option<Target> {
-    // 各行：起点、单元格；跳过表头下面那一行和末尾的空行。
-    let mut rows: Vec<(usize, Vec<Cell>)> = Vec::new();
-    let mut here = None;
-    let mut start = 0;
-    for line in text.split('\n') {
-        let end = start + line.len();
-        let on_line = (start..=end).contains(&caret);
-        if is_delimiter(line) {
-            if on_line {
-                return None;
-            }
-        } else if !line.trim().is_empty() {
-            let cells = cells(line);
-            if on_line {
-                let col = cells
-                    .iter()
-                    .position(|c| caret - start <= c.segment.end)
-                    .unwrap_or(cells.len().saturating_sub(1));
-                here = Some((rows.len(), col));
-            }
-            rows.push((start, cells));
-        }
-        start = end + 1;
+    let bytes = text.as_bytes();
+    let start = memrchr(b'\n', bytes.get(..caret)?).map_or(0, |i| i + 1);
+    let end = memchr(b'\n', &bytes[caret..]).map_or(text.len(), |i| caret + i);
+    let before =
+        text[..start.saturating_sub(1)]
+            .rsplit('\n')
+            .scan(start.saturating_sub(1), |end, line| {
+                let offset = *end - line.len();
+                *end = offset.saturating_sub(1);
+                Some((offset, line))
+            });
+    let after = text
+        .get(end + 1..)
+        .into_iter()
+        .flat_map(|s| s.split('\n'))
+        .scan(end + 1, |start, line| {
+            let offset = *start;
+            *start += line.len() + 1;
+            Some((offset, line))
+        });
+    step_in_rows(caret, step, (start, &text[start..end]), before, after)
+}
+
+/// 在当前行与惰性相邻行中走一步。`before` 从近到远向上，`after` 从近到远向下。
+/// 每行带相对于表格起点的字节偏移，可以包含行尾换行符。仅在离开当前行时读取相邻行。
+pub fn step_in_rows<S: AsRef<str>>(
+    caret: usize,
+    step: Step,
+    (start, line): (usize, S),
+    mut before: impl Iterator<Item = (usize, S)>,
+    mut after: impl Iterator<Item = (usize, S)>,
+) -> Option<Target> {
+    let line = line.as_ref();
+    let line = line.strip_suffix('\n').unwrap_or(line);
+    let offset = caret.checked_sub(start)?;
+    if offset > line.len() {
+        return None;
     }
-    let (row, col) = here?;
-    let at = |r: usize, c: usize| {
-        let (offset, cells) = &rows[r];
-        let cell = &cells[c.min(cells.len() - 1)];
-        offset + cell.content.start..offset + cell.content.end
-    };
-    let cols = rows[row].1.len();
-    let next_row = rows.get(row + 1).map(|_| row + 1);
-    let target = match step {
-        Step::Next if col + 1 < cols => at(row, col + 1),
-        Step::Next => match next_row {
-            Some(r) => at(r, 0),
-            None => return Some(append(text, &rows[row], 0)),
-        },
-        Step::Previous if col > 0 => at(row, col - 1),
-        Step::Previous if row > 0 => at(row - 1, rows[row - 1].1.len() - 1),
-        Step::Previous => at(row, 0),
-        Step::Down => match next_row {
-            Some(r) => at(r, col),
-            None => return Some(append(text, &rows[row], col)),
-        },
+    let current = navigable_cells(line)?;
+    let col = current
+        .iter()
+        .position(|cell| offset <= cell.segment.end)
+        .unwrap_or(current.len() - 1);
+    let row_at = |(offset, row): (usize, S)| Some((offset, navigable_cells(row.as_ref())?));
+
+    let select = match step {
+        Step::Next if col + 1 < current.len() => cell_selection(&current, start, col + 1),
+        Step::Previous if col > 0 => cell_selection(&current, start, col - 1),
+        Step::Previous => before.find_map(&row_at).map_or_else(
+            || cell_selection(&current, start, 0),
+            |(offset, row)| cell_selection(&row, offset, row.len() - 1),
+        ),
+        Step::Next | Step::Down => {
+            let col = if step == Step::Down { col } else { 0 };
+            let Some((offset, row)) = after.find_map(row_at) else {
+                let line_end = start + line.trim_end_matches('\r').len();
+                return Some(append(line_end, current.len(), col));
+            };
+            cell_selection(&row, offset, col.min(row.len() - 1))
+        }
     };
     Some(Target {
         insert: None,
-        select: target,
+        select,
     })
 }
 
-/// 在最后一行 `last` 之后添加一行同样多格的空行，并返回光标移到第 `col` 格的 `Target`。
-fn append(text: &str, (offset, cells): &(usize, Vec<Cell>), col: usize) -> Target {
-    let end = cells.last().map_or(*offset, |c| offset + c.segment.end + 1);
-    let mut line_end = text[*offset..]
-        .find('\n')
-        .map_or(text.len(), |i| offset + i);
-    while line_end > *offset && text.as_bytes().get(line_end - 1) == Some(&b'\r') {
-        line_end -= 1;
+fn navigable_cells(line: &str) -> Option<Vec<Cell>> {
+    if line.trim().is_empty() || is_delimiter(line) {
+        return None;
     }
-    let end = line_end.max(end.min(text.len()));
+    let row = cells(line);
+    (!row.is_empty()).then_some(row)
+}
+
+fn cell_selection(row: &[Cell], offset: usize, col: usize) -> Range<usize> {
+    let content = &row[col].content;
+    offset + content.start..offset + content.end
+}
+
+/// 在最后一行的换行符前插入同样多格的新行，光标移到第 `col` 格。
+fn append(end: usize, cols: usize, col: usize) -> Target {
     // 新行以 `\n|` 开头，之后每格是两个空格加一个 `|`：第 `col` 格的内容从 `\n` 起第
     // `3 + 3 * col` 个字节处开始。
-    let row = format!("\n|{}", "  |".repeat(cells.len().max(1)));
-    let caret = end + 3 + 3 * col.min(cells.len().saturating_sub(1));
+    let row = format!("\n|{}", "  |".repeat(cols));
+    let caret = end + 3 + 3 * col;
     Target {
         insert: Some((end, row)),
         select: caret..caret,
@@ -274,6 +296,45 @@ struct ParsedTable<'a> {
     visual: Vec<usize>,
 }
 
+impl ParsedTable<'_> {
+    fn locate(&self, caret: usize) -> Option<(usize, usize, usize)> {
+        let here = self.starts[..self.end]
+            .partition_point(|&start| start <= caret)
+            .checked_sub(1)?;
+        let line = self.lines[here];
+        let at = caret - self.starts[here];
+        if here == self.delim || at > line.len() {
+            return None;
+        }
+        let row = here - usize::from(here > self.delim);
+        let row_cells = cells(line);
+        let col = row_cells
+            .iter()
+            .position(|c| at <= c.segment.end)
+            .unwrap_or_else(|| row_cells.len().saturating_sub(1));
+        let content = &row_cells.get(col)?.content;
+        Some((
+            row,
+            col,
+            at.saturating_sub(content.start).min(content.len()),
+        ))
+    }
+
+    fn rectangle(
+        &self,
+        rows: RangeInclusive<usize>,
+        cols: RangeInclusive<usize>,
+    ) -> Option<(RangeInclusive<usize>, RangeInclusive<usize>)> {
+        let clamp = |range: RangeInclusive<usize>, last| {
+            let range = (*range.start()).min(last)..=(*range.end()).min(last);
+            (!range.is_empty()).then_some(range)
+        };
+        let rows = clamp(rows, self.visual.len().checked_sub(1)?)?;
+        let cols = clamp(cols, cells(self.lines[self.delim]).len().checked_sub(1)?)?;
+        Some((rows, cols))
+    }
+}
+
 fn parse_table(text: &str) -> Option<ParsedTable<'_>> {
     let lines: Vec<&str> = text.split('\n').collect();
     let starts: Vec<usize> = lines
@@ -309,22 +370,8 @@ fn parse_table(text: &str) -> Option<ParsedTable<'_>> {
 /// 不在任何单元格中、或修改无效时返回 `None`。只修改表格本身的行（至第一个空行为止）。
 pub fn change(text: &str, caret: usize, change: Change) -> Option<(String, usize)> {
     let parsed = parse_table(text)?;
-    let here = (0..parsed.end).find(|&i| {
-        (parsed.starts[i]..=parsed.starts[i] + parsed.lines[i].len()).contains(&caret)
-    })?;
-    if here == parsed.delim {
-        return None;
-    }
-    let visual_row = parsed.visual.iter().position(|&i| i == here)?;
-    let row = cells(parsed.lines[here]);
-    let at = caret - parsed.starts[here];
-    let col = row
-        .iter()
-        .position(|c| at <= c.segment.end)
-        .unwrap_or(row.len().checked_sub(1)?);
-    let content = &row.get(col)?.content;
-    let offset = at.saturating_sub(content.start).min(content.len());
-    apply_change(parsed, visual_row, col, offset, change)
+    let (row, col, offset) = parsed.locate(caret)?;
+    apply_change(parsed, row, col, offset, change)
 }
 
 /// 按视觉行列坐标 `(row, col)`（`row = 0` 为表头，`1..` 为数据行）直接修改表格原文 `text`。
@@ -351,21 +398,9 @@ pub fn change_at(text: &str, row: usize, col: usize, change: Change) -> Option<(
 
 /// 返回字节偏移 `caret`（相对 `text` 起点）所在的视觉 `(row, col)`；位于分隔行或不在表格内时为 `None`。
 pub fn cell_at(text: &str, caret: usize) -> Option<(usize, usize)> {
-    let parsed = parse_table(text)?;
-    let here = (0..parsed.end).find(|&i| {
-        (parsed.starts[i]..=parsed.starts[i] + parsed.lines[i].len()).contains(&caret)
-    })?;
-    if here == parsed.delim {
-        return None;
-    }
-    let visual_row = parsed.visual.iter().position(|&i| i == here)?;
-    let row = cells(parsed.lines[here]);
-    let at = caret - parsed.starts[here];
-    let col = row
-        .iter()
-        .position(|c| at <= c.segment.end)
-        .unwrap_or(row.len().checked_sub(1)?);
-    Some((visual_row, col))
+    parse_table(text)?
+        .locate(caret)
+        .map(|(row, col, _)| (row, col))
 }
 
 /// 返回视觉第 `row` 行、第 `col` 列单元格（含左右留白，不含 `|`）相对 `text` 起点的字节范围。
@@ -393,22 +428,12 @@ pub fn copy_cells(
     cols: RangeInclusive<usize>,
 ) -> Option<String> {
     let parsed = parse_table(text)?;
-    let max_row = parsed.visual.len().checked_sub(1)?;
-    let (r0, r1) = ((*rows.start()).min(max_row), (*rows.end()).min(max_row));
-    if r0 > r1 {
-        return None;
-    }
-    let cols_count = cells(parsed.lines[parsed.delim]).len();
-    let max_col = cols_count.checked_sub(1)?;
-    let (c0, c1) = ((*cols.start()).min(max_col), (*cols.end()).min(max_col));
-    if c0 > c1 {
-        return None;
-    }
-    let out = (r0..=r1)
+    let (rows, cols) = parsed.rectangle(rows, cols)?;
+    let out = rows
         .map(|r| {
             let line = parsed.lines[parsed.visual[r]];
             let row_cells = cells(line);
-            (c0..=c1)
+            cols.clone()
                 .map(|c| {
                     row_cells
                         .get(c)
@@ -429,23 +454,14 @@ pub fn clear_cells(
     cols: RangeInclusive<usize>,
 ) -> Option<(String, usize)> {
     let parsed = parse_table(text)?;
-    let max_row = parsed.visual.len().checked_sub(1)?;
-    let (r0, r1) = ((*rows.start()).min(max_row), (*rows.end()).min(max_row));
-    if r0 > r1 {
-        return None;
-    }
-    let cols_count = cells(parsed.lines[parsed.delim]).len();
-    let max_col = cols_count.checked_sub(1)?;
-    let (c0, c1) = ((*cols.start()).min(max_col), (*cols.end()).min(max_col));
-    if c0 > c1 {
-        return None;
-    }
+    let (rows, cols) = parsed.rectangle(rows, cols)?;
+    let (r0, c0) = (*rows.start(), *cols.start());
     let mut out: Vec<String> = parsed.lines.iter().map(|l| (*l).to_owned()).collect();
-    for r in r0..=r1 {
+    for r in rows {
         let line_idx = parsed.visual[r];
         let line = &mut out[line_idx];
         let row_cells = cells(line);
-        for c in (c0..=c1).rev() {
+        for c in cols.clone().rev() {
             if let Some(cell) = row_cells.get(c) {
                 line.replace_range(cell.segment.clone(), "  ");
             }
@@ -458,10 +474,7 @@ pub fn clear_cells(
 
 /// 返回视觉第 `row` 行、第 `col` 列单元格内容起点的字节偏移（相对 `text` 起点）。
 pub fn cell_caret(text: &str, row: usize, col: usize) -> Option<usize> {
-    let parsed = parse_table(text)?;
-    let line_idx = *parsed.visual.get(row)?;
-    let cell = cells(parsed.lines[line_idx]).into_iter().nth(col)?;
-    Some(parsed.starts[line_idx] + cell.content.start)
+    cell_content_bounds(text, row, col).map(|range| range.start)
 }
 
 /// 以制表符分隔复制第 `row` 行所有单元格的文本。
@@ -665,7 +678,12 @@ fn apply_change(
     };
     let start: usize = out[..line].iter().map(|l| l.len() + 1).sum();
     let cell = cells(&out[line]).into_iter().nth(col)?;
-    let caret = start + cell.content.start + offset.min(cell.content.len());
+    let content = &out[line][cell.content.clone()];
+    let mut offset = offset.min(content.len());
+    while !content.is_char_boundary(offset) {
+        offset -= 1;
+    }
+    let caret = start + cell.content.start + offset;
     Some((out.join("\n"), caret))
 }
 
