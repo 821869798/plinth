@@ -1,9 +1,9 @@
 {
-  "source": "b2bc96892b2a494428968231e3719dd0567aabf4b4f460cd251b6fbda438c107",
+  "source": "d1d9ced899703380e958694d6c3d60e80d3065cf5e1f40037712b84d2a9f6f87",
   "assets": {
     "plinth_web.js": "e82c6514134136ac27448269aba61bf53bca9d2b3c228f39841ecd86c202916d",
     "plinth_web.d.ts": "81164c33aa6b491a46703e59dddfaaceaddcccac10c5ca32a3794efd2dc668ac",
-    "plinth_web_bg.wasm": "485ce09d64eb6f68d8e8f895982317f523d3f37d07d83ce318cacd1f7c5b44ce",
+    "plinth_web_bg.wasm": "844a1f31f397188b861c2b6f5c8f608ab1ca86fb8bd6cf1f37bc00c22fb86ca7",
     "plinth_web_bg.wasm.d.ts": "5fc76308e0a438f95d2b0032ba0946a288038defa3fb6bc632924181f01dec51"
   }
 }

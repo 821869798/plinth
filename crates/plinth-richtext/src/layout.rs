@@ -31,7 +31,7 @@ pub use types::{
 };
 use types::{CONTENT_SLACK, block_has_toggle, build_cx, build_live_raw, prepare_memo};
 pub use widgets::{LaidWidget, WIDGET_GAP};
-use widgets::{WidgetBuckets, WidgetSlots};
+use widgets::{WidgetBuckets, WidgetPosition, WidgetSlots};
 
 /// 排版完成的文档。
 pub struct Laid {
@@ -255,7 +255,12 @@ impl Laid {
             {
                 blanks.push(offsets, rope, y, space, Some(i), false);
             }
-            let top = widget_buckets.place_before(i, key.width, y + space, &mut widgets);
+            let top = widget_buckets.place(
+                WidgetPosition::Before(i),
+                key.width,
+                y + space,
+                &mut widgets,
+            );
             let wanted = |laid: &LaidBlock| {
                 let needed = near
                     .as_ref()
@@ -284,7 +289,12 @@ impl Laid {
             starts.push(chars);
             chars += laid.chars;
             tops.push(top);
-            y = widget_buckets.place_after(i, key.width, top + laid.height, &mut widgets);
+            y = widget_buckets.place(
+                WidgetPosition::After(i),
+                key.width,
+                top + laid.height,
+                &mut widgets,
+            );
             below = Some(margin_bottom);
             blocks.push((hash, laid));
         }
@@ -315,7 +325,7 @@ impl Laid {
             y = laid.height;
             blocks.push((0, Arc::new(laid)));
         }
-        y = widget_buckets.place_orphans(key.width, y, &mut widgets);
+        y = widget_buckets.place(WidgetPosition::Orphan, key.width, y, &mut widgets);
         cx.memo.sweep(blocks.iter().map(|(_, b)| &*b.memo));
         let wanted = std::mem::take(&mut cx.wanted);
         let laid = Laid {
