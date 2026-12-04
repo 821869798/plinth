@@ -386,6 +386,19 @@ impl Plinth {
         self.by_key(key)
     }
 
+    /// The key window for document commands, including the real settings window.
+    #[cfg(target_os = "macos")]
+    fn desktop_menu_window(&self) -> Option<WindowKey> {
+        self.menu_window
+            .filter(|&key| {
+                self.windows
+                    .iter()
+                    .chain(&self.settings)
+                    .any(|slot| slot.key == key && !slot.app.window.hidden)
+            })
+            .or_else(|| self.active_key())
+    }
+
     /// 当前窗口；已经关掉时取第一个窗口。
     fn active_key(&self) -> Option<WindowKey> {
         let alive = |key: &WindowKey| self.windows.iter().any(|slot| slot.key == *key);
@@ -956,6 +969,15 @@ impl ApplicationHandler<Envelope> for Plinth {
                     crate::updates::check();
                 }
             }
+            #[cfg(target_os = "macos")]
+            UserEvent::DesktopMenuAction(action) => {
+                if let Some(app) = self.desktop_menu_window().and_then(|key| self.by_key(key)) {
+                    if app.window.hidden && action != crate::keymap::Action::NewWindow {
+                        app.user_event(event_loop, UserEvent::Reopen);
+                    }
+                    app.user_event(event_loop, UserEvent::DesktopMenuAction(action));
+                }
+            }
             event => {
                 // 发出事件的窗口已经关掉了：后台任务的结果没有窗口接收，直接丢弃。
                 let to = if matches!(event, UserEvent::MenuCommand(_))
@@ -1011,6 +1033,23 @@ impl ApplicationHandler<Envelope> for Plinth {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(target_os = "macos")]
+        {
+            let key = self.desktop_menu_window();
+            let app = self
+                .windows
+                .iter()
+                .chain(&self.settings)
+                .find(|slot| Some(slot.key) == key);
+            crate::macos::refresh_desktop_menu(|action| {
+                let mut state =
+                    app.map_or_else(Default::default, |slot| slot.app.desktop_menu_state(action));
+                if action == crate::keymap::Action::NewWindow && self.template.is_none() {
+                    state.enabled = false;
+                }
+                state
+            });
+        }
         let wake = self.next_wake();
         let ask = self.windows.iter().any(|slot| slot.app.asks_before_quit());
         self.shared.ask_on_quit.store(ask, Ordering::Relaxed);

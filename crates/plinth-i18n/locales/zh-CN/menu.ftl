@@ -1,8 +1,28 @@
 ## 菜单栏与程序坞菜单
 
+menu-file = 文件
+menu-edit = 编辑
+menu-paragraph = 段落
+menu-format = 格式
+menu-view = 视图
+menu-help = 帮助
+menu-settings-preview = 设置界面预览…
+menu-settings-preview-title = 设置预览
+menu-fullscreen = 进入或退出全屏
+menu-quick-start = 快速入门
+menu-report-issue = 报告问题…
+menu-privacy = 隐私说明
+menu-attribution-group = AI 归属
+menu-theme-group = 主题
+menu-open-file = 打开文件…
+menu-command-palette = 命令面板…
+menu-sidebar = 侧边栏
+menu-status-bar = 状态栏
+menu-read-only = 只读
+menu-source-mode = 源码模式
+menu-display-attribution = 显示 AI 归属
+menu-tabs-and-splits = 标签页与分屏
 menu-settings = 设置…
-menu-install-command = 安装 plinth 命令…
-menu-release-notes = 更新日志
 menu-check-updates = 检查更新
 menu-window = 窗口
 menu-window-minimize = 最小化
