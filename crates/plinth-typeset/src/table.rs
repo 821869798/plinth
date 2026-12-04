@@ -324,7 +324,8 @@ impl Cx<'_, '_> {
         pad_x: f32,
         para: impl Fn(usize, usize) -> Para,
     ) -> (Vec<f32>, Vec<f32>, Option<Arc<memo::TableCols>>) {
-        if rows.len() >= 32 {
+        let has_images = rows.iter().flatten().any(|cell| !cell.images.is_empty());
+        if rows.len() >= 32 && !has_images {
             let cache_key = memo::key(|h| {
                 (rows.as_ptr() as usize).hash(h);
                 rows.len().hash(h);
@@ -424,23 +425,38 @@ type CaretCell = (usize, usize, usize, Option<Inline>);
 
 /// 把宽度 `width` 分给各列，返回各列的宽度（逻辑像素）。
 ///
-/// `min`、`max` 是各列最窄的宽度和不换行时的宽度。放得下时各列取不换行的宽度；放不下时每列
-/// 最宽为 `width`，更长的内容在列内换行，表格超出的部分横向滚动，不把各列压窄到逐字换行。
-/// 按该规则排出的表格比 `width` 窄时按比例放宽各列。
+/// `min`、`max` 是各列最窄的宽度和不换行时的宽度。总和不超过 `width - 1.0`（为外框留 1 像素）
+/// 时取不换行的宽度；最小宽度总和能放进 `width - 1.0` 时按各列富余量比例分配剩余宽度，避免
+/// 图片或可折行表格无谓横向滚动；最小宽度仍超出时每列最宽为 `width` 并横向滚动。
 pub(crate) fn column_widths(min: &[f32], max: &[f32], width: f32) -> Vec<f32> {
-    let (sum_min, sum_max): (f32, f32) = (min.iter().sum(), max.iter().sum());
+    let sum_max: f32 = max.iter().sum();
     // 向上取整：向下取整会少零点几像素，最后一个字放不下而换行。
     let capped: Vec<f32> = (min.iter().zip(max))
         .map(|(lo, hi)| hi.min(width.max(*lo)).ceil())
         .collect();
-    if sum_max <= width {
+    // Leave 1px for the outer frame so fitted tables do not trigger horizontal scrolling.
+    let budget = (width - 1.0).max(0.0);
+    let min_ceil: f32 = min.iter().map(|lo| lo.ceil()).sum();
+    if sum_max <= budget {
         max.to_vec()
-    } else if capped.iter().sum::<f32>() > width || sum_min >= width {
+    } else if min_ceil > budget {
         capped
     } else {
-        let t = (width - sum_min) / (sum_max - sum_min);
+        let extra = budget - min_ceil;
+        let slack: f32 = min
+            .iter()
+            .zip(max)
+            .map(|(lo, hi)| (hi - lo.ceil()).max(0.0))
+            .sum();
+        if slack <= 0.0 {
+            return min.iter().map(|lo| lo.ceil()).collect();
+        }
         (min.iter().zip(max))
-            .map(|(lo, hi)| (lo + (hi - lo) * t).floor())
+            .map(|(lo, hi)| {
+                let floor = lo.ceil();
+                let room = (hi - floor).max(0.0);
+                (floor + room * (extra / slack)).floor()
+            })
             .collect()
     }
 }
