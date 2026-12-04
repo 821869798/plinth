@@ -53,7 +53,7 @@ fn action_label(action: StartAction) -> &'static str {
 
 /// 绘制开始页，并登记各行的点击区域。
 pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>) {
-    let p = app.palette;
+    let p = &app.palette;
     let editor = app.layout.editor;
     let recent = app.state.recent.len().min(MAX_SHOWN);
 
@@ -169,7 +169,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
 fn section_title(app: &App, frame: &mut Frame<'_>, text: &str, x: f32, y: f32, w: f32) -> f32 {
     let rect = Rect::new(x + 10.0, y, w, SECTION_TITLE);
-    let p = app.palette;
+    let p = &app.palette;
     ui_text_small(
         frame,
         app,
@@ -196,7 +196,7 @@ fn draw_row_bg(app: &App, frame: &mut Frame<'_>, row: Rect, action: StartAction)
 
 /// 绘制操作行前面的图标，与欢迎页上同一操作的图标相同。
 fn action_icon(app: &App, frame: &mut Frame<'_>, action: StartAction, row: Rect) {
-    let p = app.palette;
+    let p = &app.palette;
     let (cx, cy) = (row.x + 18.0, icon_center_y(app, row, app.fonts.ui));
     let clip = app.layout.editor;
     let color = p.text_muted;

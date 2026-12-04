@@ -13,7 +13,7 @@ use crate::ui::{self, Node, PopoverOptions, ScrollMetrics, TextBasis};
 
 /// 构造补全卡片所需的不可变视图参数。
 struct SuggestCardArgs {
-    palette: &'static Palette,
+    palette: Palette,
     fonts: (f32, f32),
     basis: TextBasis,
     selected: usize,
@@ -196,12 +196,13 @@ fn build_card(args: SuggestCardArgs, rows: Vec<SuggestRow>) -> Node<'static, usi
     let band_h = LIST_ROW - 2.0 * BAND_INSET;
     let optical = (basis.x_height + basis.cap_height) / 4.0;
 
+    let night = p.dark;
     let row_nodes = rows.into_iter().map(move |entry| {
         let i = entry.index;
         let is_selected = i == selected;
         let is_hovered = !is_selected && hovered == Some(i);
         let (ink, dim) = if is_selected {
-            band_ink(p)
+            band_ink(&p)
         } else {
             (p.text, p.text_dim)
         };
@@ -221,7 +222,7 @@ fn build_card(args: SuggestCardArgs, rows: Vec<SuggestRow>) -> Node<'static, usi
                     let (glyph, [dark, light]) = crate::theme::file_kind(&file_key);
                     let icon = MenuIcon::File(glyph, [dark, light]);
                     let (iw, ih) = icon.size();
-                    let color = Color::hex(if p.dark { dark } else { light });
+                    let color = Color::hex(if night { dark } else { light });
                     let at = (rect.x + (ICON - iw) / 2.0, cy - ih / 2.0);
                     crate::icons::file(frame, (at.0 + 2.0, at.1 + 0.5), glyph, color, clip);
                 }

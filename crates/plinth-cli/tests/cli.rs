@@ -400,3 +400,53 @@ fn claude_hook_and_env_sniffing_track_external_edits() {
 
     let _ = std::fs::remove_dir_all(&ws);
 }
+
+#[test]
+fn theme_init_and_check_report_json_and_errors() {
+    let root = temp_dir("theme");
+    let directory = root.join("reader.test");
+    let path = directory.to_str().unwrap();
+    let cli = |args: &[&str]| Command::new(bin()).args(args).output().unwrap();
+
+    let init = [
+        "theme",
+        "init",
+        path,
+        "--id",
+        "reader.test",
+        "--name",
+        "Reading",
+        "--scheme",
+        "auto",
+        "--json",
+    ];
+    assert!(cli(&init).status.success());
+    assert!(
+        !cli(&init).status.success(),
+        "must preserve the original manifest"
+    );
+    let check = ["theme", "check", path, "--json"];
+    let output = cli(&check);
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(output.status.success(), "{json}");
+    assert!(json["errors"].as_array().unwrap().is_empty());
+    assert_eq!(json["contrast_ratios"].as_array().unwrap().len(), 60);
+
+    let manifest = directory.join("theme.toml");
+    let source = std::fs::read_to_string(&manifest).unwrap();
+    for (updated, expected) in [
+        (source.replace("#252725", "#faf9f6"), "text/editor_bg"),
+        (source.replace("schema_version", "unknown"), "unknown"),
+        (
+            format!("{source}\n[[fonts]]\nfamily = 'Body'\nsrc = '../escape.ttf'\n"),
+            "fonts.src",
+        ),
+    ] {
+        std::fs::write(&manifest, updated).unwrap();
+        let output = cli(&check);
+        assert_eq!(output.status.code(), Some(1));
+        let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert!(json["errors"].to_string().contains(expected), "{json}");
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}

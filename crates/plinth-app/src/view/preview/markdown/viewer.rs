@@ -58,7 +58,7 @@ pub(in crate::view) fn draw_diagram_view(app: &mut App, frame: &mut Frame<'_>) {
         return;
     }
     let area = view_area(app);
-    let p = app.palette;
+    let p = &{ app.palette };
     frame.rect(area, p.editor_bg);
 
     let base = app.markdown_base_size();
@@ -86,7 +86,7 @@ fn lay_out(
     base: f32,
     area: Rect,
 ) -> DiagramView {
-    let p = app.palette;
+    let p = &app.palette;
     let room = (
         (area.w - MARGIN * 2.0).max(1.0),
         (area.h - MARGIN * 2.0).max(1.0),
@@ -151,7 +151,7 @@ fn lay_diagram(
     narrow: bool,
     base: f32,
 ) -> Option<(Vec<Item>, f32, f32)> {
-    let p = app.palette;
+    let p = &app.palette;
     let images = HashMap::new();
     let toggled = HashSet::new();
     let mut memo = Memo::default();
@@ -165,7 +165,8 @@ fn lay_diagram(
         token: &token,
         surface: p.editor_bg,
         accent: p.accent,
-        colors: Colors::new(p.text, p.text_muted, p.accent, p.dark),
+        colors: Colors::from_theme(app.theme_variant()),
+        style: &app.theme_variant().style,
         dark: p.dark,
         images: &images,
         image_path: &|_| None,
@@ -191,7 +192,12 @@ fn lay_diagram(
 }
 
 /// 以 `(left, top)`（窗口坐标）为图的左上角绘制各项，跳过与 `clip` 不相交的项。
-fn draw_items(frame: &mut Frame<'_>, items: &[Item], (left, top): (f32, f32), clip: Rect) {
+pub(in crate::view) fn draw_items(
+    frame: &mut Frame<'_>,
+    items: &[Item],
+    (left, top): (f32, f32),
+    clip: Rect,
+) {
     for item in items {
         let (y0, y1) = item.span_y();
         if top + y1 < clip.y || top + y0 > clip.bottom() {

@@ -332,9 +332,46 @@ pub(in crate::app) fn menu_below(button: Rect) -> (f32, f32) {
     (button.x, button.bottom() + MENU_GAP + MENU_TOP_PADDING)
 }
 
-/// 返回外观页浅色/深色主题菜单的菜单项（当前仅提供官方默认主题）。
-pub fn theme_default_menu() -> Vec<MenuEntry> {
-    vec![MenuEntry::Item(MenuCommand::ThemeDefault, true)]
+/// 在同一列表中按主题支持的外观分组。
+pub fn theme_menu(app: &App, dark: bool) -> Vec<MenuEntry> {
+    let item = |dark, custom, index| {
+        MenuEntry::Item(
+            MenuCommand::NamedTheme {
+                dark,
+                custom,
+                index,
+            },
+            true,
+        )
+    };
+    let mut menu = Vec::new();
+    if dark && app.can_follow_light() {
+        menu.push(MenuEntry::Item(MenuCommand::ThemeFollowLight, true));
+    }
+    menu.extend([
+        MenuEntry::Heading(t!("settings-themes-adaptive").to_owned()),
+        MenuEntry::Item(MenuCommand::ThemeDefault, true),
+    ]);
+    menu.extend(
+        app.themes
+            .options(dark)
+            .filter(|(_, theme)| theme.meta.scheme == plinth_theme::Scheme::Auto)
+            .map(|(i, _)| item(dark, true, i)),
+    );
+    for (scheme, heading) in [
+        (false, t!("settings-theme-light")),
+        (true, t!("settings-theme-dark")),
+    ] {
+        menu.push(MenuEntry::Heading(heading.to_owned()));
+        menu.extend((1..plinth_theme::themes(scheme).len()).map(|i| item(scheme, false, i)));
+        menu.extend(
+            app.themes
+                .options(scheme)
+                .filter(|(_, theme)| theme.meta.scheme != plinth_theme::Scheme::Auto)
+                .map(|(i, _)| item(scheme, true, i)),
+        );
+    }
+    menu
 }
 
 /// 返回外观页「正文字体」菜单的菜单项：第一项为「自动（跟随主题）」，其后为本地已安装的字族。

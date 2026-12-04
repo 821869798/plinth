@@ -41,7 +41,7 @@ fn draw_page(
     const GAP: f32 = 8.0;
     const BAR: (f32, f32) = (200.0, 4.0);
 
-    let p = app.palette;
+    let p = &app.palette;
     let editor = app.layout.editor;
     let icon_h = if editor.h >= 200.0 {
         ICON.1 + 18.0
@@ -181,7 +181,7 @@ pub(super) fn draw_welcome(app: &App, frame: &mut Frame<'_>) {
     const ROW: f32 = 36.0;
     const WIDTH: f32 = 280.0;
 
-    let p = app.palette;
+    let p = &app.palette;
     let editor = app.layout.editor;
     let left = (editor.x + (editor.w - WIDTH) / 2.0).round();
     let top = (editor.y + (editor.h - items.len() as f32 * ROW) / 2.0).round();
@@ -216,7 +216,7 @@ pub(in crate::view) fn draw_keycap(
     key: &str,
     clip: Rect,
 ) {
-    let p = app.palette;
+    let p = &app.palette;
     let key_w = frame.measure(FontKind::Ui, app.fonts.ui_small, key);
     let h = 20.0;
     let chip = Rect::new(

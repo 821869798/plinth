@@ -10,7 +10,7 @@ impl Screen<'_> {
         if self.app.config.line_numbers == Some(false) {
             return;
         }
-        let (p, gutter, line) = (self.app.palette, self.gutter, row.line);
+        let (p, gutter, line) = (&self.app.palette, self.gutter, row.line);
         number.clear();
         let shown = line + 1;
         let _ = write!(number, "{shown}");

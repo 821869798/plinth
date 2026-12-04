@@ -107,7 +107,7 @@ fn blank_app(dark: bool) -> App {
         Bench::from_env(),
         Config::default(),
     );
-    app.palette = palette;
+    app.select_theme(dark);
     // The inherited snapshots still cover the underlying Plinth tools. New notebook tests opt into Minc's chrome.
     app.panels.sidebar.legacy_chrome = true;
 
@@ -190,7 +190,8 @@ fn menu_commands(app: &App) -> Vec<(MenuCommand, bool)> {
                 crate::app::input::context_menu::MenuEntry::Submenu(_, items) => {
                     flatten(items, out)
                 }
-                crate::app::input::context_menu::MenuEntry::Separator => {}
+                crate::app::input::context_menu::MenuEntry::Heading(_)
+                | crate::app::input::context_menu::MenuEntry::Separator => {}
             }
         }
     }

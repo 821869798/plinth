@@ -15,8 +15,8 @@ impl Cx<'_, '_> {
         out: &mut Vec<Item>,
     ) -> Flow {
         let pad = self.base;
-        let size = self.base * 0.85;
-        let line_h = (size * 1.45).round();
+        let size = self.base * self.style.code_scale;
+        let line_h = (size * self.style.code_line_height).round();
         let m = self.frame.metrics(FontKind::Mono, size);
         // 行号栏：容得下最大行号的位数，与代码之间隔一个字宽。
         let count = text.split('\n').count();
@@ -72,9 +72,10 @@ impl Cx<'_, '_> {
             Item::Fill {
                 rect,
                 color: self.colors.code_block,
-                radius: 6.0,
+                radius: self.style.code_radius,
             },
         );
+        self.code_border(rect, out);
         // 放在代码后面：按钮盖在文字上。
         out.push(Item::Code {
             rect,
@@ -84,6 +85,21 @@ impl Cx<'_, '_> {
         Flow {
             height,
             first_baseline,
+        }
+    }
+
+    pub(super) fn code_border(&self, rect: Rect, out: &mut Vec<Item>) {
+        if self.style.code == plinth_theme::CodeStyle::Outline
+            || self.colors.elements.code_border.is_some()
+        {
+            out.push(Item::path(
+                rounded_frame(rect, self.style.code_radius),
+                1.0,
+                self.colors
+                    .elements
+                    .code_border
+                    .unwrap_or(self.colors.border),
+            ));
         }
     }
 

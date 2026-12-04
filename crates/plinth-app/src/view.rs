@@ -41,6 +41,7 @@ pub(crate) mod settings;
 mod status;
 mod suggest;
 mod terminal;
+mod theme_specimen;
 mod word_highlight;
 mod workspace;
 
@@ -65,7 +66,7 @@ use workspace::top_bar::{draw_top_bar, draw_window_controls};
 /// `App::declare_base` 事先向渲染器声明，使其随窗口背景色一趟绘制（见 [`Frame::base`]）。
 /// 侧栏收起时其矩形位于窗口之外。
 pub(crate) fn base(app: &App) -> [(Rect, Color); 3] {
-    let (l, p) = (&app.layout, app.palette);
+    let (l, p) = (&app.layout, &app.palette);
     [
         (l.sidebar, p.sidebar_bg),
         (l.top_bar, p.editor_bg),
@@ -90,7 +91,7 @@ fn draw_pane(app: &mut App, frame: &mut Frame<'_>, _front: bool) {
 
 /// 绘制窗格之间的分隔线；悬停或拖动时加深。
 fn draw_pane_dividers(app: &App, frame: &mut Frame<'_>) {
-    let p = app.palette;
+    let p = &app.palette;
     for divider in &app.panes.dividers {
         let active = app.active_pane_divider() == Some(divider.index);
         let color = if active { p.accent } else { p.border };
@@ -351,7 +352,7 @@ fn draw_modal(app: &mut App, frame: &mut Frame<'_>) {
 /// `editor` 为假时不修整编辑区：终端面板正盖在它上面，它的圆角已在面板之前修整过。
 fn draw_island_corners(app: &App, frame: &mut Frame<'_>, editor: bool) {
     let l = &app.layout;
-    let p = app.palette;
+    let p = &app.palette;
 
     if l.sidebar.right() > 0.0 {
         frame.round_corners(l.sidebar, RADIUS_ISLAND, p.frame_bg);
@@ -427,7 +428,7 @@ fn draw_tree_drag(app: &App, frame: &mut Frame<'_>) {
         n => Cow::Owned(t!("workspace-tree-drag-items", count = n)),
     };
     let (card, icon_x, cy) = draw_drag_card(app, frame, name);
-    let p = app.palette;
+    let p = &app.palette;
     if drag.kind == EntryKind::Dir {
         icons::folder(frame, (icon_x, (cy - 6.0).round()), false, p.folder, card);
     } else {
@@ -447,13 +448,13 @@ fn draw_tab_drag(app: &App, frame: &mut Frame<'_>) {
         n => Cow::Owned(t!("workspace-tree-drag-items", count = n)),
     };
     let (card, icon_x, cy) = draw_drag_card(app, frame, name);
-    draw_file_icon(frame, app.palette, (icon_x + 1.5, cy), &file, card);
+    draw_file_icon(frame, &app.palette, (icon_x + 1.5, cy), &file, card);
 }
 
 /// 在鼠标右下方画拖动时的卡片和名称 `name`（按住 `⌥` 时注明复制），返回卡片、图标的横坐标和
 /// 中线。
 fn draw_drag_card(app: &App, frame: &mut Frame<'_>, name: Cow<'_, str>) -> (Rect, f32, f32) {
-    let p = app.palette;
+    let p = &app.palette;
     let window = app.layout.window;
     let (x, y) = app.mouse();
     // 按住 ⌥ 松开时执行复制。
@@ -674,7 +675,7 @@ fn draw_tip_card(
     label: &str,
     beside: bool,
 ) -> Rect {
-    let p = app.palette;
+    let p = &app.palette;
     // 提示分「名称   快捷键」两栏，快捷键以淡色显示在右侧，两栏间距至少 16 逻辑像素。含 `\n` 时
     // 第一段为正文，其余各段为淡色说明（如标签的文件名和所在目录）。
     let (name, key) = match label.split_once(crate::layout::TIP_KEY) {
@@ -867,7 +868,7 @@ fn field_box(
     focused: bool,
     error: bool,
 ) {
-    let p = app.palette;
+    let p = &app.palette;
     let ring = if error {
         Some(p.error)
     } else if focused {
@@ -912,7 +913,7 @@ fn draw_empty_state(
 ) -> f32 {
     // 每行高 22 逻辑像素：正文一行 20，两行之间留 2。
     const ROW: f32 = 22.0;
-    let p = app.palette;
+    let p = &app.palette;
     let room = (area.w - 32.0).max(40.0);
     let mut lines = vec![(title, app.fonts.ui, p.text_muted)];
     if let Some(detail) = detail {
@@ -1059,7 +1060,7 @@ fn draw_action_button(
     enabled: bool,
     hovered: bool,
 ) {
-    let p = app.palette;
+    let p = &app.palette;
     let hovered = enabled && hovered;
     let ink = match role {
         ButtonRole::Destructive => p.error,
@@ -1197,7 +1198,7 @@ fn draw_moving_card(
     frame.snapshot_into(rect, &mut shot);
     frame.restore_tinted(&base, Color::hex(0).alpha(0.0));
     let curve = dialog_curve(true, clock);
-    blend_card(frame, app.palette, (rect, &shot), card.radius(), curve);
+    blend_card(frame, &app.palette, (rect, &shot), card.radius(), curve);
     let fx = app.card_fx(card);
     fx.shot = Some((rect, shot));
     fx.base = Some(base);
@@ -1207,7 +1208,7 @@ fn draw_moving_card(
 ///
 /// 窗口尺寸或缩放倍数变化后快照与当前画面不再对应，此时不绘制。
 fn draw_card_ghost(app: &mut App, frame: &mut Frame<'_>, card: Card) {
-    let p = app.palette;
+    let p = &{ app.palette };
     let scale = frame.scale();
     if let Some((clock, rect, shot)) = app.card_fx(card).closing()
         && shot.covers(rect, scale)
@@ -1234,7 +1235,7 @@ fn draw_scrollbar(
     let look = app.scrollbar_look(area, owner, scroll, thumb.map(|_| track));
 
     if let Some(thumb) = thumb {
-        draw_thumb(frame, app.palette, thumb, look);
+        draw_thumb(frame, &app.palette, thumb, look);
     }
     look
 }

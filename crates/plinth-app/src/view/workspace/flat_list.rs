@@ -14,7 +14,7 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
     if tree.h <= 0.0 || tree.w <= 0.0 {
         return;
     }
-    let p = app.palette;
+    let p = &app.palette;
     let total = app.panels.sidebar.flat_notes.items.len();
     if total == 0 {
         draw_empty_state(
@@ -44,6 +44,7 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
     let bold = Faux {
         bold: true,
         italic: false,
+        weight: None,
     };
     let size = app.fonts.ui;
     let small = app.fonts.ui_small;

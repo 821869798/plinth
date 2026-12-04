@@ -34,6 +34,7 @@ mod file_types;
 mod icons;
 mod samples;
 mod sparkle;
+mod theme_preview;
 mod verify_updates;
 
 fn main() -> ExitCode {
@@ -53,6 +54,7 @@ fn main() -> ExitCode {
         }),
         Some("linux-appcast") => appcast(feed::Platform::Linux, &args, "AppImage"),
         Some("windows-appcast") => appcast(feed::Platform::Windows, &args, "安装包"),
+        Some("theme-preview") => theme_preview::run(&args[1..]).map(|()| true),
         Some("verify-updates") => verify_updates::run(&args[1..]).map(|()| true),
         Some("dmg") => dmg_options(&args[1..])
             .and_then(|(app, output)| dmg::dmg(app, output))
@@ -65,7 +67,7 @@ fn main() -> ExitCode {
         Some("bench") => bench_options(&args[1..]).and_then(bench::bench),
         _ => {
             eprintln!(
-                "用法：cargo xtask samples | bench [次数] [--record 路径] [--compare 路径] | app [--target 目标] [--no-build] | icons 目录 | sparkle | linux-appcast 目录 地址 AppImage… | windows-appcast 目录 地址 安装包… | dmg [--app 路径] [--output 路径] | test [--all] [--base 提交] [-- 参数] | tidy"
+                "用法：cargo xtask samples | bench [次数] [--record 路径] [--compare 路径] | app [--target 目标] [--no-build] | icons 目录 | sparkle | linux-appcast 目录 地址 AppImage… | windows-appcast 目录 地址 安装包… | dmg [--app 路径] [--output 路径] | theme-preview DIR --out PNG [--sample MD] | test [--all] [--base 提交] [-- 参数] | tidy"
             );
             return ExitCode::from(2);
         }

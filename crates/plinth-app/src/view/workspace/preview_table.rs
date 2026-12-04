@@ -43,6 +43,7 @@ pub(super) fn draw(
         let faux = Faux {
             bold: header,
             italic: false,
+            weight: None,
         };
         let cells: Vec<_> = (0..visible)
             .map(|col| {

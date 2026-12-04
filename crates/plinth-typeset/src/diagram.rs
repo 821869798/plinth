@@ -320,6 +320,7 @@ impl Cx<'_, '_> {
             out.push(Item::Link {
                 rect: pill,
                 url: format!("{}{id:x}", super::DETAILS).into(),
+                underline: None,
             });
             h + TOGGLE_ROW
         } else {
@@ -412,6 +413,8 @@ impl Cx<'_, '_> {
     /// 同 [`Cx::label`]，`bold` 为真时使用粗体。
     fn styled_label(&mut self, text: &str, size: f32, color: Color, max: f32, bold: bool) -> Label {
         let para = Para {
+            font: FontKind::Body,
+            weight: None,
             size,
             bold,
             color,

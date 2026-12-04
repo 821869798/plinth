@@ -153,6 +153,15 @@ fn every_locale_parses_into_a_bundle() {
 }
 
 #[test]
+fn missing_messages_fall_back_to_the_id() {
+    let id = "test-missing-message";
+    for locale in Locale::ALL {
+        assert_eq!(lookup(locale, id, None), id);
+        assert_eq!(lookup(locale, id, Some(&FluentArgs::new())), id);
+    }
+}
+
+#[test]
 fn locales_define_the_same_messages_with_the_same_arguments() {
     let source = messages(Locale::SOURCE);
     for locale in Locale::ALL {

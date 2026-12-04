@@ -14,6 +14,20 @@ fn lay(markdown: &str, width: f32) -> Vec<(Out, f32)> {
 }
 
 fn lay_with_spacing(markdown: &str, width: f32, letter_spacing: f32) -> Vec<(Out, f32)> {
+    lay_themed(
+        markdown,
+        width,
+        letter_spacing,
+        &plinth_theme::TypesetStyle::BUILTIN,
+    )
+}
+
+fn lay_themed(
+    markdown: &str,
+    width: f32,
+    letter_spacing: f32,
+    style: &plinth_theme::TypesetStyle,
+) -> Vec<(Out, f32)> {
     let parsed = plinth_preview::markdown::parse(markdown);
     let mut renderer =
         Renderer::offscreen(800.0, 600.0, 1.0, Color::hex(0xffffff), None, None).unwrap();
@@ -23,6 +37,7 @@ fn lay_with_spacing(markdown: &str, width: f32, letter_spacing: f32) -> Vec<(Out
     renderer.draw(|frame| {
         let accent = Color::hex(0x3574f0);
         let mut cx = Cx {
+            style,
             frame,
             base: 16.0,
             line_height: BODY_LINE,
@@ -162,6 +177,7 @@ fn focused_empty_table_never_degrades_to_raw_source() {
         renderer.draw(|frame| {
             let accent = Color::hex(0x3574f0);
             let mut cx = Cx {
+                style: &plinth_theme::TypesetStyle::BUILTIN,
                 frame,
                 base: 16.0,
                 line_height: BODY_LINE,
@@ -246,7 +262,7 @@ fn code_blocks_keep_their_text_and_are_highlighted() {
 fn links_cover_their_text() {
     let laid = lay("see [the site](https://example.com) for more\n", 600.0);
     let link = laid[0].0.items.iter().find_map(|item| match item {
-        Item::Link { rect, url } => Some((*rect, url.to_string())),
+        Item::Link { rect, url, .. } => Some((*rect, url.to_string())),
         _ => None,
     });
     let (rect, url) = link.expect("链接排出一个 `Item::Link`");
@@ -273,7 +289,7 @@ fn external_link_icons_are_clickable_but_not_part_of_the_text() {
     let icon = icons.next().expect("the web link has its arrow");
     assert!(icons.next().is_none());
     assert!(out.items.iter().any(|item| matches!(item,
-        Item::Link { rect, url } if url.as_ref() == "https://example.org"
+        Item::Link { rect, url, .. } if url.as_ref() == "https://example.org"
             && rect.contains(icon.x + icon.w / 2.0, icon.y + icon.h / 2.0)
     )));
 }
@@ -542,4 +558,130 @@ fn letter_spacing_changes_wrap_and_keeps_graphemes_and_line_ends_together() {
     assert_eq!(lines(&default[0].0), 1);
     assert_eq!(lines(&wrapped[0].0), 2);
     assert_eq!(advances(&wrapped[0].0), normal);
+}
+
+#[test]
+fn themed_heading_rules_and_emphasis_are_laid_out() {
+    use plinth_theme::{HeadingRule, TypesetStyle};
+
+    let mut style = TypesetStyle {
+        em_font: true,
+        ..TypesetStyle::BUILTIN
+    };
+    style.headings[0].rule = HeadingRule::Double;
+    style.headings[0].weight = Some(650);
+    style.headings[1].rule = HeadingRule::None;
+    let laid = lay_themed(
+        "# Level one\n\n## Level two\n\n*强调字族*\n",
+        500.0,
+        0.0,
+        &style,
+    );
+    for (index, count) in [(0, 2), (1, 0)] {
+        assert_eq!(
+            laid[index]
+                .0
+                .items
+                .iter()
+                .filter(|item| matches!(item, Item::Fill { .. }))
+                .count(),
+            count
+        );
+        assert!(laid[index].0.items.iter().any(|item| matches!(
+            item,
+            Item::Text {
+                font: FontKind::Heading,
+                ..
+            }
+        )));
+    }
+    assert!(
+        laid[0]
+            .0
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Text { faux, .. } if faux.weight == Some(650)))
+    );
+    assert!(laid[2].0.items.iter().any(|item| matches!(item,
+        Item::Text { font: FontKind::BodyEmphasis, faux, .. } if !faux.italic)));
+}
+
+#[test]
+fn themed_quotes_tables_and_code_use_variant_geometry() {
+    use plinth_theme::{CodeStyle, QuoteStyle, TableStyle, TypesetStyle};
+
+    for (quote, expected) in [
+        (QuoteStyle::Bar, 1),
+        (QuoteStyle::Plain, 0),
+        (QuoteStyle::Tinted, 2),
+    ] {
+        let style = TypesetStyle {
+            quote,
+            quote_indent: Some(30.0),
+            ..TypesetStyle::BUILTIN
+        };
+        let laid = lay_themed("> Citation\n", 300.0, 0.0, &style);
+        assert_eq!(
+            laid[0]
+                .0
+                .items
+                .iter()
+                .filter(|item| matches!(item, Item::Fill { .. } | Item::Corners { .. }))
+                .count(),
+            expected
+        );
+        assert!(
+            laid[0]
+                .0
+                .items
+                .iter()
+                .any(|item| matches!(item, Item::Text { x, .. } if *x == 30.0))
+        );
+    }
+    let style = TypesetStyle {
+        code: CodeStyle::Outline,
+        code_radius: 3.0,
+        ..TypesetStyle::BUILTIN
+    };
+    let laid = lay_themed("```rust\nlet x = 1;\n```\n", 300.0, 0.0, &style);
+    assert!(
+        laid[0]
+            .0
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Path { .. }))
+    );
+    assert!(
+        laid[0]
+            .0
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Fill { radius, .. } if *radius == 3.0))
+    );
+
+    for table in [TableStyle::Horizontal, TableStyle::Striped] {
+        let style = TypesetStyle {
+            table,
+            ..TypesetStyle::BUILTIN
+        };
+        let laid = lay_themed(
+            "| A | B |\n|---|---|\n| a | b |\n| c | d |\n",
+            300.0,
+            0.0,
+            &style,
+        );
+        assert!(
+            !laid[0].0.items.iter().any(
+                |item| matches!(item, Item::Fill { rect, .. } if rect.w == 1.0 && rect.h > 1.0)
+            )
+        );
+        assert_eq!(
+            laid[0]
+                .0
+                .items
+                .iter()
+                .any(|item| matches!(item, Item::Fill { rect, .. } if rect.h > 10.0)),
+            table == TableStyle::Striped
+        );
+    }
 }

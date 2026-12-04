@@ -305,6 +305,9 @@ fn appearance_page_has_theme_fonts_and_typography_sections() {
     assert_eq!(
         rows,
         [
+            Setting::ThemeExamples,
+            Setting::InstallTheme,
+            Setting::ThemesDirectory,
             Setting::Theme,
             Setting::LightTheme,
             Setting::DarkTheme,
@@ -325,7 +328,7 @@ fn appearance_page_has_theme_fonts_and_typography_sections() {
         Some("只影响编辑窗口，不影响导出的文件。")
     );
 
-    // 浅色主题与深色主题下拉菜单目前仅含官方「默认」选项且默认勾选。
+    // 两个选择器均按主题支持的外观分组。深色默认沿用内置自适应配对。
     for (setting, target) in [
         (Setting::LightTheme, MenuTarget::LightTheme),
         (Setting::DarkTheme, MenuTarget::DarkTheme),
@@ -334,10 +337,21 @@ fn appearance_page_has_theme_fonts_and_typography_sections() {
         let menu = app.overlays.context_menu.as_ref().unwrap();
         assert_eq!(menu.target, target);
         assert_eq!(
-            menu.entries,
-            [MenuEntry::Item(MenuCommand::ThemeDefault, true)]
+            menu.entries
+                .iter()
+                .filter(|e| matches!(e, MenuEntry::Heading(_)))
+                .count(),
+            3
         );
-        assert!(app.menu_checked(MenuCommand::ThemeDefault));
+        assert!(
+            menu.entries
+                .contains(&MenuEntry::Item(MenuCommand::ThemeDefault, true))
+        );
+        assert!(app.menu_checked(if setting == Setting::DarkTheme {
+            MenuCommand::ThemeFollowLight
+        } else {
+            MenuCommand::ThemeDefault
+        }));
         app.overlays.context_menu = None;
     }
 
@@ -477,4 +491,131 @@ fn appearance_page_has_theme_fonts_and_typography_sections() {
     assert_eq!(app.markdown_paragraph_gap(), plinth_typeset::PARAGRAPH_GAP);
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn user_typography_overrides_the_active_theme() {
+    let root = search_folder("theme-typography");
+    let path = root.join("plinth.han");
+    std::fs::create_dir_all(&path).unwrap();
+    std::fs::write(
+        path.join("theme.toml"),
+        include_str!("../../../../../../examples/themes/plinth.han/theme.toml"),
+    )
+    .unwrap();
+    let mut app = app_with(&root, false);
+    assert!(app.themes.scan(&root).is_empty());
+    app.config.light_theme = Some("plinth.han".to_owned());
+    let previous_rev = app.theme_rev;
+    app.select_theme(false);
+    assert_ne!(app.theme_rev, previous_rev);
+    assert_eq!(app.markdown_line_height(), 1.8);
+    assert_eq!(app.markdown_paragraph_gap(), 1.2);
+    assert_eq!(app.markdown_content_width(), 760.0);
+    assert_eq!(app.markdown_base_size(), 16.0);
+
+    app.config.markdown_line_height = Some(1.3);
+    app.config.markdown_paragraph_spacing = Some(0.5);
+    app.config.markdown_content_width = Some(640);
+    app.config.markdown_font_size = Some(20.0);
+    app.config.markdown_body_font = Some("User Body".to_owned());
+    assert_eq!(app.markdown_line_height(), 1.3);
+    assert_eq!(app.markdown_paragraph_gap(), 0.5);
+    assert_eq!(app.markdown_content_width(), 640.0);
+    assert_eq!(app.markdown_base_size(), 20.0);
+    assert!(app.custom_markdown_size());
+    app.config.markdown_custom_font_size = Some(false);
+    assert_eq!(app.markdown_base_size(), 16.0);
+    app.config.markdown_custom_font_size = Some(true);
+    assert_eq!(
+        app.font_specs()[2],
+        [plinth_render::FontSpec::Name("User Body".to_owned())]
+    );
+
+    app.select_theme(true);
+    assert_eq!(app.markdown_line_height(), 1.3);
+    assert_eq!(app.markdown_base_size(), 20.0);
+    assert_eq!(app.config.light_theme.as_deref(), Some("plinth.han"));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn selecting_single_mode_theme_switches_appearance_and_preserves_other_slot() {
+    let dir = search_folder("theme-choice-routing");
+    let mut app = app_with(&dir, false);
+    app.open_settings();
+    app.settings_show_page(SettingsPage::Appearance);
+    assert_eq!(app.theme_choice, ThemeChoice::Auto);
+
+    app.settings_open_menu(Setting::LightTheme);
+    app.run_menu_command(MenuCommand::NamedTheme {
+        dark: true,
+        custom: false,
+        index: 1,
+    });
+    assert_eq!(app.theme_choice, ThemeChoice::Dark);
+    assert_eq!(app.config.theme, Some(ThemeChoice::Dark));
+    assert_eq!(app.config.dark_theme.as_deref(), Some("plinth.slate"));
+    assert_eq!(app.config.light_theme, None);
+    assert!(app.palette.dark);
+    assert!(!app.active_theme.fonts.body.is_empty());
+
+    app.settings_open_menu(Setting::LightTheme);
+    assert!(app.overlays.context_menu.is_none());
+    app.set_theme_choice(ThemeChoice::Auto);
+    assert_eq!(app.config.dark_theme.as_deref(), Some("plinth.slate"));
+    assert!(app.theme_choice_enabled(false) && app.theme_choice_enabled(true));
+
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn adaptive_theme_can_supply_both_variants_and_preview_does_not_commit() {
+    let root = search_folder("theme-adaptive-preview");
+    let dir = root.join("plinth.ash");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("theme.toml"),
+        include_str!("../../../../../../examples/themes/plinth.ash/theme.toml"),
+    )
+    .unwrap();
+    let mut app = app_with(&root, false);
+    assert!(app.themes.scan(&root).is_empty());
+    app.open_settings();
+    app.settings_show_page(SettingsPage::Appearance);
+    app.settings_open_menu(Setting::LightTheme);
+    let (index, _) = app
+        .themes
+        .options(false)
+        .find(|(_, theme)| theme.meta.id == "plinth.ash")
+        .unwrap();
+    let choice = MenuCommand::NamedTheme {
+        dark: false,
+        custom: true,
+        index,
+    };
+    let before = app.config.clone();
+    let rev = app.font_rev;
+    let menu = app.overlays.context_menu.as_mut().unwrap();
+    let level = &mut menu.popup.as_mut().unwrap().levels[0];
+    level.hover = level.rows.iter().position(|row| {
+        matches!(
+            row, crate::app::PopupRow::Item { tag, .. }
+                if MenuEntry::command_at(&menu.entries, *tag) == Some(choice)
+        )
+    });
+    assert!(level.hover.is_some());
+    paint(&mut app);
+    let (candidate, dark, _) = app.popup().unwrap().theme_specimen.as_ref().unwrap();
+    assert_eq!(candidate.meta.id, "plinth.ash");
+    assert!(!dark);
+    assert_eq!(app.config, before);
+    assert_eq!(app.font_rev, rev);
+    app.run_menu_command(choice);
+    assert_eq!(app.theme_choice, ThemeChoice::Auto);
+    assert!(app.dark_follows_light());
+    app.select_theme(true);
+    assert_eq!(app.active_theme.meta.id, "plinth.ash");
+    assert!(app.palette.dark);
+    std::fs::remove_dir_all(root).unwrap();
 }

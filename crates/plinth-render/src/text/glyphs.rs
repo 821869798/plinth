@@ -52,7 +52,7 @@ const HINTING: bool = cfg!(not(target_os = "macos"));
 
 /// 字体、字形缓存和前进宽度缓存。
 pub(crate) struct GlyphCache {
-    fonts: Fonts,
+    pub(crate) fonts: Fonts,
     /// 光栅化时是否按像素网格微调字形轮廓。
     ///
     /// 微调只移动竖直方向的坐标：横画、x 字高和大写字高对齐到像素行，笔画不再跨两行像素。
@@ -350,7 +350,10 @@ impl GlyphCache {
         size: f32,
         c: char,
     ) -> Resolved {
-        let (slot, glyph, faux_bold) = if faux.bold {
+        let (slot, glyph, faux_bold) = if let Some(weight) = faux.weight {
+            let (slot, glyph) = self.fonts.resolve_weight(kind, c, weight);
+            (slot, glyph, false)
+        } else if faux.bold {
             self.fonts.resolve_bold(kind, c)
         } else {
             let (slot, glyph) = self.fonts.resolve(kind, c);
@@ -394,7 +397,14 @@ impl GlyphCache {
         left: char,
         right: char,
     ) -> f32 {
-        if !matches!(kind, FontKind::Ui | FontKind::Body | FontKind::Math) {
+        if !matches!(
+            kind,
+            FontKind::Ui
+                | FontKind::Body
+                | FontKind::Math
+                | FontKind::Heading
+                | FontKind::BodyEmphasis
+        ) {
             return 0.0;
         }
         let is_latin = |c: char| {
@@ -404,13 +414,17 @@ impl GlyphCache {
         if !is_latin(left) || !is_latin(right) {
             return 0.0;
         }
-        let (s1, g1) = if faux.bold {
+        let (s1, g1) = if let Some(weight) = faux.weight {
+            self.fonts.resolve_weight(kind, left, weight)
+        } else if faux.bold {
             let (s, g, _) = self.fonts.resolve_bold(kind, left);
             (s, g)
         } else {
             self.fonts.resolve(kind, left)
         };
-        let (s2, g2) = if faux.bold {
+        let (s2, g2) = if let Some(weight) = faux.weight {
+            self.fonts.resolve_weight(kind, right, weight)
+        } else if faux.bold {
             let (s, g, _) = self.fonts.resolve_bold(kind, right);
             (s, g)
         } else {

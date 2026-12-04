@@ -14,7 +14,7 @@ pub(super) fn draw_live_caret(
     font: Option<Option<(plinth_render::FontKind, plinth_render::Faux, f32)>>,
     clip: Rect,
 ) -> Rect {
-    let p = app.palette;
+    let p = &app.palette;
     let preedit = app.preedit_at(Focus::Editor);
     let Some(font) = font.filter(|_| !preedit.is_empty()) else {
         if !preedit.is_empty() {

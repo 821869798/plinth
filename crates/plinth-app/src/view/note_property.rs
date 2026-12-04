@@ -37,7 +37,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         let field = if source {
             anchor.inset(10.0, 5.0)
         } else {
-            let p = app.palette;
+            let p = &app.palette;
             let shell = anchor.inset(0.0, 2.0);
             frame.rect_clipped(shell, p.accent.alpha(0.75), 6.0, anchor);
             let inside = shell.inset(1.0, 1.0);
@@ -68,7 +68,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         }
     }
 
-    let p = app.palette;
+    let p = &app.palette;
     draw_card(frame, p, rect, 8.0, p.popup_bg);
     let basis = ui::text_basis(app.fonts.ui, app.metrics.ui);
     let parts = app
@@ -107,7 +107,7 @@ fn render_choices_card(
     parts: PickerParts,
     placeholder: &str,
 ) {
-    let p = app.palette;
+    let p = &app.palette;
     let ui_size = app.fonts.ui;
     let small = app.fonts.ui_small;
     let focused = app.focus == Focus::Picker;
@@ -298,7 +298,7 @@ fn render_calendar(
     popup: &PropertyPopup,
     parts: PickerParts,
 ) -> Vec<(Rect, PickerPart)> {
-    let p = app.palette;
+    let p = &app.palette;
     let area = parts.list.inset(8.0, CALENDAR_PAD);
     let (year, month) = popup.month;
     let selected_date = date_parts(app.overlays.picker.input.text().trim());

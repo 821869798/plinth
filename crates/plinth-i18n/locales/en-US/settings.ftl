@@ -212,8 +212,6 @@ settings-terminal-option-as-meta-none = None
 settings-font-not-installed = Font “{ $name }” is not installed
 settings-font-file-not-found = Font file “{ $name }” not found
 settings-font-unsupported = The glyph format of font “{ $name }” is not supported
-settings-theme-used-when-dark = This theme is used when the system appearance is dark
-settings-theme-used-when-light = This theme is used when the system appearance is light
 
 ## Theme names.
 
@@ -299,3 +297,16 @@ settings-experimental-agent-desc = Connect external agents and track AI content 
 settings-letter-spacing = Letter Spacing
 settings-letter-spacing-desc = Adjust the space between characters in formatted Markdown
 settings-letter-spacing-default = Default
+settings-themes-directory = Theme directory
+settings-themes-open = Open folder
+settings-theme-reload-failed = Could not reload theme: { $error }
+settings-theme-same-as-light = Same as light
+settings-themes-adaptive = Adaptive
+settings-theme-single-mode-desc = Choosing a light-only or dark-only theme switches the app to that appearance.
+settings-theme-examples = Get themes
+settings-theme-browse = Browse examples
+settings-install-theme = Install from file
+settings-theme-choose-file = Choose file…
+settings-theme-installed = Installed theme { $id }
+settings-theme-install-failed = Could not install theme: { $error }
+settings-theme-preview = Theme preview

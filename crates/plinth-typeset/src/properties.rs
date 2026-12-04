@@ -287,6 +287,7 @@ impl Cx<'_, '_> {
                     Item::Link {
                         rect: Rect::new(x, y, width, row_height),
                         url: format!("{PROPERTY}row:{index}").into(),
+                        underline: None,
                     },
                 );
             } else {
@@ -557,6 +558,7 @@ fn link(rect: Rect, url: impl Into<Arc<str>>, items: &mut Vec<Item>) {
         items.push(Item::Link {
             rect,
             url: url.into(),
+            underline: None,
         });
     }
 }

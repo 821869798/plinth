@@ -1,0 +1,65 @@
+schema_version = 1
+id = "plinth.han"
+name = "Han"
+version = "1.0.0"
+author = "Plinth"
+description = "暖白底配松绿强调色，面向中文长文阅读。"
+color_scheme = "light"
+
+[palette]
+frame = "#f0ede4"
+card = "#faf8f0"
+popup = "#fcfaf5"
+text = "#2c2a24"
+text_muted = "#605b50"
+accent = "#286454"
+
+[chrome]
+sidebar_bg = "#f5f1e7"
+
+[typography]
+body_font = ["PingFang SC", "Noto Sans CJK SC"]
+heading_font = ["Songti SC", "Noto Serif CJK SC"]
+emphasis_font = ["Kaiti SC", "Songti SC", "Noto Serif CJK SC"]
+font_size = 16
+line_height = 1.8
+paragraph_gap = 1.2
+content_width = 760
+
+[elements.headings]
+weight = 600
+line_height = 1.35
+
+[elements.h1]
+scale = 2.2
+rule = "double"
+rule_color = "$border"
+
+[elements.h2]
+scale = 1.6
+rule = "none"
+
+[elements.blockquote]
+style = "bar"
+bar_width = 2
+bar_color = "$accent"
+color = "$text_muted"
+indent = 24
+
+[elements.inline_code]
+color = "#a63735"
+radius = 4
+
+[elements.code_block]
+style = "outline"
+radius = 4
+
+[elements.table]
+style = "horizontal"
+header_bg = "#f0ede4"
+
+[elements.em]
+style = "font"
+
+[elements.link]
+underline = "always"

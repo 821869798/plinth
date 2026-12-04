@@ -3,6 +3,7 @@
 mod commands;
 mod identity;
 mod outline;
+mod theme;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -13,12 +14,18 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let wants_json = args.iter().any(|arg| arg == "--json");
 
-    match commands::run(&args) {
-        Ok(output) => {
+    let result = if let Some(rest) = theme::arguments(&args) {
+        theme::run(&rest, wants_json)
+    } else {
+        commands::run(&args).map(|output| (output, commands::ExitCode::Ok))
+    };
+
+    match result {
+        Ok((output, exit)) => {
             if !output.is_empty() {
                 let _ = std::io::stdout().write_all(output.as_bytes());
             }
-            ExitCode::from(commands::ExitCode::Ok as u8)
+            ExitCode::from(exit as u8)
         }
         Err(err) => {
             if wants_json {

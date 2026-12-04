@@ -2,8 +2,8 @@
 
 use super::*;
 
-pub(super) const fn hex(rgb: u32) -> Color {
-    Color::hex(rgb)
+pub(super) const fn hex(rgb: u32) -> Rgba {
+    Rgba::hex(rgb)
 }
 
 /// 「墨蓝」：深色主题，文件树和编辑区共用近黑的蓝灰底。
@@ -428,33 +428,61 @@ pub static MIST: Palette = Palette::build(Tokens {
 pub struct ThemeEntry {
     /// 配置文件中的主题 id（如 `plinth-night`）。
     pub id: &'static str,
+    /// 带官方命名空间的配置标识。
+    pub canonical_id: &'static str,
+    /// 主题的展示名称。
+    pub name: &'static str,
     /// 主题的配色。
     pub palette: &'static Palette,
 }
 
-const fn entry(id: &'static str, palette: &'static Palette) -> ThemeEntry {
-    ThemeEntry { id, palette }
+const fn entry(
+    id: &'static str,
+    canonical_id: &'static str,
+    name: &'static str,
+    palette: &'static Palette,
+) -> ThemeEntry {
+    ThemeEntry {
+        id,
+        canonical_id,
+        name,
+        palette,
+    }
 }
 
-/// 可选的浅色主题，第一个是默认的：Plinth 系列排在前面，为背景图设计的「幕」系列排在最后。
 /// 可选的浅色主题，第一个是默认的：Plinth 系列排在前面，其余按色彩和对比区分。
 pub static LIGHT_THEMES: [ThemeEntry; 6] = [
-    entry("plinth-day", &PLINTH_DAY),
-    entry("plinth-paper", &PLINTH_PAPER),
-    entry("sky", &LIGHT),
-    entry("paper", &PAPER),
-    entry("vermilion", &VERMILION),
-    entry("mist", &MIST),
+    entry("plinth-day", "plinth.day", "Plinth Day", &PLINTH_DAY),
+    entry(
+        "plinth-paper",
+        "plinth.plinth-paper",
+        "Plinth Paper",
+        &PLINTH_PAPER,
+    ),
+    entry("sky", "plinth.sky", "Sky", &LIGHT),
+    entry("paper", "plinth.paper", "Paper", &PAPER),
+    entry("vermilion", "plinth.vermilion", "Vermilion", &VERMILION),
+    entry("mist", "plinth.mist", "Mist", &MIST),
 ];
 
 /// 可选的深色主题，第一个是默认的：Plinth 系列排在前面，其余按色彩和对比区分。
 pub static DARK_THEMES: [ThemeEntry; 6] = [
-    entry("plinth-night", &PLINTH_NIGHT),
-    entry("plinth-slate", &PLINTH_SLATE),
-    entry("ink", &DARK),
-    entry("ember", &EMBER),
-    entry("midnight", &MIDNIGHT),
-    entry("dusk", &DUSK),
+    entry(
+        "plinth-night",
+        "plinth.night",
+        "Plinth Night",
+        &PLINTH_NIGHT,
+    ),
+    entry(
+        "plinth-slate",
+        "plinth.slate",
+        "Plinth Slate",
+        &PLINTH_SLATE,
+    ),
+    entry("ink", "plinth.ink", "Ink", &DARK),
+    entry("ember", "plinth.ember", "Ember", &EMBER),
+    entry("midnight", "plinth.midnight", "Midnight", &MIDNIGHT),
+    entry("dusk", "plinth.dusk", "Dusk", &DUSK),
 ];
 
 /// 深色（`dark`）或浅色主题的列表。
@@ -464,6 +492,10 @@ pub fn themes(dark: bool) -> &'static [ThemeEntry] {
 
 /// 名为 `id` 的深色（`dark`）或浅色主题在列表里的位置；没写或不认识时是默认的（0）。
 pub fn theme_index(dark: bool, id: Option<&str>) -> usize {
-    id.and_then(|id| themes(dark).iter().position(|t| t.id == id))
-        .unwrap_or(0)
+    id.and_then(|id| {
+        themes(dark)
+            .iter()
+            .position(|t| t.id == id || t.canonical_id == id)
+    })
+    .unwrap_or(0)
 }

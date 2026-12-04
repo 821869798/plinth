@@ -337,7 +337,7 @@ impl App {
         let view = SettingsView {
             page: self.settings.selected.page().unwrap_or_default(),
             query: self.settings.search.text(),
-            custom_font_size: self.config.markdown_custom_font_size == Some(true),
+            custom_font_size: self.custom_markdown_size(),
             terminal: self
                 .motion
                 .module_fx
@@ -378,7 +378,7 @@ impl App {
 
     /// 返回键盘上下移动经过的设置项：搜索时为搜索结果，否则为各页的全部设置项。
     fn settings_items(&self) -> Vec<Setting> {
-        let custom_font_size = self.config.markdown_custom_font_size == Some(true);
+        let custom_font_size = self.custom_markdown_size();
         let modules = self.settings_modules();
         if self.settings_searching() {
             Setting::found(self.settings.search.text(), custom_font_size, modules)
@@ -738,7 +738,7 @@ impl App {
             Setting::StatusBar => self.status_bar_shown(),
             Setting::SelectionToolbar => self.config.markdown_selection_toolbar != Some(false),
             Setting::MarkdownShortcuts => self.config.markdown_shortcuts != Some(false),
-            Setting::CustomFontSize => self.config.markdown_custom_font_size == Some(true),
+            Setting::CustomFontSize => self.custom_markdown_size(),
             Setting::HotExit => self.config.hot_exit != Some(false),
             Setting::ConfirmClose => self.config.confirm_close == Some(true),
             Setting::RestoreFolder => self.config.restore_folder != Some(false),
@@ -1324,39 +1324,60 @@ impl App {
         self.request_redraw();
     }
 
-    /// 选中深色（`dark`）或浅色主题列表里的第 `index` 个并记住。
-    ///
-    /// 外观固定为另一种时切过去，选中后立刻生效；跟随系统时只换该外观的主题，当前不是那种外观时
-    /// 在状态栏说明它何时生效。
-    ///
-    /// # Panics
-    ///
-    /// `index` 超出该外观主题列表的范围时 panic。
-    pub(super) fn set_named_theme(&mut self, dark: bool, index: usize) {
-        let id = crate::theme::themes(dark)[index].id.to_owned();
+    /// 应用主题。单模式主题立即切到对应外观，自适应主题使用当前外观模式。
+    pub(super) fn set_named_theme(&mut self, dark: bool, id: String, adaptive: bool) {
         if dark {
             self.config.dark_theme = Some(id);
         } else {
             self.config.light_theme = Some(id);
         }
-        let choice = match self.theme_choice {
-            ThemeChoice::Auto => ThemeChoice::Auto,
-            _ if dark => ThemeChoice::Dark,
-            _ => ThemeChoice::Light,
+        let choice = if adaptive {
+            self.theme_choice
+        } else if dark {
+            ThemeChoice::Dark
+        } else {
+            ThemeChoice::Light
         };
         if choice != self.theme_choice {
-            self.config.theme = Some(choice);
+            self.set_theme_choice(choice);
+        } else {
+            self.apply_theme(choice);
+            self.save_config();
         }
-        self.apply_theme(choice);
-        if self.palette.dark != dark {
-            self.flash(if dark {
-                t!("settings-theme-used-when-dark")
-            } else {
-                t!("settings-theme-used-when-light")
-            });
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn install_theme_file(&mut self, path: &std::path::Path) {
+        self.finish_theme_install(
+            crate::theme::registry::ensure_directory()
+                .map_err(|e| e.to_string())
+                .and_then(|root| crate::theme::install::local(path, &root)),
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn install_theme_example(&mut self, index: usize) {
+        if let Some(example) = crate::theme::install::EXAMPLES.get(index) {
+            self.finish_theme_install(
+                crate::theme::registry::ensure_directory()
+                    .map_err(|e| e.to_string())
+                    .and_then(|root| crate::theme::install::example(example, &root)),
+            );
         }
-        self.save_config();
-        self.request_redraw();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn finish_theme_install(&mut self, result: Result<String, String>) {
+        match result {
+            Ok(id) => {
+                self.reload_themes();
+                self.notify(NoticeKind::Done, t!("settings-theme-installed", id = id));
+            }
+            Err(error) => self.notify(
+                NoticeKind::Error,
+                t!("settings-theme-install-failed", error = error),
+            ),
+        }
     }
 
     /// 切换主题并记住选择。

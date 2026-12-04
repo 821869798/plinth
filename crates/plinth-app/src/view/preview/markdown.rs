@@ -24,6 +24,7 @@ mod selection;
 pub(crate) mod table;
 mod toolbar;
 mod viewer;
+pub(in crate::view) use viewer::draw_items;
 
 use caret::draw_live_caret;
 use line_numbers::{draw_source_numbers, number_room};
@@ -46,7 +47,7 @@ use decorations::{
 ///
 /// 排版结果和光标位置写回 `app.preview.markdown`，可点击范围记入 `app.hits`；需要读取的图片记进请求，下一帧再画。
 pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
-    let p = app.palette;
+    let p = &{ app.palette };
     frame.rect(area, p.editor_bg);
     app.preview.markdown.area = area;
     if app
@@ -71,7 +72,10 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     let _ = number_room(app, frame);
     let base = app.markdown_base_size();
     let (images_version, loaded) = app.preview.markdown.images.begin_layout();
+    let style = app.theme_variant().style;
+    let colors = plinth_typeset::Colors::from_theme(app.theme_variant());
     let key = Key {
+        theme_rev: app.theme_rev,
         width,
         base,
         line_height: app.markdown_line_height(),
@@ -159,7 +163,8 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
                 preedit: &preedit,
                 surface: p.editor_bg,
                 accent: p.accent,
-                colors: plinth_typeset::Colors::new(p.text, p.text_muted, p.accent, p.dark),
+                colors,
+                style: &style,
                 dark: p.dark,
                 token: &token,
                 images: app.preview.markdown.images.as_typeset_map(),
@@ -265,7 +270,8 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
                     preedit: &preedit,
                     surface: p.editor_bg,
                     accent: p.accent,
-                    colors: plinth_typeset::Colors::new(p.text, p.text_muted, p.accent, p.dark),
+                    colors,
+                    style: &style,
                     dark: p.dark,
                     token: &token,
                     images: app.preview.markdown.images.as_typeset_map(),
@@ -350,7 +356,8 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
                         preedit: &preedit,
                         surface: p.editor_bg,
                         accent: p.accent,
-                        colors: plinth_typeset::Colors::new(p.text, p.text_muted, p.accent, p.dark),
+                        colors,
+                        style: &style,
                         dark: p.dark,
                         token: &token,
                         images: app.preview.markdown.images.as_typeset_map(),
@@ -582,7 +589,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
             let hovered_property = (i == 0 && property_hover)
                 .then(|| {
                     shown.iter().find_map(|&index| {
-                        let Item::Link { rect, url } = &items[index as usize] else {
+                        let Item::Link { rect, url, .. } = &items[index as usize] else {
                             return None;
                         };
                         let index = url.strip_prefix(PROPERTY)?.strip_prefix("row:")?;
@@ -783,9 +790,18 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
                             app.hits.markdown_pictures.push((r, path.clone()));
                         }
                     }
-                    Item::Link { rect, url } => {
+                    Item::Link {
+                        rect,
+                        url,
+                        underline,
+                    } => {
                         let r = at(rect).intersect(area);
                         if r.w > 0.0 && r.h > 0.0 {
+                            if let Some((line, color)) = underline
+                                && r.contains(mouse.0, mouse.1)
+                            {
+                                frame.rect_clipped(at(line), *color, 0.0, area);
+                            }
                             if let Some(action) = url.strip_prefix(PROPERTY) {
                                 if let Some(index) = action.strip_prefix("row:") {
                                     if active_property == Some(index) {
@@ -1154,7 +1170,7 @@ fn draw_heading_badges(
     if badge_x < area.x + 2.0 {
         return;
     }
-    let p = app.palette;
+    let p = &{ app.palette };
     let label_size = (app.fonts.ui_small - 1.5).max(10.0);
     let fallback_offset = app.markdown_base_size() * 0.7;
     for (b, block) in parsed.blocks.iter().enumerate() {

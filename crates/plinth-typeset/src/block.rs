@@ -46,31 +46,40 @@ impl Cx<'_, '_> {
         out: &mut Out,
     ) -> Flow {
         let base = self.base;
-        let scale = [2.0, 1.5, 1.25, 1.0, 0.875, 0.85][(level as usize).clamp(1, 6) - 1];
-        let size = base * scale;
+        let index = usize::from(level).clamp(1, 6) - 1;
+        let heading = self.style.headings[index];
+        let size = base * heading.scale;
         let color = if level == 6 {
             self.colors.muted
         } else {
             env.color
         };
         let para = Para {
+            font: FontKind::Heading,
+            weight: heading.weight,
             size,
             bold: true,
-            color,
-            line: 1.25,
+            color: self.colors.elements.headings[index].unwrap_or(color),
+            line: heading.line_height,
             align: Align::None,
             keep_spaces,
         };
         out.anchors.push((slug(&inline.text), y));
         let mut flow = self.flow(inline, x, y, width, para, &mut out.items);
-        if level <= 2 {
-            let line_y = y + flow.height + size * 0.3;
+        let rules = match heading.rule {
+            plinth_theme::HeadingRule::None => 0,
+            plinth_theme::HeadingRule::Below => 1,
+            plinth_theme::HeadingRule::Double => 2,
+        };
+        for rule in 0..rules {
+            let gap = if rule == 0 { size * 0.3 } else { 2.0 };
+            let line_y = y + flow.height + gap;
             out.items.push(Item::Fill {
                 rect: Rect::new(x, line_y, width, 1.0),
-                color: self.colors.border,
+                color: self.colors.elements.heading_rules[index].unwrap_or(self.colors.border),
                 radius: 0.0,
             });
-            flow.height += size * 0.3 + 1.0;
+            flow.height += gap + 1.0;
         }
         flow
     }
@@ -89,31 +98,49 @@ impl Cx<'_, '_> {
     ) -> Flow {
         let base = self.base;
         let para = self.body_para(env);
-        let bar = (base * 0.25).round();
+        let bar = self
+            .style
+            .quote_bar_width
+            .unwrap_or_else(|| (base * 0.25).round());
+        let has_bar = alert.is_some() || self.style.quote != plinth_theme::QuoteStyle::Plain;
         let (bar_color, env, pad_x, pad_y) = match alert {
             Some(alert) => (
-                Colors::alert(self.dark, alert),
+                self.colors.alert(self.dark, alert),
                 env,
                 base * 0.75,
                 (base * 0.55).round(),
             ),
             None => (
-                self.colors.border,
+                self.colors.elements.quote_bar.unwrap_or(self.colors.border),
                 Env {
-                    color: self.colors.muted,
+                    color: self.colors.elements.quote_text.unwrap_or(self.colors.muted),
                     ..env
                 },
                 0.0,
                 0.0,
             ),
         };
-        let inner = x + bar + if alert.is_some() { base * 0.85 } else { base };
+        let inner = self.style.quote_indent.map_or_else(
+            || {
+                x + if has_bar { bar } else { 0.0 }
+                    + if alert.is_some() { base * 0.85 } else { base }
+            },
+            |indent| x + indent,
+        );
         let room = (width - (inner - x) - pad_x).max(1.0);
-        let bg_index = alert.map(|_| {
+        let background = self
+            .colors
+            .elements
+            .quote_bg
+            .unwrap_or_else(|| bar_color.alpha(if self.dark { 0.12 } else { 0.06 }));
+        let bg_index = (alert.is_some()
+            || self.style.quote == plinth_theme::QuoteStyle::Tinted
+            || self.colors.elements.quote_bg.is_some())
+        .then(|| {
             let idx = out.items.len();
             out.items.push(Item::Fill {
                 rect: Rect::default(),
-                color: bar_color.alpha(if self.dark { 0.12 } else { 0.06 }),
+                color: background,
                 radius: 4.0,
             });
             idx
@@ -150,15 +177,17 @@ impl Cx<'_, '_> {
         if let Some(idx) = bg_index {
             out.items[idx] = Item::Fill {
                 rect: Rect::new(x, y, width, height),
-                color: bar_color.alpha(if self.dark { 0.12 } else { 0.06 }),
+                color: background,
                 radius: 4.0,
             };
-            out.items.push(Item::Corners {
-                rect: Rect::new(x, y, bar, height),
-                color: bar_color,
-                radii: [4.0, 0.0, 0.0, 4.0],
-            });
-        } else {
+            if has_bar {
+                out.items.push(Item::Corners {
+                    rect: Rect::new(x, y, bar, height),
+                    color: bar_color,
+                    radii: [4.0, 0.0, 0.0, 4.0],
+                });
+            }
+        } else if has_bar {
             out.items.push(Item::Fill {
                 rect: Rect::new(x, y, bar, height),
                 color: bar_color,
@@ -252,6 +281,7 @@ impl Cx<'_, '_> {
         out.items.push(Item::Link {
             rect: Rect::new(x, y, width, flow.height),
             url: format!("{DETAILS}{id:x}").into(),
+            underline: None,
         });
         if !open {
             return flow;
@@ -267,6 +297,8 @@ impl Cx<'_, '_> {
     /// 返回正文段落的样式：正文字号、不加粗、颜色取自 `env`。
     pub(super) fn body_para(&self, env: Env) -> Para {
         Para {
+            font: FontKind::Body,
+            weight: None,
             size: self.base,
             bold: false,
             color: env.color,
@@ -725,7 +757,7 @@ impl LaidBlock {
             _ => None,
         });
         let links = self.items.iter().filter_map(|item| match item {
-            Item::Link { rect, url } => Some((Arc::clone(url), rect.y, rect.h)),
+            Item::Link { rect, url, .. } => Some((Arc::clone(url), rect.y, rect.h)),
             _ => None,
         });
         LaidBlock {
@@ -836,7 +868,7 @@ impl LaidBlock {
         let kept = self.shed.iter().flat_map(|shed| shed.links.iter());
         let kept = kept.map(|(u, y, h)| (&**u, *y, *h));
         let drawn = self.items.iter().filter_map(|item| match item {
-            Item::Link { rect, url } => Some((&**url, rect.y, rect.h)),
+            Item::Link { rect, url, .. } => Some((&**url, rect.y, rect.h)),
             _ => None,
         });
         let mut links = kept.chain(drawn);

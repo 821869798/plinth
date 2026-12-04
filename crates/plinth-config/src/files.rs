@@ -87,6 +87,11 @@ pub(crate) fn config_dir() -> Option<PathBuf> {
     portable_dir().or_else(user_config_dir)
 }
 
+/// 返回用户可安装主题的目录。
+pub fn themes_dir() -> Option<PathBuf> {
+    config_dir().map(|dir| dir.join("themes"))
+}
+
 /// 返回 plinth 的本机状态目录：便携版为便携数据目录（见 [`portable_dir`]），否则为用户目录中的状态
 /// 目录（[`user_state_dir`]）；无法确定用户目录时返回 `None`。
 pub(crate) fn state_dir() -> Option<PathBuf> {

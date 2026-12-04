@@ -26,7 +26,7 @@ pub(in crate::view) fn draw_top_bar(app: &mut App, frame: &mut Frame<'_>) {
 
 fn draw_workspace_history(app: &mut App, frame: &mut Frame<'_>) {
     let bar = app.layout.tabs;
-    let p = app.palette;
+    let p = &app.palette;
     let button_y = bar.y + (bar.h - BUTTON) / 2.0;
 
     // 单文档 / 主页模式下在顶栏右侧提供「+」新建标签页图标按钮；点击后立即切换到多标签栏。
@@ -145,7 +145,7 @@ pub(in crate::view) fn draw_window_controls(app: &App, frame: &mut Frame<'_>) {
     if app.layout.controls.w <= 0.0 {
         return;
     }
-    let p = app.palette;
+    let p = &app.palette;
     let window = app.layout.window;
     for (button, control) in app.window_control_rects() {
         let hovered = app.pointer.hover == Hover::WindowControl(control);
@@ -273,7 +273,7 @@ const TAB_LIST_GAP: f32 = 2.0;
 /// 放不下时可以横向滚动，被裁掉的一端渐隐，新建按钮和列出全部标签的「⌄」固定在右端。
 /// 同时更新 `app.tabs` 中的几何信息和各标签的命中区域。
 fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
-    let p = app.palette;
+    let p = &{ app.palette };
     let area = app.layout.tabs;
     let top = area.y + (area.h - TAB_HEIGHT) / 2.0;
     let button_y = area.y + (area.h - BUTTON) / 2.0;
@@ -507,7 +507,7 @@ fn draw_browser_button(app: &App, frame: &mut Frame<'_>) {
     if button.w <= 0.0 {
         return;
     }
-    let p = app.palette;
+    let p = &app.palette;
     let present = app.browser_page().is_some();
     let share = app.motion.module_fx.browser.share(present);
     let opacity = app.motion.module_fx.browser.opacity(present);
@@ -536,7 +536,7 @@ fn draw_preview_button(app: &mut App, frame: &mut Frame<'_>) {
     let Some(current) = app.motion.module_fx.preview_mode.filter(|_| group.w > 0.0) else {
         return;
     };
-    let p = app.palette;
+    let p = &app.palette;
     let share = app.motion.module_fx.preview.share(present);
     let opacity = app.motion.module_fx.preview.opacity(present);
     let segments = crate::layout::preview_segments(group);
@@ -568,7 +568,7 @@ fn draw_tab(
     label: &TabLabel,
     view: Rect,
 ) -> TabHit {
-    let p = app.palette;
+    let p = &app.palette;
     let doc = &app.editor.documents[index];
     let active = app.editor.active == Some(index);
     let hovered = matches!(app.pointer.hover, Hover::Tab(i, _) if i == index);

@@ -153,7 +153,7 @@ impl App {
     /// 主题变了：告诉辅助进程，程序再来问颜色时答新的。
     pub(crate) fn terminal_theme_changed(&mut self) {
         if let Some(client) = &self.terminal.client {
-            client.send(&ToHelper::Theme(theme_colors(self.palette)));
+            client.send(&ToHelper::Theme(theme_colors(&self.palette)));
         }
     }
 

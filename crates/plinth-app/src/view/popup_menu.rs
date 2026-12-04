@@ -45,6 +45,16 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         return;
     };
     let window = app.layout.window;
+    let theme_slot = app
+        .overlays
+        .context_menu
+        .as_ref()
+        .and_then(|menu| match menu.target {
+            crate::app::MenuTarget::LightTheme => Some(false),
+            crate::app::MenuTarget::DarkTheme => Some(true),
+            _ => None,
+        });
+
     for l in 0..popup.levels.len() {
         let (w, content) = measure(app, frame, &popup.levels[l].rows, row_base);
         let w = if l == 0 && workspace {
@@ -54,7 +64,9 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         } else {
             w
         };
-        let rect = if l == 0 {
+        let show_specimen = l == 0 && theme_slot.is_some() && window.w >= 490.0;
+        let specimen_width = if show_specimen { 250.0 } else { 0.0 };
+        let combined = if l == 0 {
             let anchor_y_offset = if popup.at_checked {
                 checked_offset(&popup.levels[0].rows).unwrap_or(0.0)
             } else if workspace && popup.at.1 > window.h * 0.5 {
@@ -64,7 +76,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             };
             crate::ui::place_at_point(
                 window,
-                (w, content),
+                (w + specimen_width, content),
                 crate::ui::PointPlacement {
                     point: popup.at,
                     margin: MARGIN,
@@ -92,6 +104,27 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
                 },
             )
         };
+        let rect = Rect::new(
+            combined.x + specimen_width,
+            combined.y,
+            combined.w - specimen_width,
+            combined.h,
+        );
+        if let Some(dark) = theme_slot.filter(|_| show_specimen) {
+            let target = app
+                .overlays
+                .context_menu
+                .as_ref()
+                .map(|menu| menu.entries.as_slice());
+            let sample = super::theme_specimen::candidate(app, &popup.levels[l], target, dark);
+            super::theme_specimen::draw(
+                app,
+                frame,
+                (combined.x, combined.y),
+                sample,
+                &mut popup.theme_specimen,
+            );
+        }
         let level = &mut popup.levels[l];
         level.rect = rect;
         level.content = content;
@@ -199,7 +232,7 @@ fn draw_level(
     workspace: bool,
     app_icon: Option<&plinth_preview::image::Pixels>,
 ) {
-    let p = app.palette;
+    let p = &app.palette;
     let card = level.rect;
     let clip = card.inset(0.0, POPUP_PAD);
     let icons = icon_column(&level.rows);

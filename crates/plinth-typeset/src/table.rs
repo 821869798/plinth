@@ -17,7 +17,7 @@ impl Cx<'_, '_> {
         out: &mut Out,
     ) -> Flow {
         // 表格的字号比正文小一级（正文 16 时为 14），表格内信息密度更高；内边距和行高随之缩放。
-        let base = (self.base * TABLE_TEXT).round();
+        let base = (self.base * self.style.table_scale).round();
         let first_item = out.items.len();
         let (pad_x, pad_y) = ((base * 0.8125).round(), (base * 0.5).round());
         let cols = rows
@@ -33,6 +33,8 @@ impl Cx<'_, '_> {
             };
         }
         let para = |header: bool, col: usize| Para {
+            font: FontKind::Body,
+            weight: None,
             size: base,
             bold: header,
             color: env.color,
@@ -51,6 +53,7 @@ impl Cx<'_, '_> {
         let widths = column_widths(&min, &max, width);
         let total: f32 = widths.iter().sum::<f32>() + 1.0;
         let record = record_patch
+            && self.style.table == plinth_theme::TableStyle::Grid
             && rows.len() >= block::HUGE_TABLE_ROWS
             && out.items.is_empty()
             && col_bounds.is_some();
@@ -116,20 +119,33 @@ impl Cx<'_, '_> {
                 radius: 0.0,
             });
         }
-        let mut col_x = x;
-        for w in &widths[..widths.len().saturating_sub(1)] {
-            col_x += w;
-            out.items.push(Item::Fill {
-                rect: Rect::new(col_x, y + 1.0, 1.0, (top - y - 1.0).max(0.0)),
-                color: self.colors.table_line,
-                radius: 0.0,
-            });
+        if self.style.table == plinth_theme::TableStyle::Grid {
+            let mut col_x = x;
+            for w in &widths[..widths.len().saturating_sub(1)] {
+                col_x += w;
+                out.items.push(Item::Fill {
+                    rect: Rect::new(col_x, y + 1.0, 1.0, (top - y - 1.0).max(0.0)),
+                    color: self.colors.table_line,
+                    radius: 0.0,
+                });
+            }
+            out.items.push(Item::path(
+                rounded_frame(
+                    Rect::new(x, y, total, top - y + 1.0),
+                    self.style.table_radius,
+                ),
+                1.0,
+                self.colors.table_frame,
+            ));
+        } else if self.style.table == plinth_theme::TableStyle::Horizontal {
+            for line_y in [y, top] {
+                out.items.push(Item::Fill {
+                    rect: Rect::new(x, line_y, total, 1.0),
+                    color: self.colors.table_frame,
+                    radius: 0.0,
+                });
+            }
         }
-        out.items.push(Item::path(
-            rounded_frame(Rect::new(x, y, total, top - y + 1.0), TABLE_RADIUS),
-            1.0,
-            self.colors.table_frame,
-        ));
         let col_aligns: Vec<Align> = (0..cols)
             .map(|c| aligns.get(c).copied().unwrap_or_default())
             .collect();
@@ -198,6 +214,8 @@ impl Cx<'_, '_> {
         out: &mut Vec<Item>,
     ) -> (f32, Option<f32>) {
         let para = |header: bool, col: usize| Para {
+            font: FontKind::Body,
+            weight: None,
             size: base,
             bold: header,
             color: env.color,
@@ -284,7 +302,16 @@ impl Cx<'_, '_> {
                 Item::Corners {
                     rect: Rect::new(x, top, total, row_h),
                     color: self.colors.table_head,
-                    radii: [TABLE_RADIUS, TABLE_RADIUS, 0.0, 0.0],
+                    radii: [self.style.table_radius, self.style.table_radius, 0.0, 0.0],
+                },
+            );
+        } else if self.style.table == plinth_theme::TableStyle::Striped && r % 2 == 1 {
+            out.insert(
+                start,
+                Item::Fill {
+                    rect: Rect::new(x, top, total, row_h),
+                    color: self.colors.table_head,
+                    radius: 0.0,
                 },
             );
         }

@@ -15,6 +15,7 @@ use crate::layout::{Setting, SettingsPage, SettingsPart, settings_thumb};
 const BOLD: Faux = Faux {
     bold: true,
     italic: false,
+    weight: None,
 };
 
 /// 绘制「连接 Agent」卡片页，并记录当前帧全部可点击区域。
@@ -62,7 +63,7 @@ fn draw_card(
     if card.rect.bottom() < clip.y || card.rect.y > clip.bottom() {
         return;
     }
-    let p = app.palette;
+    let p = &app.palette;
     frame.rect_clipped(card.rect, p.editor_bg, CARD_RADIUS, clip);
     let outline = icons::rounded_outline(
         card.rect.x,
@@ -158,7 +159,7 @@ fn draw_card(
 }
 
 fn draw_header_action(app: &App, frame: &mut Frame<'_>, action: &HeaderAction, clip: Rect) {
-    let p = app.palette;
+    let p = &app.palette;
     let hovered = action
         .part
         .is_some_and(|part| app.settings.hover == Some(part));
@@ -218,7 +219,7 @@ fn draw_header_action(app: &App, frame: &mut Frame<'_>, action: &HeaderAction, c
 }
 
 fn draw_snippet(app: &App, frame: &mut Frame<'_>, snippet: &SnippetBox, clip: Rect, copied: bool) {
-    let p = app.palette;
+    let p = &app.palette;
     let hovered = app.settings.hover == Some(SettingsPart::Action(snippet.setting));
     frame.rect_clipped(snippet.rect, p.group_bg, SNIPPET_RADIUS, clip);
     if hovered {

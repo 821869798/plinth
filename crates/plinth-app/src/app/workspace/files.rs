@@ -38,6 +38,9 @@ pub enum Pick {
     Open,
     /// 只能选择目录。
     OpenFolder,
+    /// 安装主题清单所在的本机主题包。
+    #[cfg(not(target_arch = "wasm32"))]
+    InstallTheme,
     /// 把文档另存为，参数为要保存的文档。
     SaveAs(DocumentId),
     /// 选择要加为附加目录的目录。
@@ -1100,6 +1103,8 @@ impl App {
                     .or_else(|| self.editor.root().map(Path::to_path_buf));
                 (String::new(), dir)
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            Pick::InstallTheme => (String::new(), None),
             Pick::Open | Pick::OpenFolder | Pick::AddFolder => (String::new(), None),
         };
 
@@ -1116,6 +1121,12 @@ impl App {
                     directories: true,
                     dir: None,
                     extensions: None,
+                },
+                Pick::InstallTheme => Panel::Open {
+                    files: true,
+                    directories: true,
+                    dir: None,
+                    extensions: Some(&["toml"]),
                 },
                 Pick::OpenFolder | Pick::AddFolder => Panel::Open {
                     files: false,
@@ -1170,6 +1181,13 @@ impl App {
                     };
                     (choose, t!("preview-slash-image"))
                 }
+                Pick::InstallTheme => (
+                    Choose::Open {
+                        directory: false,
+                        dir: None,
+                    },
+                    t!("settings-install-theme"),
+                ),
                 Pick::AttachFile(_) => {
                     let choose = Choose::Open {
                         directory: false,
@@ -1209,6 +1227,7 @@ impl App {
             let title = match &kind {
                 Pick::Open => t!("cmd-open-file"),
                 Pick::OpenFolder => t!("cmd-open-folder"),
+                Pick::InstallTheme => t!("settings-install-theme"),
                 Pick::AddFolder => t!("cmd-add-folder"),
                 Pick::SaveAs(_) => t!("cmd-save-as"),
                 Pick::InsertImage(_) => t!("preview-slash-image"),
@@ -1219,6 +1238,9 @@ impl App {
             if matches!(kind, Pick::InsertImage(_)) {
                 dialog = dialog.add_filter("Images", IMAGE_EXTENSIONS);
             }
+            if matches!(kind, Pick::InstallTheme) {
+                dialog = dialog.add_filter("TOML", &["toml"]);
+            }
             if let Some(window) = &self.window.handle {
                 dialog = dialog.set_parent(&**window);
             }
@@ -1228,7 +1250,10 @@ impl App {
             // 对话框有自己的消息循环，在后台线程上等待关闭，事件循环正常运行。
             std::thread::spawn(move || {
                 let path = match &kind {
-                    Pick::Open | Pick::InsertImage(_) | Pick::AttachFile(_) => dialog.pick_file(),
+                    Pick::Open
+                    | Pick::InstallTheme
+                    | Pick::InsertImage(_)
+                    | Pick::AttachFile(_) => dialog.pick_file(),
                     Pick::OpenFolder | Pick::AddFolder => dialog.pick_folder(),
                     Pick::SaveAs(_) => dialog.set_file_name(&name).save_file(),
                 };
@@ -1262,6 +1287,8 @@ impl App {
         // 取消或保存失败时放弃整个关闭。
         let continuation = match kind {
             Pick::SaveAs(_) => self.closing.continuation.take(),
+            #[cfg(not(target_arch = "wasm32"))]
+            Pick::InstallTheme => None,
             Pick::Open
             | Pick::OpenFolder
             | Pick::AddFolder
@@ -1277,6 +1304,8 @@ impl App {
                 self.note_opened_file(&path);
             }
             Pick::OpenFolder => self.open_path(&path),
+            #[cfg(not(target_arch = "wasm32"))]
+            Pick::InstallTheme => self.install_theme_file(&path),
             Pick::AddFolder => self.add_folder(&path),
             Pick::InsertImage(id) | Pick::AttachFile(id) => {
                 if self.editor.active().is_none_or(|d| d.id != id) {

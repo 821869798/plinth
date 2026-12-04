@@ -2,6 +2,8 @@
 
 use super::*;
 
+pub(crate) const SAME_AS_LIGHT: &str = "same-as-light";
+
 impl App {
     /// 返回界面缩放倍数（配置中的 `ui.zoom` 除以 100，未设置时为 1）。
     pub(crate) fn zoom(&self) -> f32 {
@@ -61,16 +63,40 @@ impl App {
     /// 返回配置中的代码字体、界面字体（固定系统默认）、正文字体和终端字体的列表；未配置时为空。
     ///
     /// 未配置时渲染层使用内置的系统字体路径表。终端字体与代码字体相同时同样为空，不重复加载。
-    pub(in crate::app) fn font_specs(&self) -> [Vec<FontSpec>; 4] {
+    pub(in crate::app) fn font_specs(&self) -> [Vec<FontSpec>; 6] {
+        self.font_specs_for_theme(&self.active_theme)
+    }
+
+    /// 由候选主题和用户显式设置取预览或应用所需的字体。
+    pub(crate) fn font_specs_for_theme(&self, theme: &plinth_theme::Theme) -> [Vec<FontSpec>; 6] {
+        let fonts = &theme.fonts;
+        let themed = |names: &[String], emphasis: bool| {
+            plinth_render::theme_font_specs(fonts, names, emphasis)
+        };
         let terminal = configured_fonts(&self.config.terminal_font);
-        let editor = configured_fonts(&self.config.editor_font);
+        let editor = if self.config.editor_font.is_some() {
+            configured_fonts(&self.config.editor_font)
+        } else {
+            themed(&fonts.mono, false)
+        };
         let terminal = if terminal == editor {
             Vec::new()
         } else {
             terminal
         };
-        let body = configured_fonts(&self.config.markdown_body_font);
-        [editor, Vec::new(), body, terminal]
+        let body = if self.config.markdown_body_font.is_some() {
+            configured_fonts(&self.config.markdown_body_font)
+        } else {
+            themed(&fonts.body, false)
+        };
+        [
+            editor,
+            Vec::new(),
+            body,
+            terminal,
+            themed(&fonts.heading, false),
+            themed(&fonts.emphasis, true),
+        ]
     }
 
     /// 返回全部文字的字重（固定为常规 400）。
@@ -78,13 +104,21 @@ impl App {
         Config::FONT_WEIGHT
     }
 
+    /// 返回是否启用了用户正文基准字号。
+    pub(crate) fn custom_markdown_size(&self) -> bool {
+        self.config
+            .markdown_custom_font_size
+            .unwrap_or(self.config.markdown_font_size.is_some())
+    }
+
     /// 返回 Markdown 编辑器正文基准字号（逻辑像素）。
     ///
     /// 开启「使用自定义字体大小」时直接取配置值（默认 16）；关闭时跟随主题默认比例。
     pub(crate) fn markdown_base_size(&self) -> f32 {
-        if self.config.markdown_custom_font_size == Some(true) {
+        if self.custom_markdown_size() {
             self.config
                 .markdown_font_size
+                .or(self.theme_variant().style.font_size)
                 .unwrap_or(Config::MARKDOWN_FONT_SIZE)
                 .clamp(
                     *Config::MARKDOWN_FONT_SIZE_RANGE.start(),
@@ -92,7 +126,9 @@ impl App {
                 )
                 .round()
         } else {
-            (self.fonts.code * crate::app::preview::markdown::laid::BASE_RATIO).round()
+            self.theme_variant().style.font_size.unwrap_or_else(|| {
+                (self.fonts.code * crate::app::preview::markdown::laid::BASE_RATIO).round()
+            })
         }
     }
 
@@ -100,13 +136,18 @@ impl App {
     pub(crate) fn markdown_line_height(&self) -> f32 {
         self.config
             .markdown_line_height
-            .unwrap_or(plinth_typeset::BODY_LINE)
+            .unwrap_or(self.theme_variant().style.line_height)
     }
 
     /// 返回 Markdown 编辑窗口正文最大宽度（逻辑像素）；未设置时兼容旧配置或使用主题默认。
     pub(crate) fn markdown_content_width(&self) -> f32 {
         if let Some(px) = self.config.markdown_content_width {
             return f32::from(px);
+        }
+        if self.config.markdown_text_width.is_none()
+            && let Some(width) = self.theme_variant().style.content_width
+        {
+            return width.into();
         }
         match self.config.markdown_text_width.unwrap_or_default() {
             plinth_config::TextWidth::Standard => crate::app::preview::markdown::laid::MAX_WIDTH,
@@ -119,7 +160,7 @@ impl App {
     pub(crate) fn markdown_paragraph_gap(&self) -> f32 {
         self.config
             .markdown_paragraph_spacing
-            .unwrap_or(plinth_typeset::PARAGRAPH_GAP)
+            .unwrap_or(self.theme_variant().style.paragraph_gap)
     }
 
     /// 设置 Markdown 行高并写回配置；`None` 表示自动（跟随主题）。
@@ -173,24 +214,140 @@ impl App {
         }
     }
 
-    /// 深色（`dark`）或浅色外观时用的主题在列表（[`crate::theme::themes`]）里的位置。
-    pub(crate) fn theme_slot(&self, dark: bool) -> usize {
-        let id = if dark {
-            &self.config.dark_theme
+    /// 返回为某个外观配置的主题 ID。
+    pub(crate) fn configured_theme(&self, dark: bool) -> Option<&str> {
+        if dark && self.dark_follows_light() {
+            self.config.light_theme.as_deref()
+        } else if dark {
+            self.config
+                .dark_theme
+                .as_deref()
+                .filter(|id| *id != SAME_AS_LIGHT)
         } else {
-            &self.config.light_theme
-        };
-        crate::theme::theme_index(dark, id.as_deref())
+            self.config.light_theme.as_deref()
+        }
     }
 
-    /// 深色（`dark`）或浅色外观时用的主题。
-    pub(crate) fn theme_palette(&self, dark: bool) -> &'static Palette {
-        crate::theme::themes(dark)[self.theme_slot(dark)].palette
+    /// 是否可让深色外观复用浅色外观所选主题的深色变体。
+    pub(crate) fn can_follow_light(&self) -> bool {
+        let theme = self
+            .themes
+            .select(self.config.light_theme.as_deref(), false);
+        theme.meta.scheme == plinth_theme::Scheme::Auto
+            || theme.meta.id == plinth_theme::LIGHT_THEMES[0].canonical_id
+    }
+
+    /// 深色外观是否沿用浅色主题。
+    pub(crate) fn dark_follows_light(&self) -> bool {
+        matches!(
+            self.config.dark_theme.as_deref(),
+            None | Some(SAME_AS_LIGHT)
+        ) && self.can_follow_light()
+    }
+
+    /// 固定外观时只有当前外观的主题选择器可操作。
+    pub(crate) fn theme_choice_enabled(&self, dark: bool) -> bool {
+        match self.theme_choice {
+            ThemeChoice::Auto => true,
+            ThemeChoice::Light => !dark,
+            ThemeChoice::Dark => dark,
+        }
+    }
+
+    /// 返回菜单索引对应的标识及名称。
+    pub(crate) fn theme_option(
+        &self,
+        dark: bool,
+        custom: bool,
+        index: usize,
+    ) -> Option<(&str, &str)> {
+        if custom {
+            self.themes
+                .options(dark)
+                .find(|(i, _)| *i == index)
+                .map(|(_, theme)| (theme.meta.id.as_str(), theme.meta.name.as_str()))
+        } else {
+            plinth_theme::themes(dark)
+                .get(index)
+                .map(|entry| (entry.canonical_id, entry.name))
+        }
+    }
+
+    /// 返回设置页中当前选择的主题名称。
+    pub(crate) fn theme_name(&self, dark: bool) -> String {
+        if dark && self.dark_follows_light() {
+            return plinth_i18n::t!("settings-theme-same-as-light").to_owned();
+        }
+        let theme = self.themes.select(self.configured_theme(dark), dark);
+        if theme.meta.id == plinth_theme::themes(dark)[0].canonical_id {
+            plinth_i18n::t!("settings-theme-default").to_owned()
+        } else {
+            theme.meta.name.clone()
+        }
+    }
+
+    /// 选择对应外观的配色和排版数据。
+    pub(in crate::app) fn select_theme(&mut self, dark: bool) {
+        let chosen = self.themes.select(self.configured_theme(dark), dark);
+        let Some(variant) = chosen.variant(dark) else {
+            return;
+        };
+        if self.palette.dark != dark || self.active_theme.as_ref() != chosen.as_ref() {
+            self.palette = Palette(variant.palette);
+            self.active_theme = chosen;
+            self.theme_rev = self.theme_rev.wrapping_add(1);
+            self.preview.markdown.memo = plinth_typeset::Memo::default();
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(in crate::app) fn reload_themes(&mut self) {
+        let errors = self.themes.reload();
+        for (_, error) in &errors {
+            eprintln!("{error}");
+        }
+        if let Some(id) = self.configured_theme(self.palette.dark)
+            && let Some((_, error)) = errors
+                .iter()
+                .find(|(failed, _)| failed.as_deref() == Some(id))
+        {
+            self.flash(plinth_i18n::t!(
+                "settings-theme-reload-failed",
+                error = error
+            ));
+            return;
+        }
+        let old_font_rev = self.font_rev;
+        self.set_theme(if self.palette.dark {
+            Theme::Dark
+        } else {
+            Theme::Light
+        });
+        // 字体文件可能在路径不变的情况下被替换。
+        if self.font_rev == old_font_rev
+            && !self.active_theme.fonts.assets.is_empty()
+            && let Err(error) = self.apply_fonts()
+        {
+            self.flash(error);
+        }
+    }
+
+    /// Markdown 元素样式。
+    pub(crate) fn theme_variant(&self) -> &plinth_theme::ThemeVariant {
+        self.active_theme
+            .variant(self.palette.dark)
+            .expect("active theme always has a matching variant")
     }
 
     /// 切到 `theme`：换成对应的主题，终端跟着换配色，并重新摆放标题栏按钮。
     pub(in crate::app) fn set_theme(&mut self, theme: Theme) {
-        self.palette = self.theme_palette(theme == Theme::Dark);
+        let previous = std::sync::Arc::clone(&self.active_theme);
+        self.select_theme(theme == Theme::Dark);
+        if previous.fonts != self.active_theme.fonts
+            && let Err(error) = self.apply_fonts()
+        {
+            self.flash(error);
+        }
         self.terminal_theme_changed();
 
         if let Some(renderer) = &mut self.frame.renderer {
@@ -207,13 +364,19 @@ impl App {
     ///
     /// 渲染层无法使用配置的字体时，返回面向用户的错误说明。
     pub(in crate::app) fn apply_fonts(&mut self) -> Result<(), String> {
-        let [mono, ui, body, terminal] = self.font_specs();
+        let [mono, ui, body, terminal, heading, emphasis] = self.font_specs();
+        let set = plinth_render::FontSet {
+            mono: &mono,
+            ui: &ui,
+            body: &body,
+            terminal: &terminal,
+            heading: &heading,
+            emphasis: &emphasis,
+        };
         let weight = self.font_weight();
 
         if let Some(renderer) = &mut self.frame.renderer
-            && renderer
-                .set_fonts(&mono, &ui, &body, &terminal, weight)
-                .is_err()
+            && renderer.set_fonts(set, weight).is_err()
         {
             return Err(plinth_i18n::t!("workspace-font-unusable").to_owned());
         }

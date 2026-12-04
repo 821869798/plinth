@@ -212,8 +212,6 @@ settings-terminal-option-as-meta-none = 无
 settings-font-not-installed = 未安装字体「{ $name }」
 settings-font-file-not-found = 未找到字体文件「{ $name }」
 settings-font-unsupported = 不支持字体「{ $name }」的字形格式
-settings-theme-used-when-dark = 系统使用深色外观时采用此主题
-settings-theme-used-when-light = 系统使用浅色外观时采用此主题
 
 ## 主题名称。
 
@@ -299,3 +297,16 @@ settings-experimental-agent-desc = 连接外部 Agent 并追踪 AI 内容归属
 settings-letter-spacing = 字间距
 settings-letter-spacing-desc = 调整排版视图中 Markdown 文字之间的距离
 settings-letter-spacing-default = 默认
+settings-themes-directory = 主题目录
+settings-themes-open = 打开目录
+settings-theme-reload-failed = 主题重载失败：{ $error }
+settings-theme-same-as-light = 与浅色相同
+settings-themes-adaptive = 随外观变化
+settings-theme-single-mode-desc = 选中仅支持浅色或深色的主题时，应用会切换到该外观。
+settings-theme-examples = 获取主题
+settings-theme-browse = 浏览示例
+settings-install-theme = 从本地安装
+settings-theme-choose-file = 选择文件…
+settings-theme-installed = 已安装主题 { $id }
+settings-theme-install-failed = 无法安装主题：{ $error }
+settings-theme-preview = 主题预览

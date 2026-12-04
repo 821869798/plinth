@@ -32,7 +32,7 @@ pub(super) fn draw_glyph_run(
     dimmed: &[(usize, usize, f32)],
     clip: Rect,
 ) -> usize {
-    let p = app.palette;
+    let p = &app.palette;
     let cell = app.metrics.cell;
     let mut cells = start;
     let mut token = tokens.partition_point(|t| t.end <= range.start);
@@ -196,7 +196,7 @@ pub(super) fn draw_glyphs_dimmed(
     dimmed: &[(usize, usize, f32)],
     clip: Rect,
 ) -> usize {
-    let p = app.palette;
+    let p = &app.palette;
     let cell = app.metrics.cell;
     let mut cells = 0;
     let mut token = 0;
@@ -262,7 +262,7 @@ pub(super) fn draw_columns(
         TokenKind::Number,
         TokenKind::Builtin,
     ];
-    let p = app.palette;
+    let p = &app.palette;
     let cell = app.metrics.cell;
     let mut joined = 0;
     for (col, &c) in chars.iter().enumerate() {

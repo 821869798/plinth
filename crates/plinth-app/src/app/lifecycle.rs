@@ -5,7 +5,7 @@
 use super::*;
 
 pub(super) mod alert;
-pub(super) mod appearance;
+pub(crate) mod appearance;
 pub(super) mod backup;
 pub(super) mod closing;
 pub(super) mod events;

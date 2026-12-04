@@ -240,7 +240,19 @@ impl App {
     /// 目标文档已不存在时不弹出。
     pub(in crate::app) fn open_context_menu(&mut self, target: MenuTarget, at: (f32, f32)) {
         let entries = match &target {
-            MenuTarget::LightTheme | MenuTarget::DarkTheme => theme_default_menu(),
+            MenuTarget::LightTheme | MenuTarget::DarkTheme => {
+                let dark = matches!(target, MenuTarget::DarkTheme);
+                if !self.theme_choice_enabled(dark) {
+                    return;
+                }
+                theme_menu(self, dark)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            MenuTarget::ThemeExamples => crate::theme::install::EXAMPLES
+                .iter()
+                .enumerate()
+                .map(|(i, _)| MenuEntry::Item(MenuCommand::ThemeExample(i), true))
+                .collect(),
             MenuTarget::BodyFont => body_font_menu(),
             MenuTarget::CodeFont => code_font_menu(self.config.editor_font.as_deref()),
             MenuTarget::LineHeight => line_height_menu(),
@@ -660,7 +672,11 @@ impl App {
 
         // 没有系统菜单（macOS 以外的平台，以及没有窗口的测试中）：在窗口里画出来，由应用自己
         // 处理悬停、点击和按键，打开期间菜单按钮保持按下的样子。
-        if workspace_menu || !cfg!(target_os = "macos") || self.window.handle.is_none() {
+        if workspace_menu
+            || matches!(control, Some(Setting::LightTheme | Setting::DarkTheme))
+            || !cfg!(target_os = "macos")
+            || self.window.handle.is_none()
+        {
             let mut rows = self.popup_rows(&entries, context, &mut 0);
             if workspace_menu {
                 rows.insert(
@@ -756,7 +772,7 @@ impl App {
                     tag: 0,
                     children: self.prepare_menu(items, context, numbered),
                 }),
-                MenuEntry::Separator => None,
+                MenuEntry::Heading(_) | MenuEntry::Separator => None,
             })
             .collect()
     }

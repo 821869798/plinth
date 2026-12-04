@@ -13,6 +13,8 @@ name = "plinth-cli"
 path = "src/main.rs"
 
 [dependencies]
+plinth-theme.workspace = true
+serde_json.workspace = true
 ignore.workspace = true
 plinth-config.workspace = true
 plinth-core.workspace = true

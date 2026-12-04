@@ -130,7 +130,17 @@ impl SettingsPage {
                 vec![
                     Section {
                         title: Some(t!("settings-section-theme")),
-                        items: vec![Setting::Theme, Setting::LightTheme, Setting::DarkTheme],
+                        items: vec![
+                            #[cfg(not(target_arch = "wasm32"))]
+                            Setting::ThemeExamples,
+                            #[cfg(not(target_arch = "wasm32"))]
+                            Setting::InstallTheme,
+                            #[cfg(not(target_arch = "wasm32"))]
+                            Setting::ThemesDirectory,
+                            Setting::Theme,
+                            Setting::LightTheme,
+                            Setting::DarkTheme,
+                        ],
                     },
                     Section {
                         title: Some(t!("settings-section-fonts")),
@@ -369,6 +379,15 @@ pub enum Setting {
     LightTheme,
     /// 深色外观时用的主题。
     DarkTheme,
+    /// 打开用户主题目录。
+    #[cfg(not(target_arch = "wasm32"))]
+    ThemesDirectory,
+    /// 获取可安装的示例主题。
+    #[cfg(not(target_arch = "wasm32"))]
+    ThemeExamples,
+    /// 从本机安装主题包。
+    #[cfg(not(target_arch = "wasm32"))]
+    InstallTheme,
     /// 正文字体（Markdown 正文）。
     BodyFont,
     /// 代码字体（Markdown 代码块、行内代码与源码）。
@@ -563,6 +582,12 @@ impl Setting {
             Setting::Theme => t!("settings-theme"),
             Setting::LightTheme => t!("settings-light-theme"),
             Setting::DarkTheme => t!("settings-dark-theme"),
+            #[cfg(not(target_arch = "wasm32"))]
+            Setting::ThemesDirectory => t!("settings-themes-directory"),
+            #[cfg(not(target_arch = "wasm32"))]
+            Setting::ThemeExamples => t!("settings-theme-examples"),
+            #[cfg(not(target_arch = "wasm32"))]
+            Setting::InstallTheme => t!("settings-install-theme"),
             Setting::BodyFont => t!("settings-body-font"),
             Setting::CodeFont => t!("settings-code-font"),
             Setting::CustomFontSize => t!("settings-custom-font-size"),
@@ -642,6 +667,7 @@ impl Setting {
             Setting::ImageName => Some(t!("settings-image-name-desc")),
             Setting::WorkspaceConfig => Some(t!("settings-workspace-config-path")),
             Setting::TerminalModule => Some(t!("settings-terminal-module-desc")),
+            Setting::DarkTheme => Some(t!("settings-theme-single-mode-desc")),
             Setting::ContentWidth => Some(t!("settings-content-width-desc")),
             Setting::LetterSpacing => Some(t!("settings-letter-spacing-desc")),
             Setting::AutoSave => Some(t!("settings-auto-save-desc")),
@@ -686,6 +712,17 @@ impl Setting {
             }
             _ => None,
         }
+    }
+
+    /// 是否属于主题管理操作条。
+    pub(crate) fn is_theme_action(self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return matches!(
+            self,
+            Setting::ThemeExamples | Setting::InstallTheme | Setting::ThemesDirectory
+        );
+        #[cfg(target_arch = "wasm32")]
+        false
     }
 
     /// 返回设置项右侧的控件种类。
@@ -755,6 +792,10 @@ impl Setting {
             | Setting::Repository
             | Setting::License
             | Setting::AgentInstallGuide => SettingControl::Link,
+            #[cfg(not(target_arch = "wasm32"))]
+            Setting::ThemesDirectory | Setting::ThemeExamples | Setting::InstallTheme => {
+                SettingControl::Button
+            }
             Setting::Updates
             | Setting::DefaultMarkdownApp
             | Setting::WorkspaceConfig
@@ -1172,8 +1213,29 @@ impl SettingsLayout {
                 headings.push((line, title));
                 y += SETTINGS_TITLE;
             }
-            let (in_group, below): (Vec<Setting>, Vec<Setting>) = section
+            let (theme_actions, items): (Vec<_>, Vec<_>) = section
                 .items
+                .into_iter()
+                .partition(|setting| !searching && setting.is_theme_action());
+            if !theme_actions.is_empty() {
+                let gap = 8.0;
+                let w = ((group_w - 2.0 * gap) / 3.0).clamp(0.0, 132.0);
+                for (index, setting) in theme_actions.into_iter().enumerate() {
+                    let button_x = if index == 2 {
+                        x + group_w - w
+                    } else {
+                        x + index as f32 * (w + gap)
+                    };
+                    let button = Rect::new(button_x, y, w, SETTINGS_CONTROL_H);
+                    rows.push(SettingRow {
+                        setting,
+                        row: button,
+                        control: button,
+                    });
+                }
+                y += SETTINGS_CONTROL_H + gap;
+            }
+            let (in_group, below): (Vec<Setting>, Vec<Setting>) = items
                 .into_iter()
                 .partition(|s| s.control() != SettingControl::Action);
 

@@ -299,6 +299,14 @@ fn settings_keyboard_walks_every_item_and_adjusts() {
 
     // 主题：← → 在三个选项之间切换，到头后不再变化。
     app.settings_show_page(SettingsPage::Appearance);
+    for action in [
+        Setting::ThemeExamples,
+        Setting::InstallTheme,
+        Setting::ThemesDirectory,
+    ] {
+        assert_eq!(app.settings.selected, action);
+        app.settings_move(true);
+    }
     assert_eq!(app.settings.selected, Setting::Theme);
     app.set_theme_choice(ThemeChoice::Auto);
     app.settings_step(true);
@@ -437,7 +445,10 @@ fn settings_pages_are_listed_on_the_left() {
                 .groups
                 .iter()
                 .any(|g| g.contains(row.row.x + 1.0, row.row.y + 1.0));
-            assert_eq!(in_group, row.setting.control() != SettingControl::Action);
+            assert_eq!(
+                in_group,
+                row.setting.control() != SettingControl::Action && !row.setting.is_theme_action()
+            );
             assert!(row.row.x >= layout.nav.right(), "设置项不压到分类栏上");
         }
         listed.extend(layout.rows.iter().map(|r| r.setting));

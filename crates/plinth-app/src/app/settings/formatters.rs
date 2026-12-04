@@ -54,6 +54,11 @@ impl App {
 
     /// 在 `setting` 所在行的下方弹出该设置项的菜单，或执行「连接 Agent」页中的复制/安装动作。
     pub(in crate::app) fn settings_open_menu(&mut self, setting: Setting) {
+        if matches!(setting, Setting::LightTheme | Setting::DarkTheme)
+            && !self.theme_choice_enabled(setting == Setting::DarkTheme)
+        {
+            return;
+        }
         let copy_and_mark = |app: &mut App, text: &str| {
             app.settings.selected = setting;
             app.set_clipboard(text.to_owned(), false);
@@ -61,6 +66,30 @@ impl App {
             app.flash_done(t!("settings-copied"));
         };
         match setting {
+            #[cfg(not(target_arch = "wasm32"))]
+            Setting::ThemesDirectory => {
+                self.settings.selected = setting;
+                let result = crate::theme::registry::ensure_directory()
+                    .and_then(|path| crate::system::open_with_default_app(&path));
+                if let Err(error) = result {
+                    self.flash(t!("settings-link-open-failed", error = error.to_string()));
+                }
+                return;
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Setting::InstallTheme => {
+                self.settings.selected = setting;
+                self.pick(Pick::InstallTheme);
+                return;
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Setting::ThemeExamples => {
+                if let Some(row) = self.settings_layout().row(setting).copied() {
+                    self.settings.selected = setting;
+                    self.open_context_menu(MenuTarget::ThemeExamples, menu_below(row.control));
+                }
+                return;
+            }
             Setting::AgentInstallSkill => {
                 copy_and_mark(self, "npx skills add Loosand/plinth");
                 return;

@@ -26,7 +26,7 @@ pub(super) fn draw(app: &App, frame: &mut Frame<'_>) -> Option<Rect> {
         return None;
     }
 
-    let p = app.palette;
+    let p = &app.palette;
     let small = app.fonts.ui_small;
     let summary = app.frame.perf_hud.summary(Instant::now());
     let last_ms = summary.last.total.as_secs_f32() * 1000.0;

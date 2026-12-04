@@ -31,7 +31,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         return;
     };
 
-    let p = app.palette;
+    let p = &app.palette;
     let window = app.layout.window;
     let max_w = DIALOG_W.min(window.w - 32.0).max(160.0);
     let min_w = MIN_W.min(max_w);
@@ -64,7 +64,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
 /// 构造提示框卡片的声明式界面树。
 fn build_card(app: &App, alert: &InAppAlert, min_w: f32, max_w: f32) -> Node<'static, AlertPart> {
-    let p = app.palette;
+    let p = &app.palette;
     let (size, small) = (app.fonts.ui, app.fonts.ui_small);
 
     let text_block = ui::vstack()

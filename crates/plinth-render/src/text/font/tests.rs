@@ -617,3 +617,40 @@ fn body_uses_its_own_font_or_falls_back_to_ui() {
     assert_ne!(glyph, 0);
     assert_eq!(custom.resolve(FontKind::Ui, 'a').0, UI);
 }
+
+#[test]
+fn theme_font_slots_load_local_files_and_fall_back() {
+    let family = "Example emphasis".to_owned();
+    let font = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../site/public/wasm/fonts/Inter-Regular.ttf");
+    let theme = plinth_theme::ThemeFonts {
+        assets: vec![plinth_theme::FontAsset {
+            family: family.clone(),
+            path: font,
+            weight: 400,
+            italic: false,
+        }],
+        ..plinth_theme::ThemeFonts::default()
+    };
+    let emphasis = crate::theme_font_specs(&theme, &[family], true);
+    let mut fonts = Fonts::load_set(
+        crate::FontSet {
+            emphasis: &emphasis,
+            ..crate::FontSet::default()
+        },
+        400,
+    )
+    .unwrap();
+    assert!(matches!(fonts.slots[EMPHASIS as usize], Slot::Pending(_)));
+    let (slot, glyph) = fonts.resolve(FontKind::BodyEmphasis, 'a');
+    assert_eq!(slot, EMPHASIS);
+    assert_ne!(glyph, 0);
+    assert!(!fonts.needs_oblique(FontKind::BodyEmphasis, slot, false));
+    assert_eq!(
+        fonts.resolve(FontKind::Heading, 'a'),
+        fonts.resolve(FontKind::Body, 'a')
+    );
+    let (fallback, _) = fonts.resolve(FontKind::BodyEmphasis, '中');
+    assert_ne!(fallback, EMPHASIS);
+    assert!(fonts.needs_oblique(FontKind::BodyEmphasis, fallback, false));
+}

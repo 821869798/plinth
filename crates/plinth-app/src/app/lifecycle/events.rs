@@ -142,9 +142,9 @@ impl ApplicationHandler<UserEvent> for App {
             Some(theme) => theme == Theme::Dark,
             None => window.theme() != Some(Theme::Light),
         };
-        self.palette = self.theme_palette(dark);
+        self.select_theme(dark);
 
-        let [mono, ui, body, terminal] = self.font_specs();
+        let [mono, ui, body, terminal, heading, emphasis] = self.font_specs();
 
         // 配置中的字体找不到或无法绘制时仍使用默认字体启动，并提示用户；否则手动修改配置时写错
         // 字体名，用户只能看到设置未生效而不知道原因。仅在配置了字体时才解析字体。
@@ -173,14 +173,20 @@ impl ApplicationHandler<UserEvent> for App {
         // 同一进程中新开的窗口复用来源窗口的字体和字形缓存，两者配置相同，无需重新加载。
         #[cfg(not(target_arch = "wasm32"))]
         let renderer = match self.opening.glyphs_from.take() {
-            Some(glyphs) => Renderer::with_glyphs(window.clone(), self.palette.frame_bg, glyphs),
-            None => Renderer::new(
+            Some(glyphs) if self.active_theme.fonts == plinth_theme::ThemeFonts::default() => {
+                Renderer::with_glyphs(window.clone(), self.palette.frame_bg, glyphs)
+            }
+            _ => Renderer::new(
                 window.clone(),
                 self.palette.frame_bg,
-                &mono,
-                &ui,
-                &body,
-                &terminal,
+                plinth_render::FontSet {
+                    mono: &mono,
+                    ui: &ui,
+                    body: &body,
+                    terminal: &terminal,
+                    heading: &heading,
+                    emphasis: &emphasis,
+                },
                 self.font_weight(),
             ),
         };
@@ -474,6 +480,8 @@ impl App {
             UserEvent::Searched => self.poll_global(),
             UserEvent::Definitions => self.poll_definitions(),
             UserEvent::FilesChanged => self.files_changed(),
+            #[cfg(not(target_arch = "wasm32"))]
+            UserEvent::ThemeFilesChanged => self.reload_themes(),
             #[cfg(target_os = "macos")]
             UserEvent::CloudRows => self.finished(UserEvent::CloudRows),
             done @ (UserEvent::Reread

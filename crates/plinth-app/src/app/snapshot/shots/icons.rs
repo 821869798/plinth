@@ -156,9 +156,9 @@ impl Counter {
     std::fs::write(&file, code).unwrap();
 
     for dark in [false, true] {
-        for theme in crate::theme::themes(dark) {
+        for theme in plinth_theme::themes(dark) {
             let mut app = app_with(&file, dark);
-            app.palette = theme.palette;
+            app.palette = Palette(*theme.palette);
             app.frame
                 .renderer
                 .as_mut()

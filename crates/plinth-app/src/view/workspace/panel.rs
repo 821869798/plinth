@@ -36,7 +36,7 @@ const COVER_FADE: f32 = 20.0;
 /// 名字和快捷键。有未提交的改动时「提交」那一段右上角是一个强调色的小圆点。
 /// 侧栏收起、动画途中超出侧栏的部分不绘制。
 pub(super) fn draw_view_tabs(app: &App, frame: &mut Frame<'_>) {
-    let p = app.palette;
+    let p = &app.palette;
     let clip = app.layout.sidebar;
     let tabs = app.sidebar_tabs();
     let (Some(first), Some(last)) = (tabs.first(), tabs.last()) else {
@@ -164,7 +164,7 @@ pub(super) fn draw_panel(app: &mut App, frame: &mut Frame<'_>) -> Option<Rect> {
             t!("workspace-search-scope-content")
         };
         let x = center(r).0 - frame.measure(FontKind::Ui, app.fonts.ui_small, label) / 2.0;
-        draw_button(frame, app.palette, r, app.layout.sidebar, hot, selected);
+        draw_button(frame, &app.palette, r, app.layout.sidebar, hot, selected);
         let color = if selected || hot {
             app.palette.text
         } else {
@@ -198,7 +198,7 @@ pub(super) fn draw_panel(app: &mut App, frame: &mut Frame<'_>) -> Option<Rect> {
 
 /// 绘制面板第一行右端的三个按钮（左边是共用的项目和分支）。
 fn draw_panel_header(app: &App, frame: &mut Frame<'_>, parts: &PanelParts) {
-    let p = app.palette;
+    let p = &app.palette;
     let header = parts.header;
 
     let has_results = !app.panels.global.engine.results.is_empty();
@@ -243,7 +243,7 @@ fn draw_panel_inputs(
     [query, replace, include, exclude]: &mut [TextField; 4],
     (query_wrap, replace_wrap): (AreaWrap, AreaWrap),
 ) -> Option<Rect> {
-    let p = app.palette;
+    let p = &app.palette;
     let g = &app.panels.global;
     let panel = app.panel_rect();
     let hovered = |button| app.pointer.hover == Hover::Panel(button);
@@ -443,7 +443,7 @@ fn draw_summary(app: &App, frame: &mut Frame<'_>, parts: &PanelParts) {
     if parts.summary.h <= 0.0 {
         return;
     }
-    let p = app.palette;
+    let p = &app.palette;
     let g = &app.panels.global;
     let engine = &g.engine;
     let row = parts.summary;
@@ -580,7 +580,7 @@ fn draw_results(app: &mut App, frame: &mut Frame<'_>, parts: &PanelParts) {
             });
         }
     } else if shared.notebook_sidebar() {
-        let p = shared.palette;
+        let p = &shared.palette;
         let selected_file = cx.selected.map(ResultRow::file);
         let hovered_file = match shared.pointer.hover {
             Hover::Result(i) | Hover::RowAction(i, _) => shared
@@ -687,7 +687,7 @@ fn draw_result_row(
     kind: ResultRow,
     row: Rect,
 ) {
-    let p = app.palette;
+    let p = &app.palette;
     let area = cx.area;
     let notebook = app.notebook_sidebar();
     let is_selected = cx.selected == Some(kind);
@@ -829,7 +829,7 @@ fn draw_file_row(
     f: usize,
     (end, moved): (&RowEnd, Option<(Option<Rect>, Rect)>),
 ) {
-    let p = app.palette;
+    let p = &app.palette;
     let file = &app.panels.global.engine.results[f];
     let Some(text) = file_text(app, f) else {
         return;
@@ -882,6 +882,7 @@ fn draw_file_row(
         let bold = Faux {
             bold: true,
             italic: false,
+            weight: None,
         };
         let ui_size = app.fonts.ui;
         let name_max = (badge_right - x).max(0.0);
@@ -1027,7 +1028,7 @@ fn draw_match_row(
     end: &RowEnd,
     replacing: bool,
 ) {
-    let p = app.palette;
+    let p = &app.palette;
     let found = &app.panels.global.engine.results[f].matches[m];
     let notebook = app.notebook_sidebar();
     let (x0, right, snippet_size) = if notebook {

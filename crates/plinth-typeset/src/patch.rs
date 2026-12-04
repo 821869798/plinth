@@ -16,8 +16,7 @@ use super::block::{
     list_item_content_hash, table_row_content_hash,
 };
 use super::{
-    Cx, Env, Item, LIST_GAP, LaidBlock, Out, Para, Raw, RawKind, TABLE_RADIUS, TABLE_TEXT, blanks,
-    is_fence, rounded_frame,
+    Cx, Env, Item, LIST_GAP, LaidBlock, Out, Para, Raw, RawKind, blanks, is_fence, rounded_frame,
 };
 
 /// 把新排出的项中的字符偏移统一加上 `char_offset`。
@@ -586,9 +585,11 @@ impl Cx<'_, '_> {
         };
         self.cell = Some(cell);
         let live = self.caret_cell();
-        let base = (self.base * TABLE_TEXT).round();
+        let base = (self.base * self.style.table_scale).round();
         let cols = p.widths.len();
         let para = |header: bool, col: usize| Para {
+            font: plinth_render::FontKind::Body,
+            weight: None,
             size: base,
             bold: header,
             color: env.color,
@@ -740,7 +741,10 @@ impl Cx<'_, '_> {
             }
             if let Some(frame_item) = laid.items.get_mut(frame_idx) {
                 *frame_item = Item::path(
-                    rounded_frame(Rect::new(0.0, 0.0, new_total, new_table_h), TABLE_RADIUS),
+                    rounded_frame(
+                        Rect::new(0.0, 0.0, new_total, new_table_h),
+                        self.style.table_radius,
+                    ),
                     1.0,
                     self.colors.table_frame,
                 );

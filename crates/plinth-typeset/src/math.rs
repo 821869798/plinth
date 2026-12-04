@@ -258,6 +258,7 @@ impl Math<'_, '_> {
         let faux = Faux {
             bold: matches!(font, Font::Bold | Font::BoldItalic) && shown == text,
             italic: false,
+            weight: None,
         };
         let frame = &mut *self.frame;
         let (mut w, mut asc, mut desc) = (0f32, 0f32, 0f32);

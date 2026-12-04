@@ -454,6 +454,11 @@ impl Frame<'_> {
         });
     }
 
+    /// 在量字前按需加载标题或强调字体。
+    pub fn prepare_font(&mut self, kind: FontKind) {
+        self.glyphs.fonts.prepare(kind);
+    }
+
     /// 返回字符 `c` 的墨迹在基线上方、下方的高度（逻辑像素，下方为正）。
     ///
     /// 空白等没有墨迹的字符返回 `None`。排版公式时据此确定根号、分数线、括号的高度。
@@ -470,7 +475,7 @@ impl Frame<'_> {
             glyph,
             size: (size * s * 4.0) as u32,
             subpixel: 0,
-            oblique: (kind.italic() || faux.italic) && !text::font::italic_slot(slot),
+            oblique: self.glyphs.fonts.needs_oblique(kind, slot, faux.italic),
             bold: faux_bold,
             dark: self.dark,
         };
@@ -846,7 +851,7 @@ impl Frame<'_> {
             subpixel,
             // 需要斜体但实际使用的字体不是斜体：字体没有可用的斜体，或斜体中没有该字符
             // （例如注释中的中文使用后备字体）时均做斜切，使同一行注释中的文字倾斜一致。
-            oblique: (kind.italic() || faux.italic) && !text::font::italic_slot(slot),
+            oblique: self.glyphs.fonts.needs_oblique(kind, slot, faux.italic),
             bold: faux_bold,
             dark: self.dark,
         };

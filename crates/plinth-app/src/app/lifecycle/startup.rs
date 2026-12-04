@@ -60,7 +60,12 @@ impl App {
             backup: backup::BackupState::default(),
             opened_terminal: None,
             one_off: Default::default(),
-            palette: DARK_THEMES[0].palette,
+            palette: Palette(*plinth_theme::DARK_THEMES[0].palette),
+            active_theme: std::sync::Arc::new(plinth_theme::Theme::builtin(
+                &plinth_theme::DARK_THEMES[0],
+            )),
+            theme_rev: 0,
+            themes: crate::theme::registry::ThemeRegistry::new(proxy.as_ref()),
             fonts,
             font_rev: 0,
             metrics: crate::app::lifecycle::TextMetrics {

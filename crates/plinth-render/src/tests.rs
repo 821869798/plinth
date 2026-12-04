@@ -86,6 +86,7 @@ fn faux_bold_is_heavier_and_wider() {
                 let faux = Faux {
                     bold,
                     italic: false,
+                    weight: None,
                 };
                 advance = frame.advance_faux(FontKind::Ui, faux, 30.0, c);
                 let text = c.to_string();
@@ -134,6 +135,7 @@ fn faux_bold_thickens_every_letter() {
                     let faux = Faux {
                         bold,
                         italic: false,
+                        weight: None,
                     };
                     let text = c.to_string();
                     let white = Color::hex(0xffffff);
@@ -418,7 +420,13 @@ fn font_weight_changes_the_ink_of_every_kind_of_font() {
         let mut renderer =
             Renderer::offscreen(60.0, 40.0, 1.0, Color::hex(0x000000), None, None).unwrap();
         renderer
-            .set_fonts(std::slice::from_ref(spec), &[], &[], &[], weight)
+            .set_fonts(
+                FontSet {
+                    mono: std::slice::from_ref(spec),
+                    ..FontSet::default()
+                },
+                weight,
+            )
             .unwrap();
         let mut advance = 0.0;
         renderer.draw(|frame| {

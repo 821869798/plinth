@@ -41,6 +41,7 @@ pub use editor::hint::NameHint;
 pub(crate) use editor::scrollbar::{ScrollArea, Scrollbars, ThumbLook};
 pub use editor::sticky::StickyRow;
 pub(crate) use editor::sticky::{place_sticky_rows, sticky_limit};
+pub(crate) use input::context_menu::MenuEntry;
 pub(crate) use input::context_menu::{
     CHECK_COLUMN, ICON_COLUMN, MenuIcon, POPUP_PAD, POPUP_TEXT_X, PopupLevel, PopupMenu, PopupRow,
     folder_rows,
@@ -120,6 +121,9 @@ use crate::view;
 /// 后台线程和系统回调（面板、菜单、提示框）送回事件循环的事件。
 #[derive(Debug)]
 pub enum UserEvent {
+    /// 用户主题目录有变化。
+    #[cfg(not(target_arch = "wasm32"))]
+    ThemeFilesChanged,
     /// 打开或另存为面板已关闭；取消时路径为 `None`。
     Picked(Pick, Option<PathBuf>),
     /// 全局搜索产生了新结果，或已搜索完成。
@@ -692,7 +696,13 @@ pub struct App {
 
     // 外观
     /// 当前主题的颜色。
-    pub palette: &'static Palette,
+    pub palette: Palette,
+    /// 当前已解析主题。
+    pub(crate) active_theme: std::sync::Arc<plinth_theme::Theme>,
+    /// 排版主题的修订号。
+    pub(crate) theme_rev: u64,
+    /// 当前可选择的主题。
+    pub(crate) themes: crate::theme::registry::ThemeRegistry,
     /// 界面字体和等宽字体的字体、字号。
     pub fonts: ViewFonts,
     /// 字体重载版本号，切换正文或代码字体时递增以失效排版缓存。

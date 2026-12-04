@@ -36,35 +36,14 @@ use present::Presenter;
 use text::font::Fonts;
 use text::glyphs::*;
 
-/// 颜色，非预乘的 sRGB 分量，范围 0–1。
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Color {
-    /// 红色分量，0–1。
-    pub r: f32,
-    /// 绿色分量，0–1。
-    pub g: f32,
-    /// 蓝色分量，0–1。
-    pub b: f32,
-    /// 不透明度，0（全透明）–1（不透明）。
-    pub a: f32,
+/// 渲染器使用的非预乘 sRGB 颜色。
+pub use plinth_theme::Rgba as Color;
+
+trait CanvasColor {
+    fn argb(self) -> u32;
 }
 
-impl Color {
-    /// 用 `0xRRGGBB` 形式的颜色值创建不透明颜色。
-    pub const fn hex(rgb: u32) -> Color {
-        Color {
-            r: ((rgb >> 16) & 0xff) as f32 / 255.0,
-            g: ((rgb >> 8) & 0xff) as f32 / 255.0,
-            b: (rgb & 0xff) as f32 / 255.0,
-            a: 1.0,
-        }
-    }
-
-    /// 返回颜色分量不变、不透明度为 `a` 的颜色。
-    pub const fn alpha(self, a: f32) -> Color {
-        Color { a, ..self }
-    }
-
+impl CanvasColor for Color {
     /// 返回 `0xAARRGGBB` 打包值；各分量先夹取到 0–1，再四舍五入到 0–255。
     fn argb(self) -> u32 {
         let c = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
@@ -248,6 +227,8 @@ pub struct Faux {
     pub bold: bool,
     /// 倾斜。
     pub italic: bool,
+    /// 显式字重，使用可变字体轴或字体模拟。
+    pub weight: Option<u16>,
 }
 
 /// 逻辑像素下的硬件光标浮层描述（仅 macOS 窗口呈现器消费）。
@@ -259,6 +240,23 @@ pub struct CaretOverlay {
     pub color: Color,
     /// 圆角半径（逻辑像素）。
     pub radius: f32,
+}
+
+/// 渲染字体槽位的候选列表。
+#[derive(Default)]
+pub struct FontSet<'a> {
+    /// 编辑器等宽字体。
+    pub mono: &'a [FontSpec],
+    /// 界面字体。
+    pub ui: &'a [FontSpec],
+    /// Markdown 正文字体。
+    pub body: &'a [FontSpec],
+    /// 终端字体。
+    pub terminal: &'a [FontSpec],
+    /// Markdown 标题字体。
+    pub heading: &'a [FontSpec],
+    /// Markdown 强调字体。
+    pub emphasis: &'a [FontSpec],
 }
 
 /// 渲染器：持有字体、字形缓存和呈现目标，负责整帧的绘制与呈现。
@@ -368,13 +366,10 @@ impl Renderer {
     pub fn new(
         window: Arc<Window>,
         background: Color,
-        mono: &[FontSpec],
-        ui: &[FontSpec],
-        body: &[FontSpec],
-        terminal: &[FontSpec],
+        set: FontSet<'_>,
         weight: u16,
     ) -> Result<Renderer, String> {
-        let fonts = Fonts::load(mono, ui, body, terminal, weight)?;
+        let fonts = Fonts::load_set(set, weight)?;
         Self::with_glyphs(window, background, SharedGlyphs(new_glyphs(fonts)))
     }
 
@@ -488,16 +483,13 @@ impl Renderer {
     /// # Errors
     ///
     /// 字体文件不存在、无法读取或格式不支持时返回错误描述，此时渲染器保持原字体不变。
-    pub fn set_fonts(
-        &mut self,
-        mono: &[FontSpec],
-        ui: &[FontSpec],
-        body: &[FontSpec],
-        terminal: &[FontSpec],
-        weight: u16,
-    ) -> Result<(), String> {
-        let fonts = Fonts::load(mono, ui, body, terminal, weight)?;
-        self.glyphs.borrow_mut().set_fonts(fonts);
+    pub fn set_fonts(&mut self, set: FontSet<'_>, weight: u16) -> Result<(), String> {
+        let fonts = Fonts::load_set(set, weight)?;
+        if let Some(cache) = Rc::get_mut(&mut self.glyphs) {
+            cache.get_mut().set_fonts(fonts);
+        } else {
+            self.glyphs = new_glyphs(fonts);
+        }
         Ok(())
     }
     /// 返回逻辑像素到物理像素的倍数：系统的缩放系数乘以界面缩放倍数。
@@ -859,3 +851,27 @@ fn new_glyphs(fonts: Fonts) -> Rc<RefCell<GlyphCache>> {
 
 #[cfg(test)]
 mod tests;
+
+/// 将主题字族列表转换为按声明顺序排列的字体候选。
+pub fn theme_font_specs(
+    fonts: &plinth_theme::ThemeFonts,
+    names: &[String],
+    emphasis: bool,
+) -> Vec<FontSpec> {
+    let mut specs = Vec::new();
+    for name in names {
+        let mut assets: Vec<_> = fonts
+            .assets
+            .iter()
+            .filter(|asset| &asset.family == name)
+            .collect();
+        assets.sort_by_key(|asset| (asset.italic != emphasis, asset.weight.abs_diff(400)));
+        specs.extend(
+            assets
+                .into_iter()
+                .map(|asset| FontSpec::Path(asset.path.clone())),
+        );
+        specs.push(FontSpec::Name(name.clone()));
+    }
+    specs
+}

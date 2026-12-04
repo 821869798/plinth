@@ -177,6 +177,8 @@ impl Para {
             v.to_bits().hash(h);
         }
         self.bold.hash(h);
+        self.font.hash(h);
+        self.weight.hash(h);
         self.align.hash(h);
         self.keep_spaces.hash(h);
     }

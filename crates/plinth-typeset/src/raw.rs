@@ -386,8 +386,8 @@ impl Cx<'_, '_> {
         }
         let (block, leaf) = (Arc::clone(&raw.block), raw.leaf.clone());
         let text = block.get(leaf.clone()).unwrap_or_default();
-        let size = self.base * 0.85;
-        let line_h = (size * 1.45).round();
+        let size = self.base * self.style.code_scale;
+        let line_h = (size * self.style.code_line_height).round();
         let m = self.frame.metrics(FontKind::Mono, size);
         let row = Row {
             room: width.max(size),
@@ -419,7 +419,7 @@ impl Cx<'_, '_> {
     /// 高度与排版后的分隔线相同，原文的一行在分隔线上下的外边距中垂直居中：光标移入、移出
     /// 分隔线时其下方的内容不移动，修改原文时仍可看出这是一条分隔线。
     pub(super) fn raw_rule(&mut self, x: f32, y: f32, width: f32, out: &mut Out) -> Flow {
-        let h = rule_height(self.base);
+        let h = self.style.hr_height;
         let flow = Flow {
             height: h,
             first_baseline: None,
@@ -431,12 +431,12 @@ impl Cx<'_, '_> {
         let text = block.get(leaf.clone()).unwrap_or_default();
         let line = text.split('\n').next().unwrap_or_default();
         let line = line.trim_end_matches('\r');
-        let size = self.base * 0.85;
+        let size = self.base * self.style.code_scale;
         let m = self.frame.metrics(FontKind::Mono, size);
         let row = Row {
             room: width.max(size),
             size,
-            line_h: (size * 1.45).round(),
+            line_h: (size * self.style.code_line_height).round(),
             ascent: m.ascent,
             descent: m.descent,
         };
@@ -513,12 +513,12 @@ impl Cx<'_, '_> {
         let text = block.get(leaf.clone()).unwrap_or_default();
         let text = &text[..text.trim_end().len()];
         let pad = self.base;
-        let size = self.base * 0.85;
+        let size = self.base * self.style.code_scale;
         let m = self.frame.metrics(FontKind::Mono, size);
         let row = Row {
             room: (width - pad * 2.0).max(size),
             size,
-            line_h: (size * 1.45).round(),
+            line_h: (size * self.style.code_line_height).round(),
             ascent: m.ascent,
             descent: m.descent,
         };
@@ -530,12 +530,14 @@ impl Cx<'_, '_> {
         out.items.push(Item::Fill {
             rect: Rect::new(x, y, width, 0.0),
             color: self.colors.code_block,
-            radius: 6.0,
+            radius: self.style.code_radius,
         });
         let (mut top, mut first_baseline) = (y + pad, None);
         let mut start = leaf.start;
         let count = text.split('\n').count();
         let record = record_patch
+            && self.style.code == plinth_theme::CodeStyle::Flat
+            && self.colors.elements.code_border.is_none()
             && fenced
             && !matches!(lang, "mermaid" | "latex")
             && count >= block::HUGE_CODE_LINES
@@ -613,7 +615,7 @@ impl Cx<'_, '_> {
         out.items[bg_at] = Item::Fill {
             rect,
             color: self.colors.code_block,
-            radius: 6.0,
+            radius: self.style.code_radius,
         };
         // 代码块在编辑时同样显示复制按钮，复制围栏之间的代码（直接按字节切片，避免拷贝整块行表）。
         let mut code_item = None;
@@ -626,6 +628,7 @@ impl Cx<'_, '_> {
                 diagram: false,
             });
         }
+        self.code_border(Rect::new(x, y, width, height), &mut out.items);
         if record {
             out.patch = Some(Box::new(block::PatchIndex::CodeBox(block::CodeBoxPatch {
                 lang: lang.into(),

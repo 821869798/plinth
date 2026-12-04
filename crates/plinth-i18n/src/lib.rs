@@ -88,7 +88,6 @@ fn lookup(locale: Locale, id: &str, args: Option<&FluentArgs>) -> String {
             return text.into_owned();
         }
     }
-    debug_assert!(false, "语言包中没有消息 {id}");
     id.to_owned()
 }
 

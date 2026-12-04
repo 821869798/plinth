@@ -40,6 +40,7 @@ pub enum ImageSlot {
 
 mod block;
 mod code;
+mod colors;
 mod diagram;
 mod inline;
 mod math;
@@ -51,6 +52,7 @@ mod table;
 
 use block::is_fence;
 pub use block::{LaidBlock, Scroller};
+pub use colors::Colors;
 pub use memo::Memo;
 pub use memo::key as memo_key;
 use raw::{LiveCell, RawState, blanks};
@@ -78,9 +80,6 @@ pub fn property_chip_colors(label: &str, dark: bool) -> (Color, Color) {
     }
 }
 
-/// 表格外框的圆角半径（逻辑像素），与代码块的圆角相近。
-const TABLE_RADIUS: f32 = 6.0;
-
 /// 返回沿 `rect` 内侧描一圈、圆角半径为 `radius` 的外框的线段和圆弧：线宽 1 时恰好落在 `rect` 的
 /// 最外一圈像素上。
 fn rounded_frame(rect: Rect, radius: f32) -> Vec<Stroke> {
@@ -99,9 +98,6 @@ fn rounded_frame(rect: Rect, radius: f32) -> Vec<Stroke> {
         Stroke::Arc(l + k, b - k, k, FRAC_PI_2, PI),
     ]
 }
-
-/// 表格文字与正文字号之比：表格比正文小一级。
-const TABLE_TEXT: f32 = 0.875;
 
 /// 可横向滚动的表格下方为滚动条留出的高度（逻辑像素）。
 pub const SCROLL_BAR_ROOM: f32 = 10.0;
@@ -312,9 +308,14 @@ impl Item {
                 path: path.clone(),
                 at: at.map(|(c, s)| (c + dc, s)),
             },
-            Item::Link { rect: r, url } => Item::Link {
+            Item::Link {
+                rect: r,
+                url,
+                underline,
+            } => Item::Link {
                 rect: rect(r),
                 url: Arc::clone(url),
+                underline: underline.map(|(line, color)| (rect(&line), color)),
             },
             Item::Spot { rect: r, at } => Item::Spot {
                 rect: rect(r),
@@ -519,12 +520,14 @@ pub enum Item {
         /// 点击图片时光标移到该位置；图片在块文字中不占字符。
         at: Option<(usize, u32)>,
     },
-    /// 链接能点的范围，不画。
+    /// 链接能点的范围与可选的悬停下划线。
     Link {
         /// 范围。
         rect: Rect,
         /// 链接的地址。
         url: Arc<str>,
+        /// 悬停时在行内绘制的下划线。
+        underline: Option<(Rect, Color)>,
     },
     /// 点击时光标移到原文 `at` 处的范围，不画：单独成行的公式中没有可定位的文字。
     ///
@@ -634,64 +637,10 @@ impl Item {
     }
 }
 
-/// 排版用到的颜色，由配色推出来，换主题时跟着变。
-///
-/// 边框、底色都是正文色的低不透明度值：深色主题取 20%/12%/5%/6%，浅色主题取
-/// 13%/6%/3%/3%。
-#[derive(Clone, Copy)]
-pub struct Colors {
-    /// 正文和标题的颜色。
-    pub text: Color,
-    /// 次要颜色，六级标题、引用正文、提示块的说明用。
-    pub muted: Color,
-    /// 链接颜色，取配色的强调色。
-    link: Color,
-    /// 边框、分隔线、表格线的颜色。
-    border: Color,
-    /// 行内代码的底色。
-    code_inline: Color,
-    /// 代码块的底色，编辑时显示原文的代码框同样使用。
-    code_block: Color,
-    /// 表格表头的底色。
-    table_head: Color,
-    /// 表格外框的颜色：比分隔线（`border`）淡，表格不显得沉重。
-    table_frame: Color,
-    /// 表格行之间横线的颜色：比外框更淡。
-    table_line: Color,
-}
-
-impl Colors {
-    /// 由正文色 `text`、次要色 `muted`、强调色 `accent` 推出排版用的颜色；`dark` 为深色主题，
-    /// 深色、浅色主题各取一组不透明度。
-    pub fn new(text: Color, muted: Color, accent: Color, dark: bool) -> Colors {
-        Colors {
-            text,
-            muted,
-            link: accent,
-            border: text.alpha(if dark { 0.2 } else { 0.13 }),
-            code_inline: text.alpha(if dark { 0.12 } else { 0.06 }),
-            code_block: text.alpha(if dark { 0.05 } else { 0.03 }),
-            table_head: text.alpha(if dark { 0.06 } else { 0.03 }),
-            table_frame: text.alpha(if dark { 0.14 } else { 0.10 }),
-            table_line: text.alpha(if dark { 0.09 } else { 0.06 }),
-        }
-    }
-
-    /// 提示块（`[!NOTE]` 这类）的竖条和标题颜色，按种类区分。
-    fn alert(dark: bool, alert: Alert) -> Color {
-        let (light, night) = match alert {
-            Alert::Note => (0x0969da, 0x4493f8),
-            Alert::Tip => (0x1a7f37, 0x3fb950),
-            Alert::Important => (0x8250df, 0xab7df8),
-            Alert::Warning => (0x9a6700, 0xd29922),
-            Alert::Caution => (0xd1242f, 0xf85149),
-        };
-        Color::hex(if dark { night } else { light })
-    }
-}
-
 /// 排版时的上下文。
 pub struct Cx<'a, 'f> {
+    /// 已解析的排版参数。
+    pub style: &'a plinth_theme::TypesetStyle,
     /// 量字宽、画图用的绘制上下文。
     pub frame: &'a mut Frame<'f>,
     /// 正文字号（逻辑像素），标题、代码按它缩放。
@@ -756,6 +705,8 @@ pub struct Env {
 /// 一段行内文字的样式。
 #[derive(Clone, Copy)]
 struct Para {
+    font: FontKind,
+    weight: Option<u16>,
     /// 字号（逻辑像素）。
     size: f32,
     /// 是否加粗（行内代码不加粗）。
@@ -808,8 +759,13 @@ impl Cx<'_, '_> {
         let mut first_baseline = None;
         let mut below: Option<f32> = None;
         for block in blocks {
-            let (margin_top, margin_bottom) =
-                margins_with(block, self.base, self.paragraph_gap, env.depth > 0);
+            let (margin_top, margin_bottom) = themed_margins(
+                block,
+                self.base,
+                self.paragraph_gap,
+                env.depth > 0,
+                self.style,
+            );
             if let Some(below) = below {
                 top += below.max(margin_top);
             }
@@ -840,8 +796,13 @@ impl Cx<'_, '_> {
         let mut first_baseline = None;
         let mut below: Option<f32> = None;
         for block in blocks {
-            let (margin_top, margin_bottom) =
-                margins_with(block, self.base, self.paragraph_gap, env.depth > 0);
+            let (margin_top, margin_bottom) = themed_margins(
+                block,
+                self.base,
+                self.paragraph_gap,
+                env.depth > 0,
+                self.style,
+            );
             if let Some(below) = below {
                 top += below.max(margin_top);
             }
@@ -946,15 +907,15 @@ impl Cx<'_, '_> {
             }
             Block::Math(tex, source) => self.math_block(tex, *source, x, y, width, env, out),
             Block::Rule(at) => {
-                let h = rule_height(base);
+                let h = self.style.hr_height;
                 out.items.push(Item::Fill {
                     rect: Rect::new(x, y, width, h),
-                    color: self.colors.border,
+                    color: self.colors.elements.hr.unwrap_or(self.colors.border),
                     radius: 0.0,
                 });
                 // 分隔线上没有文字：点击分隔线及其上下各半个外边距时，光标移到它的原文处。
                 if let Some(at) = at.and_then(|a| u32::try_from(a).ok()) {
-                    let reach = base * 0.75;
+                    let reach = base * self.style.hr_margin.unwrap_or(1.5) / 2.0;
                     out.items.push(Item::Spot {
                         rect: Rect::new(x, y - reach, width, h + reach * 2.0),
                         at: (self.chars, at),
@@ -1345,15 +1306,10 @@ pub struct Out {
 }
 
 /// Vertical rhythm shared by prose, editable blank lines and empty lists.
-pub const BODY_LINE: f32 = 1.5;
+pub const BODY_LINE: f32 = plinth_theme::TypesetStyle::BUILTIN.line_height;
 /// 默认段落间距（em）。
-pub const PARAGRAPH_GAP: f32 = 1.0;
+pub const PARAGRAPH_GAP: f32 = plinth_theme::TypesetStyle::BUILTIN.paragraph_gap;
 const LIST_GAP: f32 = 0.25;
-
-/// 分隔线的粗细（逻辑像素）：略粗于 1px 的一级/二级标题底线。
-fn rule_height(_base: f32) -> f32 {
-    2.0
-}
 
 /// Height of an extra source blank row in the editable Markdown view.
 /// Filling the middle of four line endings with text replaces two extra rows
@@ -1376,12 +1332,38 @@ pub fn margins(block: &Block, base: f32, tight: bool) -> (f32, f32) {
 
 /// 同 [`margins`]，使用自定义的段落间距（em）。
 pub fn margins_with(block: &Block, base: f32, paragraph_gap: f32, tight: bool) -> (f32, f32) {
+    themed_margins(
+        block,
+        base,
+        paragraph_gap,
+        tight,
+        &plinth_theme::TypesetStyle::BUILTIN,
+    )
+}
+
+/// 使用已解析主题计算块的上下外边距。
+pub fn themed_margins(
+    block: &Block,
+    base: f32,
+    paragraph_gap: f32,
+    tight: bool,
+    style: &plinth_theme::TypesetStyle,
+) -> (f32, f32) {
     match block {
         // 项里的文字之后接嵌套的列表时，间距与相邻两项之间相同（见 [`LIST_GAP`]）。
         Block::List(..) if tight => (base * LIST_GAP, 0.0),
         Block::Paragraph(_) => (0.0, if tight { 0.0 } else { base * paragraph_gap }),
-        Block::Heading(..) => (base * 1.5, base * paragraph_gap),
-        Block::Rule(_) => (base * 1.5, base * 1.5),
+        Block::Heading(level, ..) => {
+            let heading = style.headings[usize::from(*level).clamp(1, 6) - 1];
+            (
+                base * heading.margin_top.unwrap_or(1.5),
+                base * heading.margin_bottom.unwrap_or(paragraph_gap),
+            )
+        }
+        Block::Rule(_) => {
+            let margin = base * style.hr_margin.unwrap_or(1.5);
+            (margin, margin)
+        }
         Block::Footnote(..) => (0.0, base * 0.5),
         _ => (0.0, base),
     }

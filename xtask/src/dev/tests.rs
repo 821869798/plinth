@@ -48,12 +48,16 @@ fn workspace_dependencies_follow_the_layers() {
     let members = members(&root()).unwrap();
     assert_eq!(layer_violations(&members), Vec::<String>::new());
     // 未登记的依赖会被报告。
-    let extra = [member(
-        "plinth-core",
-        "crates/plinth-core",
-        &["plinth-render"],
-    )];
-    assert_eq!(layer_violations(&extra), ["plinth-core → plinth-render"]);
+    let extra = ["plinth-core", "plinth-theme", "plinth-cli"]
+        .map(|name| member(name, &format!("crates/{name}"), &["plinth-render"]));
+    assert_eq!(
+        layer_violations(&extra),
+        [
+            "plinth-core → plinth-render",
+            "plinth-theme → plinth-render",
+            "plinth-cli → plinth-render"
+        ]
+    );
 }
 
 #[test]

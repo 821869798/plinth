@@ -9,6 +9,7 @@ repository.workspace = true
 homepage.workspace = true
 
 [dependencies]
+plinth-theme.workspace = true
 plinth-emoji.workspace = true
 winit.workspace = true
 swash.workspace = true

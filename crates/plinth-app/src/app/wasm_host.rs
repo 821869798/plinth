@@ -56,7 +56,7 @@ impl WebApp {
 
         let editor = Editor::default();
         let mut app = App::new(editor, None, Bench::from_env(), config);
-        app.palette = app.theme_palette(dark);
+        app.select_theme(dark);
         app.window.focused = true;
 
         let w = width.max(320) as f32;

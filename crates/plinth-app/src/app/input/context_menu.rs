@@ -200,6 +200,17 @@ pub enum MenuCommand {
     TextWidth(usize),
     /// 设置外观页中浅色/深色主题菜单的「默认」。
     ThemeDefault,
+    /// 深色外观沿用浅色主题。
+    ThemeFollowLight,
+    /// 安装一套随应用提供的示例主题。
+    #[cfg(not(target_arch = "wasm32"))]
+    ThemeExample(usize),
+    /// 主题列表中的内置或自定义主题。
+    NamedTheme {
+        dark: bool,
+        custom: bool,
+        index: usize,
+    },
     /// 设置外观页中「正文字体」菜单的「自动（跟随主题）」。
     BodyFontDefault,
     /// 设置外观页中「正文字体」菜单的一项，参数为 [`plinth_render::installed_fonts`] 中的序号。
@@ -445,6 +456,10 @@ impl MenuCommand {
                 .map_or("", |&choice| crate::layout::auto_save_label(choice)),
             MenuCommand::FontDefault => t!("settings-font-default"),
             MenuCommand::ThemeDefault => t!("settings-theme-default"),
+            MenuCommand::ThemeFollowLight => t!("settings-theme-same-as-light"),
+            #[cfg(not(target_arch = "wasm32"))]
+            MenuCommand::ThemeExample(_) => "",
+            MenuCommand::NamedTheme { .. } => "",
             MenuCommand::BodyFontDefault
             | MenuCommand::CodeFontDefault
             | MenuCommand::LineHeight(None)
@@ -646,6 +661,9 @@ pub enum MenuTarget {
     OpenFolderMode,
     /// 设置外观页中的「浅色主题」。
     LightTheme,
+    /// 浏览可以安装的示例主题。
+    #[cfg(not(target_arch = "wasm32"))]
+    ThemeExamples,
     /// 设置外观页中的「深色主题」。
     DarkTheme,
     /// 设置外观页中的「正文字体」。
@@ -703,6 +721,8 @@ pub enum MenuTarget {
 /// 菜单中的一行：一条命令（带是否可用），分隔线，或悬停时展开的子菜单。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MenuEntry {
+    /// 分组标题。
+    Heading(String),
     /// 一条命令，布尔值表示是否可用。
     Item(MenuCommand, bool),
     /// 按住 `⌥` 时代替前一项显示的命令（系统菜单的备选项），布尔值表示是否可用。
@@ -735,7 +755,7 @@ impl MenuEntry {
                             return Some(command);
                         }
                     }
-                    MenuEntry::Separator => {}
+                    MenuEntry::Heading(_) | MenuEntry::Separator => {}
                 }
             }
             None
@@ -750,7 +770,7 @@ impl MenuEntry {
                 *c == command && *enabled
             }
             MenuEntry::Submenu(_, items) => MenuEntry::offers(items, command),
-            MenuEntry::Separator => false,
+            MenuEntry::Heading(_) | MenuEntry::Separator => false,
         })
     }
 }

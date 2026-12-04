@@ -222,6 +222,7 @@ pub(super) fn draw_decoration_widgets(
             let faux = plinth_render::Faux {
                 bold: false,
                 italic: style.italic,
+                weight: None,
             };
             if let Some(bg) = style.background {
                 let w = frame.measure_faux(FontKind::Ui, faux, base, text);

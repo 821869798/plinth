@@ -36,11 +36,15 @@ pub enum FontKind {
     Terminal,
     /// 终端字体的斜体；没有单独设置终端字体时即 [`FontKind::MonoItalic`]。
     TerminalItalic,
+    /// 标题专用字体，未配置时使用正文。
+    Heading,
+    /// 强调用字族，缺字时使用正文字体并斜切。
+    BodyEmphasis,
 }
 
 impl FontKind {
     /// 字体种类的个数。
-    const COUNT: usize = 7;
+    const COUNT: usize = 9;
 
     /// 是否为斜体：要斜体的字落到正体字体上时斜切。
     pub(crate) fn italic(self) -> bool {
@@ -100,7 +104,9 @@ const TERMINAL: u8 = 5;
 /// 终端字体的斜体所在的槽位。
 const TERMINAL_ITALIC: u8 = 6;
 /// 第一个后备字体的槽位。
-const FALLBACK: u8 = 7;
+const HEADING: u8 = 7;
+const EMPHASIS: u8 = 8;
+const FALLBACK: u8 = 9;
 
 /// 一项字体设置中最多使用的字体数（个）：槽位编号是 `u8`，三项设置的列表与平台后备字体合计
 /// 不能超过 256 个槽位；常见的写法只有两三个字体。
@@ -139,7 +145,9 @@ pub(crate) struct Fonts {
     /// 彩色 emoji 字体所在的后备槽位；默认按 emoji 显示的字符先在这里找。
     emoji: u8,
     /// 等宽字体、界面字体、正文字体和终端字体的列表中写在主字体之后的字体所在的槽位范围，依次尝试。
-    listed: [Range<u8>; 4],
+    listed: [Range<u8>; 6],
+    emphasis_slots: Range<u8>,
+    weighted: FastMap<(u8, u16), u8>,
 }
 
 impl Fonts {
@@ -163,9 +171,30 @@ impl Fonts {
         terminal: &[FontSpec],
         weight: u16,
     ) -> Result<Fonts, String> {
+        Self::load_set(
+            crate::FontSet {
+                mono,
+                ui,
+                body,
+                terminal,
+                ..crate::FontSet::default()
+            },
+            weight,
+        )
+    }
+
+    pub(crate) fn load_set(set: crate::FontSet<'_>, weight: u16) -> Result<Fonts, String> {
+        let crate::FontSet {
+            mono,
+            ui,
+            body,
+            terminal,
+            heading,
+            emphasis,
+        } = set;
         let shift = weight.clamp(WEIGHT_MIN, WEIGHT_MAX) as i16 - REGULAR as i16;
         // 指定的字体不可用时退回内置候选而不报错：字体配置有误时程序仍可启动。
-        let listed = [mono, ui, body, terminal].map(resolve_list);
+        let listed = [mono, ui, body, terminal, heading, emphasis].map(resolve_list);
         let candidates = Candidates::for_platform(&listed[0], &listed[1]);
         let (mono, mono_file) = first_opened(&candidates.mono, shift).ok_or_else(|| {
             format!(
@@ -209,6 +238,8 @@ impl Fonts {
             math,
             terminal,
             terminal_italic,
+            pending_font(&listed[4]),
+            pending_font(&listed[5]),
         ];
         let emoji = FALLBACK + candidates.emoji as u8;
         slots.extend(candidates.fallbacks.into_iter().map(Slot::Pending));
@@ -220,6 +251,8 @@ impl Fonts {
             Some(&ui_file),
             body_file.as_ref(),
             terminal_file.as_ref(),
+            listed[4].first(),
+            listed[5].first(),
         ];
         let listed = std::array::from_fn(|i| {
             let start = slots.len() as u8;
@@ -241,6 +274,8 @@ impl Fonts {
             ascii_bold: [[None; 128]; FontKind::COUNT],
             fallbacks,
             emoji,
+            emphasis_slots: listed[5].clone(),
+            weighted: FastMap::default(),
             listed,
         };
 
@@ -263,6 +298,9 @@ impl Fonts {
         let separate_terminal = self.face(TERMINAL).is_some();
         let separate_body = self.face(BODY).is_some();
         match kind {
+            FontKind::Heading if matches!(self.slots[HEADING as usize], Slot::Missing) => {
+                self.effective(FontKind::Body)
+            }
             FontKind::Body if !separate_body => FontKind::Ui,
             FontKind::Terminal if !separate_terminal => FontKind::Mono,
             FontKind::TerminalItalic if !separate_terminal => FontKind::MonoItalic,
@@ -308,6 +346,8 @@ impl Fonts {
             FontKind::Mono => MONO,
             FontKind::Ui => UI,
             FontKind::Body => BODY,
+            FontKind::Heading => HEADING,
+            FontKind::BodyEmphasis => EMPHASIS,
             FontKind::MonoItalic => MONO_ITALIC,
             FontKind::Math => MATH,
             FontKind::Terminal => TERMINAL,
@@ -317,7 +357,10 @@ impl Fonts {
 
     /// 字体种类 `kind` 的主字体；数学字体没有时是界面字体。
     pub(crate) fn primary_face(&self, kind: FontKind) -> Option<&Face> {
-        self.face(self.primary(kind)).or_else(|| self.face(UI))
+        self.face(self.primary(kind)).or_else(|| match kind {
+            FontKind::Heading | FontKind::BodyEmphasis => self.primary_face(FontKind::Body),
+            _ => self.face(UI),
+        })
     }
 
     /// 首次用到斜体种类 `kind` 时映射它的斜体字体。
@@ -371,6 +414,7 @@ impl Fonts {
     /// 依次尝试 `kind` 对应的主字体、另一种主字体和各后备字体，必要时才映射文件。所有字体都没有
     /// 该字符时返回（主槽位，0），即该字体的 `.notdef` 字形。
     pub(crate) fn resolve(&mut self, kind: FontKind, c: char) -> (u8, u16) {
+        self.prepare(kind);
         let kind = self.effective(kind);
         if kind.italic() {
             self.load_italic(kind);
@@ -389,7 +433,7 @@ impl Fonts {
 
         // 先找主字体及其列表中的字体，再找其他主字体及其列表（斜体没有的字符用正体，终端字体
         // 没有的用等宽字体，正文没有的用界面字体），最后是后备字体。斜体、终端字体不作为其他字体的后备。
-        let [mono, ui, body, terminal] = self.listed.clone();
+        let [mono, ui, body, terminal, heading, emphasis] = self.listed.clone();
         let with = |slot: u8, listed: Range<u8>| std::iter::once(slot).chain(listed);
         let mono = with(MONO, mono);
         let ui = with(UI, ui);
@@ -397,6 +441,16 @@ impl Fonts {
             FontKind::Mono => mono.chain(ui).collect(),
             FontKind::Ui => ui.chain(mono).collect(),
             FontKind::Body => with(BODY, body).chain(ui).chain(mono).collect(),
+            FontKind::Heading => with(HEADING, heading)
+                .chain(with(BODY, body))
+                .chain(ui)
+                .chain(mono)
+                .collect(),
+            FontKind::BodyEmphasis => with(EMPHASIS, emphasis)
+                .chain(with(BODY, body))
+                .chain(ui)
+                .chain(mono)
+                .collect(),
             FontKind::MonoItalic => [MONO_ITALIC].into_iter().chain(mono).chain(ui).collect(),
             FontKind::Math => [MATH].into_iter().chain(ui).chain(mono).collect(),
             FontKind::Terminal => with(TERMINAL, terminal).chain(mono).chain(ui).collect(),
@@ -509,6 +563,59 @@ impl Fonts {
         }
     }
 
+    pub(crate) fn prepare(&mut self, kind: FontKind) {
+        if matches!(kind, FontKind::Heading | FontKind::BodyEmphasis) {
+            self.ensure_loaded(self.primary(kind));
+        }
+    }
+
+    pub(crate) fn needs_oblique(&self, kind: FontKind, slot: u8, italic: bool) -> bool {
+        if kind == FontKind::BodyEmphasis {
+            let dedicated = |s| s == EMPHASIS || self.emphasis_slots.contains(&s);
+            !dedicated(slot)
+                && !self.bold_of.iter().enumerate().any(|(original, bold)| {
+                    dedicated(original as u8)
+                        && matches!(bold, BoldSlot::Ready(index) if *index == slot)
+                })
+                && !self
+                    .weighted
+                    .iter()
+                    .any(|(&(original, _), &weighted)| weighted == slot && dedicated(original))
+                && !self.is_emoji_slot(slot)
+        } else {
+            (kind.italic() || italic) && !italic_slot(slot)
+        }
+    }
+
+    pub(crate) fn resolve_weight(&mut self, kind: FontKind, c: char, weight: u16) -> (u8, u16) {
+        let (slot, glyph) = self.resolve(kind, c);
+        if glyph == 0 || self.is_emoji_slot(slot) {
+            return (slot, glyph);
+        }
+        let weighted = if let Some(&cached) = self.weighted.get(&(slot, weight)) {
+            cached
+        } else {
+            let opened = match self.slots.get(slot as usize) {
+                Some(Slot::Ready(_, Some(file))) if self.slots.len() < u8::MAX as usize => {
+                    Face::open_at(
+                        file,
+                        weight.clamp(WEIGHT_MIN, WEIGHT_MAX) as i16 - REGULAR as i16,
+                    )
+                }
+                _ => None,
+            };
+            let index = opened.map_or(slot, |face| {
+                let index = self.slots.len() as u8;
+                self.slots.push(Slot::Ready(face, None));
+                self.bold_of.push(BoldSlot::Unavailable);
+                index
+            });
+            self.weighted.insert((slot, weight), index);
+            index
+        };
+        (weighted, glyph)
+    }
+
     /// 槽位 `slot` 仍是 `Pending` 时，尝试映射其候选文件，并把槽位更新为 `Ready` 或 `Missing`。
     fn ensure_loaded(&mut self, slot: u8) {
         let Some(entry) = self.slots.get_mut(slot as usize) else {
@@ -521,6 +628,14 @@ impl Fonts {
                 None => Slot::Missing,
             };
         }
+    }
+}
+
+fn pending_font(files: &[FontFile]) -> Slot {
+    if files.is_empty() {
+        Slot::Missing
+    } else {
+        Slot::Pending(Choices::files(files.to_vec()))
     }
 }
 

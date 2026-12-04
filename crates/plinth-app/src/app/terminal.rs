@@ -1294,7 +1294,7 @@ impl App {
         };
         match Client::start(&path, wake) {
             Ok(client) => {
-                client.send(&ToHelper::Theme(theme_colors(self.palette)));
+                client.send(&ToHelper::Theme(theme_colors(&self.palette)));
                 self.terminal.client = Some(client);
                 self.terminal.error = None;
             }

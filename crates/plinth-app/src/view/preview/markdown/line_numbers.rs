@@ -19,7 +19,7 @@ pub(super) fn draw_source_numbers(app: &App, frame: &mut Frame<'_>, area: Rect) 
     let Some(rope) = doc.text().rope() else {
         return;
     };
-    let p = app.palette;
+    let p = &app.palette;
     let size = app.fonts.code;
     let cell = frame.measure(FontKind::Mono, size, "0");
     let col_left = laid.column_bounds().0;

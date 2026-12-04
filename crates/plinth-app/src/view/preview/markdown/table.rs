@@ -69,7 +69,7 @@ pub(super) fn draw_table_scrollbar(
         thumb.map(|_| bar.track),
     );
     if let Some(thumb) = thumb {
-        let p = app.palette;
+        let p = &app.palette;
         frame.within(area, |frame| crate::view::draw_thumb(frame, p, thumb, look));
     }
 }
@@ -155,7 +155,7 @@ pub(super) fn draw_table_controls(
     area: Rect,
     mouse: (f32, f32),
 ) {
-    let p = app.palette;
+    let p = &app.palette;
     if let Some(sel) = app.active_table_selection()
         && let Some(hit) = app
             .hits

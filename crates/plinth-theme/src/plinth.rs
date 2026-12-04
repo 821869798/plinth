@@ -8,8 +8,8 @@
 
 use super::*;
 
-const fn hex(rgb: u32) -> Color {
-    Color::hex(rgb)
+const fn hex(rgb: u32) -> Rgba {
+    Rgba::hex(rgb)
 }
 
 /// 「Plinth 夜航」：默认的深色主题，蓝灰炭底。

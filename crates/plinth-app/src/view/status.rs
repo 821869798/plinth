@@ -108,7 +108,7 @@ fn draw_group(
         })
         .collect();
 
-    let p = app.palette;
+    let p = &app.palette;
     for row in motion.sync(group, entries, animate).into_iter().rev() {
         let w = row.width;
         *right -= w;
@@ -191,7 +191,7 @@ fn draw_content(
     if alpha <= 0.0 {
         return;
     }
-    let p = app.palette;
+    let p = &app.palette;
     let fade = |c: Color| c.alpha(c.a * alpha);
     let hovered = app.pointer.hover == Hover::Status(StatusItem::Update);
     let ink = match update_button(app).filter(|_| key == StatusKey::Update) {
@@ -306,7 +306,7 @@ fn found_text(version: &str) -> String {
 /// [`update_tooltip`]）。
 pub(in crate::view) fn update_status(app: &App) -> (String, Color) {
     use crate::plinth::UpdateState;
-    let p = app.palette;
+    let p = &{ app.palette };
     match &*app.link.shared.update_state.borrow() {
         UpdateState::Off => (t!("settings-updates-off").to_owned(), p.text_muted),
         UpdateState::Idle => (t!("settings-updates-idle").to_owned(), p.text_muted),
@@ -357,7 +357,7 @@ pub(in crate::view) fn update_tooltip(app: &App) -> Option<String> {
 
 /// 绘制状态栏，并更新路径段和右侧可点击项的命中区域（`StatusState::crumb_hits`、`StatusState::hits`）。
 pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
-    let p = app.palette;
+    let p = &{ app.palette };
     let bar = app.layout.status;
     frame.rect(bar, p.frame_bg);
     // 隐藏时只剩窗口底边的边距，没有可以点击的项。
@@ -647,7 +647,7 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
 
 /// Draw the current path in its own row and register its clickable segments.
 pub(super) fn draw_crumbs(app: &mut App, frame: &mut Frame<'_>, bar: Rect, path_width: f32) -> f32 {
-    let p = app.palette;
+    let p = &{ app.palette };
     let mut x = bar.x + 14.0;
     let mut hits = Vec::new();
     let crumbs = app.crumbs();

@@ -23,12 +23,16 @@ struct Member {
 
 /// 各 crate 允许依赖的 workspace 内的包；未列出的 crate 不允许依赖任何内部包。
 ///
-/// 依赖只能指向更底层的 crate：`plinth-backend` 不依赖任何内部包，`plinth-core`、`plinth-render`
-/// 只依赖两者共用的 `plinth-emoji`，彼此不依赖；`plinth-editor` 不依赖窗口与渲染，只有 `plinth-app`
-/// 同时依赖编辑器与渲染层。新增内部依赖时必须在此登记。
+/// 依赖只能指向更底层的 crate。`plinth-backend` 与 `plinth-theme` 不依赖内部包。
+/// `plinth-core` 和 `plinth-render` 彼此不依赖，共用 `plinth-emoji`。
+/// `plinth-editor` 不依赖窗口与渲染，离屏主题预览由 `xtask` 调用渲染与排版层。
 const LAYERS: &[(&str, &[&str])] = &[
     ("plinth", &["plinth-app"]),
-    ("plinth-cli", &["plinth-config", "plinth-core"]),
+    (
+        "plinth-cli",
+        &["plinth-config", "plinth-core", "plinth-theme"],
+    ),
+    ("plinth-theme", &[]),
     (
         "plinth-web",
         &[
@@ -54,6 +58,7 @@ const LAYERS: &[(&str, &[&str])] = &[
             "plinth-render",
             "plinth-richtext",
             "plinth-syntax",
+            "plinth-theme",
             "plinth-typeset",
             "plinth-version",
         ],
@@ -66,6 +71,7 @@ const LAYERS: &[(&str, &[&str])] = &[
             "plinth-preview",
             "plinth-render",
             "plinth-syntax",
+            "plinth-theme",
             "plinth-typeset",
         ],
     ),
@@ -88,6 +94,7 @@ const LAYERS: &[(&str, &[&str])] = &[
             "plinth-preview",
             "plinth-render",
             "plinth-syntax",
+            "plinth-theme",
         ],
     ),
     (
@@ -103,10 +110,18 @@ const LAYERS: &[(&str, &[&str])] = &[
     ("plinth-syntax", &["plinth-core"]),
     ("plinth-pty", &["plinth-emoji", "plinth-version"]),
     ("plinth-core", &["plinth-emoji"]),
-    ("plinth-render", &["plinth-emoji"]),
+    ("plinth-render", &["plinth-emoji", "plinth-theme"]),
     (
         "xtask",
-        &["plinth-config", "plinth-preview", "plinth-version"],
+        &[
+            "plinth-config",
+            "plinth-preview",
+            "plinth-render",
+            "plinth-syntax",
+            "plinth-theme",
+            "plinth-typeset",
+            "plinth-version",
+        ],
     ),
 ];
 

@@ -17,7 +17,7 @@ pub(super) fn draw_home_button(app: &App, frame: &mut Frame<'_>) {
     if r.w <= 0.0 || r.h <= 0.0 {
         return;
     }
-    let p = app.palette;
+    let p = &app.palette;
     let on = app.library_shown() && app.library.folder.as_deref() == app.library_root();
     let hover = app.pointer.hover == Hover::Library(LibraryTarget::Root);
     draw_button(frame, p, r, app.layout.sidebar, hover, on);
@@ -62,7 +62,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>) {
 /// 文件夹进入/返回/切换期间的纯快照焦点缩放管线：每帧仅做多线程 SIMD 像素合成，
 /// 不重复折行与重绘文件夹/笔记卡片，保障 2× Retina 下稳定高帧率与零双影残影。
 fn draw_transition(app: &mut App, frame: &mut Frame<'_>, area: Rect, root: Option<&Path>) {
-    let p = app.palette;
+    let p = &{ app.palette };
 
     // 1. 若旧画面尚未截取（例如从侧栏或后退按钮触发），首帧绘制一次并立即释放旧卡片内存。
     if app
@@ -229,7 +229,7 @@ fn draw_live_grid(
     record_hits: bool,
 ) {
     let grid = Grid::new(area, &app.library.cards);
-    let p = app.palette;
+    let p = &{ app.palette };
     let x = grid.body.x;
     let title_rect = Rect::new(x, area.y + 12.0, grid.body.w, 36.0).intersect(area);
     let animate = app.animations_on();
@@ -362,7 +362,7 @@ fn draw_header(
     root: Option<&Path>,
     dy: f32,
 ) {
-    let p = app.palette;
+    let p = &app.palette;
     let x = grid.body.x;
     let name = folder
         .map(|path| plinth_editor::display_name(path).into_owned())
@@ -447,7 +447,7 @@ fn draw_outgoing_snapshot(
     root: Option<&Path>,
     old: &OutgoingLibrary,
 ) {
-    let p = app.palette;
+    let p = &app.palette;
     let grid = Grid::new(area, &old.cards);
     draw_header(app, frame, area, &grid, old.folder.as_deref(), root, 0.0);
     if old.cards.is_empty() {
@@ -516,7 +516,7 @@ fn skeleton_wave(phase: f32, index: usize, animate: bool) -> f32 {
 fn draw_loading_status(app: &App, frame: &mut Frame<'_>, title_rect: Rect, animate: bool) {
     use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-    let p = app.palette;
+    let p = &app.palette;
     let label = t!("workspace-library-loading");
     let size = app.fonts.ui_small;
     let text_w = frame.measure(FontKind::Ui, size, label);
@@ -612,6 +612,7 @@ fn draw_skeleton_grid(frame: &mut Frame<'_>, p: &Palette, area: Rect, phase: f32
 const BOLD: Faux = Faux {
     bold: true,
     italic: false,
+    weight: None,
 };
 
 struct CardBrush<'a> {

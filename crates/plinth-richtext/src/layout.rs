@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use plinth_render::{Color, Frame, Rect};
-use plinth_typeset::{Cx, Env, Item, LaidBlock, Raw, Span, margins_with};
+use plinth_typeset::{Cx, Env, Item, LaidBlock, Raw, Span, themed_margins};
 
 use crate::decorations::{DecorationId, DecorationSet};
 use crate::mapping::{LiveKey, LiveLeaf};
@@ -232,7 +232,8 @@ impl Laid {
                 stale[i] = true;
             }
             // 沿用的结果已经释放了要画的项，而这一块在需要保留的范围内：重新排版。
-            let (margin, margin_bottom) = margins_with(block, key.base, key.paragraph_gap, false);
+            let (margin, margin_bottom) =
+                themed_margins(block, key.base, key.paragraph_gap, false, cx.style);
             let already = blocks.last().map_or(0.0, |(_, b)| b.editing_blank_height());
             let offsets = blank.before(i);
             let extra_rows = offsets.len().saturating_sub(1 + usize::from(i != 0));
@@ -625,6 +626,7 @@ impl Laid {
         let same_parsed = self.source == source;
         let wanted = {
             let mut cx = Cx {
+                style: input.style,
                 frame,
                 base: key.base,
                 line_height: key.line_height,

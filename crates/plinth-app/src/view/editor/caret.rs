@@ -363,7 +363,7 @@ pub(in crate::view) fn draw_caret(
     baseline: f32,
     clip: Rect,
 ) -> Rect {
-    let p = app.palette;
+    let p = &app.palette;
     let (cell, tab_width) = (app.metrics.cell, app.editor.active_tab_width());
     let preedit = app.preedit_at(Focus::Editor);
 
