@@ -28,13 +28,20 @@ pub(crate) enum Hit {
     Heading(u8, String, String),
     /// 写作命令。
     Command(super::slash::Slash),
+    /// 代码块语言：信息字符串中写入的标识、显示名称、用于图标的示例文件名。
+    Language {
+        id: String,
+        name: String,
+        icon_ext: String,
+    },
 }
 
-/// 补全的对象：链接地址，或 `/` 之后的命令名。
+/// 补全的对象：链接地址、代码块语言或 `/` 之后的命令名。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
     Link(Target),
     Command,
+    CodeLanguage,
 }
 
 /// 补全地址的状态。
@@ -42,6 +49,8 @@ pub(crate) enum Kind {
 pub(crate) struct Suggest {
     /// 正在补全的内容：文档、开头的位置（字符偏移）和补全的对象。
     pub(crate) at: Option<(DocumentId, usize, Kind)>,
+    /// 由点击代码块语言徽标打开时固定的锚点矩形（窗口坐标）。
+    pub(crate) anchor: Option<plinth_render::Rect>,
     /// 列出的各项，最多 [`SUGGEST_ROWS`] 个。
     pub(crate) hits: Vec<Hit>,
     /// 选中的一项。
@@ -54,6 +63,8 @@ pub(crate) struct Suggest {
     seen: Option<(DocumentId, u64)>,
     /// 最近使用的命令，最近的在前。
     pub(crate) recent: Vec<super::slash::Slash>,
+    /// 最近选过的代码块语言 id，最近的在前。
+    pub(crate) recent_languages: Vec<String>,
     /// 列表显示的第一项：项数多于可见行数时可以滚动，用键盘换选中项时随之滚动。
     pub(crate) first: usize,
     /// 滚轮累计的、不足一行的位移（逻辑像素）。
@@ -71,7 +82,7 @@ impl App {
         }
         let Some((id, revision, start, kind, query)) = self.suggest_context() else {
             let suggest = &mut self.preview.markdown.suggest;
-            (suggest.at, suggest.dismissed, suggest.seen) = (None, None, now);
+            (suggest.at, suggest.anchor, suggest.dismissed, suggest.seen) = (None, None, None, now);
             return;
         };
         let suggest = &mut self.preview.markdown.suggest;
@@ -86,10 +97,12 @@ impl App {
         let same = suggest.at == Some((id, start, kind));
         if !same && !typed {
             suggest.at = None;
+            suggest.anchor = None;
             return;
         }
         if !same {
-            (suggest.at, suggest.selected, suggest.basis) = (Some((id, start, kind)), 0, None);
+            (suggest.at, suggest.anchor, suggest.selected, suggest.basis) =
+                (Some((id, start, kind)), None, 0, None);
             if matches!(kind, Kind::Link(Target::File | Target::Image)) {
                 self.prepare_index();
             }
@@ -108,6 +121,7 @@ impl App {
                     .map(Hit::Command)
                     .collect()
             }
+            Kind::CodeLanguage => self.language_hits(&basis.0),
             Kind::Link(Target::Anchor) => self.heading_hits(&basis.0),
             Kind::Link(link) => self.file_hits(&basis.0, link == Target::Image),
         };
@@ -118,6 +132,192 @@ impl App {
             suggest.first = 0;
         }
         (suggest.hits, suggest.basis) = (hits, Some(basis));
+    }
+
+    /// 返回匹配 `query` 的代码块语言（含 Mermaid 与纯文本）；`query` 为空时把纯文本放首位
+    /// （保证敲 ```` ``` ```` 后直接回车仍建立普通代码块），随后列出最近使用与其余语言。
+    fn language_hits(&self, query: &str) -> Vec<Hit> {
+        let plain_label = t!("preview-markdown-code-plain").to_owned();
+        let recent = &self.preview.markdown.suggest.recent_languages;
+        let mut entries: Vec<(&str, &str, String, &[&str])> = plinth_syntax::languages()
+            .iter()
+            .map(|l| {
+                let icon_ext = l
+                    .extensions
+                    .first()
+                    .map(|e| format!("a.{e}"))
+                    .or_else(|| l.file_names.first().map(|f| (*f).to_owned()))
+                    .unwrap_or_else(|| "a.txt".to_owned());
+                (l.id, l.name, icon_ext, l.extensions)
+            })
+            .collect();
+        entries.push(("mermaid", "Mermaid", "a.md".to_owned(), &["mmd", "mermaid"]));
+
+        let q = query.trim().to_ascii_lowercase();
+        if q.is_empty() {
+            let mut hits = Vec::with_capacity(entries.len() + 1);
+            hits.push(Hit::Language {
+                id: String::new(),
+                name: plain_label,
+                icon_ext: "a.txt".to_owned(),
+            });
+            for used in recent {
+                if let Some((id, name, icon_ext, _)) = entries.iter().find(|e| e.0 == used.as_str())
+                {
+                    hits.push(Hit::Language {
+                        id: (*id).to_owned(),
+                        name: (*name).to_owned(),
+                        icon_ext: icon_ext.clone(),
+                    });
+                }
+            }
+            for (id, name, icon_ext, _) in entries {
+                if !recent.iter().any(|u| u == id) {
+                    hits.push(Hit::Language {
+                        id: id.to_owned(),
+                        name: name.to_owned(),
+                        icon_ext,
+                    });
+                }
+            }
+            return hits;
+        }
+
+        let resolved = plinth_syntax::resolve_fence(&q).map(|l| l.id);
+        let mut scored: Vec<(u8, usize, String, Hit)> = Vec::new();
+        for (id, name, icon_ext, exts) in entries {
+            let name_lower = name.to_ascii_lowercase();
+            let rank = if id == q || resolved == Some(id) {
+                0
+            } else if id.starts_with(&q) || name_lower.starts_with(&q) {
+                1
+            } else if exts.iter().any(|e| e.starts_with(&q)) {
+                2
+            } else if id.contains(&q)
+                || name_lower.contains(&q)
+                || exts.iter().any(|e| e.contains(&q))
+            {
+                3
+            } else {
+                continue;
+            };
+            let recency = recent.iter().position(|u| u == id).unwrap_or(usize::MAX);
+            scored.push((
+                rank,
+                recency,
+                name_lower,
+                Hit::Language {
+                    id: id.to_owned(),
+                    name: name.to_owned(),
+                    icon_ext,
+                },
+            ));
+        }
+
+        let plain_lower = plain_label.to_lowercase();
+        let plain_rank = if q == "text" || q == "plain" {
+            Some(0)
+        } else if "plain text".starts_with(&q) || plain_lower.starts_with(&q) {
+            Some(1)
+        } else if "plain text".contains(&q) || plain_lower.contains(&q) {
+            Some(3)
+        } else {
+            None
+        };
+        if let Some(rank) = plain_rank {
+            scored.push((
+                rank,
+                usize::MAX,
+                plain_lower,
+                Hit::Language {
+                    id: String::new(),
+                    name: plain_label,
+                    icon_ext: "a.txt".to_owned(),
+                },
+            ));
+        }
+
+        scored.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+        scored.into_iter().map(|(_, _, _, hit)| hit).collect()
+    }
+
+    /// 点击代码块右上角语言徽标时，在按钮下方弹出语言选择列表（再点一次则收起）。
+    pub(crate) fn open_code_language_picker(
+        &mut self,
+        fence_byte: usize,
+        button_rect: plinth_render::Rect,
+    ) {
+        let Some((doc_id, revision, line, span, current_query, start_char, end_char)) =
+            self.editor.active().and_then(|doc| {
+                if doc.readonly_reason().is_some() {
+                    return None;
+                }
+                let rope = doc.text().rope()?;
+                let line = rope.byte_to_line(fence_byte.min(rope.len_bytes()));
+                let line_str = super::writing::line_text(rope, line);
+                let span = plinth_preview::markdown::paragraph::fence_language_span(&line_str)?;
+                let line_start = rope.line_to_char(line);
+                let start_char = line_start + line_str[..span.start].chars().count();
+                let end_char = line_start + line_str[..span.end].chars().count();
+                let query = line_str[span.clone()].to_owned();
+                Some((
+                    doc.id,
+                    doc.revision,
+                    line,
+                    span,
+                    query,
+                    start_char,
+                    end_char,
+                ))
+            })
+        else {
+            return;
+        };
+        let _ = (line, span);
+        if self.preview.markdown.suggest.at == Some((doc_id, start_char, Kind::CodeLanguage)) {
+            let suggest = &mut self.preview.markdown.suggest;
+            suggest.at = None;
+            suggest.anchor = None;
+            self.hits.suggest_card = None;
+            self.request_redraw();
+            return;
+        }
+        self.focus = Focus::Editor;
+        if let Some(doc) = self.editor.active_mut() {
+            doc.collapse_selections();
+            doc.selection = plinth_core::Selection::point(end_char);
+        }
+        if self.markdown_live() {
+            self.start_live_editing();
+        }
+        let hits = self.language_hits("");
+        let target_id = if current_query.is_empty() {
+            ""
+        } else if current_query.eq_ignore_ascii_case("mermaid") {
+            "mermaid"
+        } else {
+            plinth_syntax::resolve_fence(&current_query)
+                .map(|l| l.id)
+                .unwrap_or(current_query.as_str())
+        };
+        let selected = hits
+            .iter()
+            .position(
+                |h| matches!(h, Hit::Language { id, .. } if id.eq_ignore_ascii_case(target_id)),
+            )
+            .unwrap_or(0);
+        let first = selected.saturating_sub(SUGGEST_VISIBLE / 2);
+        let picker_len = self.overlays.picker.index.len();
+        let suggest = &mut self.preview.markdown.suggest;
+        suggest.at = Some((doc_id, start_char, Kind::CodeLanguage));
+        suggest.anchor = Some(button_rect);
+        suggest.dismissed = None;
+        suggest.seen = Some((doc_id, revision));
+        suggest.basis = Some((current_query, picker_len));
+        suggest.hits = hits;
+        suggest.selected = selected;
+        suggest.first = first;
+        self.request_redraw();
     }
 
     /// 返回打开的目录中匹配 `query` 的文件，不含当前文档；`image` 为真时只返回图片。
@@ -183,11 +383,25 @@ impl App {
         let link = plinth_preview::markdown::paragraph::link_target(&before);
         let (start, kind) = match link {
             Some((start, target)) => (start, Kind::Link(target)),
-            None => {
-                let at = plinth_preview::markdown::paragraph::slash(&before)?;
-                self.prose_spot()?;
-                (at + 1, Kind::Command)
-            }
+            None => match plinth_preview::markdown::paragraph::code_fence_lang(&before) {
+                Some(start)
+                    if {
+                        let above: Vec<String> = (0..line)
+                            .map(|l| super::writing::line_text(rope, l))
+                            .collect();
+                        plinth_preview::markdown::paragraph::is_opening_fence_line(
+                            above.iter().map(String::as_str),
+                        )
+                    } =>
+                {
+                    (start, Kind::CodeLanguage)
+                }
+                _ => {
+                    let at = plinth_preview::markdown::paragraph::slash(&before)?;
+                    self.prose_spot()?;
+                    (at + 1, Kind::Command)
+                }
+            },
         };
         // 补全文件需要打开的目录；没有时只补全本文的标题。
         let files = matches!(kind, Kind::Link(Target::File | Target::Image));
@@ -236,7 +450,7 @@ impl App {
                 self.accept_suggest(selected);
             }
             Key::Named(NamedKey::Escape) => {
-                (suggest.at, suggest.dismissed) = (None, Some((id, start)));
+                (suggest.at, suggest.anchor, suggest.dismissed) = (None, None, Some((id, start)));
             }
             _ => return false,
         }
@@ -289,6 +503,7 @@ impl App {
         };
         let hit = hit.clone();
         suggest.at = None;
+        suggest.anchor = None;
         self.hits.suggest_card = None;
         if self.editor.active().is_none_or(|d| d.id != id) {
             return;
@@ -307,6 +522,10 @@ impl App {
             self.request_redraw();
             return;
         }
+        if let Hit::Language { id: lang_id, .. } = hit {
+            self.accept_code_language(id, start, lang_id);
+            return;
+        }
         let root = self.editor.root().map(Path::to_path_buf);
         let Some(doc) = self.editor.active() else {
             return;
@@ -318,7 +537,7 @@ impl App {
         let target = match &hit {
             Hit::File(_, file) => plinth_editor::paste::link_target(dir, root.as_deref(), file),
             Hit::Heading(_, _, slug) => format!("#{slug}"),
-            Hit::Command(_) => return,
+            Hit::Command(_) | Hit::Language { .. } => return,
         };
         let caret = doc.selection.head.min(rope.len_chars());
         let closed = caret < rope.len_chars() && rope.char(caret) == ')';
@@ -333,6 +552,80 @@ impl App {
         }
         let suggest = &mut self.preview.markdown.suggest;
         suggest.dismissed = Some((id, start));
+        if self.markdown_live() {
+            self.finish_live_edit();
+        }
+        self.request_redraw();
+    }
+
+    fn accept_code_language(&mut self, doc_id: DocumentId, start: usize, lang_id: String) {
+        let mut accepted_caret = None;
+        if let Some(doc) = self.editor.active()
+            && let Some(rope) = doc.text().rope()
+        {
+            let line = rope.char_to_line(start.min(rope.len_chars()));
+            let line_str = super::writing::line_text(rope, line);
+            let line_start_char = rope.line_to_char(line);
+            let token_end_char =
+                plinth_preview::markdown::paragraph::fence_language_span(&line_str)
+                    .map_or(doc.selection.head.min(rope.len_chars()), |span| {
+                        line_start_char + line_str[..span.end].chars().count()
+                    });
+            let next_str =
+                (line + 1 < rope.len_lines()).then(|| super::writing::line_text(rope, line + 1));
+            let (body_prefix, next_prefix_chars) =
+                plinth_preview::markdown::paragraph::fence_language_accept(
+                    &line_str,
+                    next_str.as_deref(),
+                );
+            let (insert, next_line_target) = if let Some(prefix) = body_prefix {
+                (format!("{lang_id}\n{prefix}"), None)
+            } else if next_str.is_some() {
+                (lang_id.clone(), Some((line + 1, next_prefix_chars)))
+            } else {
+                (lang_id.clone(), None)
+            };
+            let is_multiline = next_line_target.is_none() && insert.contains('\n');
+            let end_after_paste = start + insert.chars().count();
+            if let Some(doc) = self.editor.active_mut() {
+                doc.selection = plinth_core::Selection::new(start, token_end_char);
+            }
+            self.run_source_edit(plinth_editor::Command::Paste(insert));
+            if is_multiline {
+                if let Some(doc) = self.editor.active()
+                    && let Some(rope) = doc.text().rope()
+                {
+                    let body_line = (line + 1).min(rope.len_lines().saturating_sub(1));
+                    let eol_char = rope.line_to_char(body_line)
+                        + super::writing::line_text(rope, body_line).chars().count();
+                    accepted_caret = Some(eol_char);
+                }
+            } else if let Some((target_line, prefix_chars)) = next_line_target {
+                if let Some(doc) = self.editor.active()
+                    && let Some(rope) = doc.text().rope()
+                    && target_line < rope.len_lines()
+                {
+                    let line_len = super::writing::line_text(rope, target_line).chars().count();
+                    accepted_caret =
+                        Some(rope.line_to_char(target_line) + prefix_chars.min(line_len));
+                }
+            } else {
+                accepted_caret = Some(end_after_paste);
+            }
+        }
+        if let Some(pos) = accepted_caret
+            && let Some(doc) = self.editor.active_mut()
+        {
+            doc.selection = plinth_core::Selection::point(pos);
+        }
+        if !lang_id.is_empty() {
+            let recent = &mut self.preview.markdown.suggest.recent_languages;
+            recent.retain(|lang| lang != &lang_id);
+            recent.insert(0, lang_id);
+            recent.truncate(8);
+        }
+        let suggest = &mut self.preview.markdown.suggest;
+        suggest.dismissed = Some((doc_id, start));
         if self.markdown_live() {
             self.finish_live_edit();
         }
