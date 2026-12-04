@@ -36,6 +36,14 @@ pub struct LaidWidget {
     pub rect: Rect,
 }
 
+/// 挂件在排版流中的位置。
+#[derive(Clone, Copy)]
+pub(super) enum WidgetPosition {
+    Before(usize),
+    After(usize),
+    Orphan,
+}
+
 /// 排版期间按顶层块分桶的块级挂件集合。
 pub(super) struct WidgetBuckets<'a> {
     hash: u64,
@@ -58,6 +66,10 @@ impl<'a> WidgetBuckets<'a> {
         if hash != 0
             && let Some(decorations) = decorations
         {
+            let ranges = &ranges[..ranges.len().min(block_count)];
+            let ordered = ranges
+                .windows(2)
+                .all(|pair| pair[0].start <= pair[1].start && pair[0].end <= pair[1].end);
             for dec in decorations.block_widgets() {
                 if let DecorationKind::BlockWidget {
                     after: is_after, ..
@@ -67,7 +79,7 @@ impl<'a> WidgetBuckets<'a> {
                         orphan.push(dec);
                     } else {
                         let source = dec.range.start;
-                        let block_idx = block_index_for_source(ranges, source, block_count);
+                        let block_idx = block_index_for_source(ranges, source, ordered);
                         if *is_after {
                             after.entry(block_idx).or_default().push(dec);
                         } else {
@@ -90,135 +102,80 @@ impl<'a> WidgetBuckets<'a> {
         self.hash
     }
 
-    /// 在第 `block` 块之前排入挂件槽位，返回更新后的块顶纵坐标。
-    pub(super) fn place_before(
+    /// 排入指定位置的挂件，返回更新后的纵坐标。
+    pub(super) fn place(
         &self,
-        block: usize,
-        width: f32,
-        mut top: f32,
-        out: &mut Vec<LaidWidget>,
-    ) -> f32 {
-        if let Some(list) = self.before.get(&block) {
-            for dec in list {
-                if let DecorationKind::BlockWidget {
-                    key: wkey,
-                    label,
-                    actions,
-                    height,
-                    after,
-                } = &dec.kind
-                {
-                    let h = height.max(0.0);
-                    out.push(LaidWidget {
-                        id: dec.id,
-                        layer: dec.layer,
-                        key: Arc::clone(wkey),
-                        label: Arc::clone(label),
-                        actions: actions.clone(),
-                        source: dec.range.start,
-                        block: Some(block),
-                        after: *after,
-                        rect: Rect::new(0.0, top, width, h),
-                    });
-                    top += h + WIDGET_GAP;
-                }
-            }
-        }
-        top
-    }
-
-    /// 在第 `block` 块之后排入挂件槽位，返回更新后的流尾纵坐标。
-    pub(super) fn place_after(
-        &self,
-        block: usize,
+        position: WidgetPosition,
         width: f32,
         mut y: f32,
         out: &mut Vec<LaidWidget>,
     ) -> f32 {
-        if let Some(list) = self.after.get(&block) {
-            for dec in list {
-                if let DecorationKind::BlockWidget {
-                    key: wkey,
-                    label,
-                    actions,
-                    height,
-                    after,
-                } = &dec.kind
-                {
-                    let h = height.max(0.0);
-                    let wy = y + WIDGET_GAP;
-                    out.push(LaidWidget {
-                        id: dec.id,
-                        layer: dec.layer,
-                        key: Arc::clone(wkey),
-                        label: Arc::clone(label),
-                        actions: actions.clone(),
-                        source: dec.range.start,
-                        block: Some(block),
-                        after: *after,
-                        rect: Rect::new(0.0, wy, width, h),
-                    });
-                    y = wy + h;
-                }
-            }
-        }
-        y
-    }
-
-    /// 空文档时排入无归属块的挂件槽位，返回更新后的流尾纵坐标。
-    pub(super) fn place_orphans(&self, width: f32, mut y: f32, out: &mut Vec<LaidWidget>) -> f32 {
-        for dec in &self.orphan {
-            if let DecorationKind::BlockWidget {
-                key: wkey,
+        let (block, list) = match position {
+            WidgetPosition::Before(block) => (Some(block), self.before.get(&block)),
+            WidgetPosition::After(block) => (Some(block), self.after.get(&block)),
+            WidgetPosition::Orphan => (None, Some(&self.orphan)),
+        };
+        for dec in list.into_iter().flatten() {
+            let DecorationKind::BlockWidget {
+                key,
                 label,
                 actions,
                 height,
                 after,
             } = &dec.kind
-            {
-                let h = height.max(0.0);
-                let wy = if y > 0.0 { y + WIDGET_GAP } else { 0.0 };
-                out.push(LaidWidget {
-                    id: dec.id,
-                    layer: dec.layer,
-                    key: Arc::clone(wkey),
-                    label: Arc::clone(label),
-                    actions: actions.clone(),
-                    source: dec.range.start,
-                    block: None,
-                    after: *after,
-                    rect: Rect::new(0.0, wy, width, h),
-                });
-                y = wy + h;
-            }
+            else {
+                continue;
+            };
+            let h = height.max(0.0);
+            let (top, next) = match position {
+                WidgetPosition::Before(_) => (y, y + (h + WIDGET_GAP)),
+                WidgetPosition::After(_) => {
+                    let top = y + WIDGET_GAP;
+                    (top, top + h)
+                }
+                WidgetPosition::Orphan => {
+                    let top = if y > 0.0 { y + WIDGET_GAP } else { 0.0 };
+                    (top, top + h)
+                }
+            };
+            out.push(LaidWidget {
+                id: dec.id,
+                layer: dec.layer,
+                key: Arc::clone(key),
+                label: Arc::clone(label),
+                actions: actions.clone(),
+                source: dec.range.start,
+                block,
+                after: *after,
+                rect: Rect::new(0.0, top, width, h),
+            });
+            y = next;
         }
         y
     }
 }
 
-/// 在按起点升序排列的顶层块范围切片 `ranges` 中以 $O(\log B)$ 定位 `source` 所属的块序号。
-fn block_index_for_source(ranges: &[Range<usize>], source: usize, block_count: usize) -> usize {
-    if ranges.is_empty() || block_count == 0 {
-        return 0;
+/// 正文顺序可二分查找。脚注等重排范围优先选择最后一个实际包含原文位置的显示块。
+fn block_index_for_source(ranges: &[Range<usize>], source: usize, ordered: bool) -> usize {
+    if !ordered {
+        return ranges
+            .iter()
+            .rposition(|range| range.contains(&source))
+            .or_else(|| ranges.iter().rposition(|range| range.end == source))
+            .or_else(|| {
+                ranges
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, range)| range.start <= source)
+                    .max_by_key(|(_, range)| range.start)
+                    .map(|(i, _)| i)
+            })
+            .unwrap_or(0);
     }
-    let hi = ranges.partition_point(|r| r.start <= source);
-    if hi == 0 {
-        return 0;
-    }
-    let candidate = (hi - 1).min(block_count - 1);
-    if ranges[candidate].contains(&source) {
-        return candidate;
-    }
-    if candidate > 0 && ranges[candidate - 1].contains(&source) {
-        return candidate - 1;
-    }
-    if ranges[candidate].end == source {
-        return candidate;
-    }
-    if candidate > 0 && ranges[candidate - 1].end == source {
-        return candidate - 1;
-    }
-    candidate
+    // 终点也单调递增，之前的块不会比该候选块覆盖更靠后的字节。
+    ranges
+        .partition_point(|range| range.start <= source)
+        .saturating_sub(1)
 }
 
 /// 排版结果持有的块级挂件槽位集合与查询接口。
@@ -304,6 +261,46 @@ mod tests {
     use super::*;
 
     #[test]
+    fn places_widgets_in_source_reordered_blocks_and_empty_documents() {
+        let mut decorations = DecorationSet::new();
+        for (id, source, after) in [(1, 25, false), (2, 5, true)] {
+            decorations.upsert(Decoration::block_widget(
+                DecorationId(id),
+                DecorationLayer::Annotation,
+                source,
+                "note",
+                16.0,
+                after,
+            ));
+        }
+        let ranges = [20..30, 40..50, 100..100, 0..10];
+        let buckets = WidgetBuckets::collect(Some(&decorations), ranges.len(), &ranges);
+        let mut items = Vec::new();
+        let end = buckets.place(WidgetPosition::Before(0), 100.0, 12.0, &mut items);
+        assert_eq!(
+            (items[0].id, items[0].rect.y, end),
+            (DecorationId(1), 12.0, 36.0)
+        );
+        let end = buckets.place(WidgetPosition::After(3), 100.0, 50.0, &mut items);
+        assert_eq!(
+            (items[1].id, items[1].rect.y, end),
+            (DecorationId(2), 58.0, 74.0)
+        );
+
+        let buckets = WidgetBuckets::collect(Some(&decorations), 0, &[]);
+        items.clear();
+        let end = buckets.place(WidgetPosition::Orphan, 100.0, 0.0, &mut items);
+        assert_eq!(
+            items
+                .iter()
+                .map(|item| (item.block, item.rect.y))
+                .collect::<Vec<_>>(),
+            [(None, 0.0), (None, 24.0)]
+        );
+        assert_eq!(end, 40.0);
+    }
+
+    #[test]
     fn binary_search_anchors_and_queries_many_block_widgets() {
         let block_count = 2_000usize;
         let ranges: Vec<Range<usize>> = (0..block_count).map(|i| (i * 20)..(i * 20 + 18)).collect();
@@ -328,9 +325,9 @@ mod tests {
         let mut laid = Vec::new();
         let mut y = 0.0_f32;
         for b in 0..block_count {
-            y = buckets.place_before(b, 600.0, y, &mut laid);
+            y = buckets.place(WidgetPosition::Before(b), 600.0, y, &mut laid);
             y += 24.0;
-            y = buckets.place_after(b, 600.0, y, &mut laid);
+            y = buckets.place(WidgetPosition::After(b), 600.0, y, &mut laid);
         }
 
         let slots = WidgetSlots::new(laid, buckets.hash());
