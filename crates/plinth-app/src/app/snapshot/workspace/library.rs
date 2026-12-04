@@ -171,10 +171,10 @@ fn library_browses_real_folders_and_returns_to_the_same_notes() {
         panic!("缺少文件夹预览")
     };
     assert_eq!((folder_card.count, folder_card.papers), (1, 1));
-    assert_eq!(
-        folder_card.front.as_ref().map(|card| card.name.as_str()),
-        Some("随笔")
-    );
+    let front = folder_card.front.as_ref().unwrap();
+    assert_eq!(front.name, "随笔");
+    assert!(matches!(&front.content, CardContent::Note(lines)
+        if lines.contains(&PreviewLine::Text("第二段。".into()))));
     assert_eq!(app.library.cards[1].name, "说明");
     assert!(matches!(app.library.cards[1].content, CardContent::Note(_)));
 
@@ -407,6 +407,30 @@ fn folder_card_controls_open_the_menu_and_create_a_real_note_in_the_folder() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+#[test]
+fn revisiting_a_folder_displays_its_cards_while_the_refresh_is_queued() {
+    let (mut app, root) = note_app("library-revisit-cache");
+    let folder = root.join("Recipes");
+    let image = folder.join("cover.webp");
+    std::fs::write(&image, WEBP).unwrap();
+    app.browse_library_folder(folder.clone(), Focus::Editor);
+    paint(&mut app);
+    app.browse_library();
+    paint(&mut app);
+
+    // Hold the next scan to inspect exactly what the user sees while waiting for disk.
+    app.library.hold_scan(true);
+    app.browse_library_folder(folder, Focus::Editor);
+    assert!(app.library.loading());
+    assert!(app.library.cards.iter().any(|card| card.path == image));
+    assert!(app.library.attachment_preview(&image).is_some());
+    assert!(app.library.incoming_ready());
+
+    app.library.hold_scan(false);
+    app.poll_library();
+    std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}
+
 const WEBP: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../plinth-preview/testdata/icon-16.webp"
@@ -478,7 +502,15 @@ fn library_previews_images_svg_and_json_inside_and_outside_folders() {
         matches!(app.library.attachment_preview(&json), Some(AttachmentPreview::Json(JsonExcerpt::Fields { rows, .. })) if rows[0].key == "count" && rows[0].value == Value::Number("42".into()))
     );
 
+    app.library.hold_scan(true);
     app.browse_library();
+    assert!(app.library.loading());
+    assert!(matches!(
+        app.library.attachment_preview(&webp),
+        Some(AttachmentPreview::Image(_))
+    ));
+    app.library.hold_scan(false);
+    app.poll_library();
     paint(&mut app);
     let images_card = hit(&app, LibraryTarget::Card(1));
     press(&mut app, images_card);
@@ -496,8 +528,21 @@ fn shoot_library_attachments() {
     let dir = sample_folder("library-attachment-shots");
     let root = dir.join("数字花园");
     let images = root.join("图像附件");
-    std::fs::create_dir_all(&images).unwrap();
+    let documents = root.join("写作笔记");
+    let records = root.join("工作资料");
+    for folder in [&images, &documents, &records] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
     std::fs::write(images.join("01.webp"), WEBP).unwrap();
+    std::fs::write(images.join("02.svg"), SVG).unwrap();
+    std::fs::write(
+        documents.join("写作计划.md"),
+        "# 写作计划\n\n周三整理笔记，周五完成初稿。\n\n- 整理素材\n- 确认提纲",
+    )
+    .unwrap();
+    std::fs::write(documents.join("素材清单.txt"), "素材").unwrap();
+    std::fs::write(records.join("01-资源清单.json"), r#"{"name":"数字花园"}"#).unwrap();
+    std::fs::write(records.join("02-记录.csv"), "name,date").unwrap();
     std::fs::write(root.join("示意图.svg"), SVG).unwrap();
     std::fs::write(root.join("资源清单.json"), r#"{"name":"数字花园","version":2,"published":true,"format":"webp","dimensions":{"width":1280,"height":720},"images":["01.webp","示意图.svg"]}"#).unwrap();
     let mut app = blank_app(false);
@@ -513,7 +558,13 @@ fn shoot_library_attachments() {
         )
         .unwrap();
     }
-    let folder = hit(&app, LibraryTarget::Card(0));
+    let index = app
+        .library
+        .cards
+        .iter()
+        .position(|card| card.name == "图像附件")
+        .unwrap();
+    let folder = hit(&app, LibraryTarget::Card(index));
     press(&mut app, folder);
     shoot(&mut app, "library-folder-contents");
     std::fs::remove_dir_all(dir).unwrap();
