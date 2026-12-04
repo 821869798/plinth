@@ -1,11 +1,10 @@
 //! Ported from Quiet MD (`home_folder.rs`, `sidebar_drag.rs`, revision e59c49a).
 //! Copyright (c) 2026 s1dashu, MIT; see the repository NOTICE.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use web_time::{Duration, Instant};
 
-use super::{AttachmentPreview, Card};
+use super::{Attachments, Card};
 use crate::app::animation::{
     Clock, LIBRARY_ENTER_ANIMATION, LIBRARY_EXIT_ANIMATION, LIBRARY_SWITCH_ANIMATION, stage,
 };
@@ -245,7 +244,7 @@ impl NavDirection {
 pub(crate) struct OutgoingLibrary {
     pub(crate) folder: Option<PathBuf>,
     pub(crate) cards: Vec<Card>,
-    pub(crate) attachments: HashMap<PathBuf, AttachmentPreview>,
+    pub(crate) attachments: Attachments,
     pub(crate) scroll: f32,
     pub(crate) poses: Vec<FolderPose>,
     pub(crate) error: Option<String>,

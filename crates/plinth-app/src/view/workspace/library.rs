@@ -7,8 +7,9 @@ use plinth_render::{Faux, Stroke};
 
 use super::*;
 use crate::app::workspace::library::{
-    AttachmentPreview, Card, CardContent, FolderPose, FolderPreview, Grid, IncomingLayer,
-    JsonExcerpt, LibraryTarget, NavDirection, OutgoingLayer, OutgoingLibrary, PreviewLine,
+    AttachmentKind, AttachmentPreview, Card, CardContent, FolderPose, FolderPreview, Grid,
+    IncomingLayer, JsonExcerpt, LibraryTarget, NavDirection, OutgoingLayer, OutgoingLibrary,
+    PreviewLine,
 };
 
 pub(super) fn draw_home_button(app: &App, frame: &mut Frame<'_>) {
@@ -91,7 +92,7 @@ fn draw_transition(app: &mut App, frame: &mut Frame<'_>, area: Rect, root: Optio
         }
     }
 
-    // 2. 等待首批真实卡片摘要就绪（本地目录通常 2-6 ms，上限 50 ms），期间稳住旧画面零跳帧。
+    // 2. 等待目录项。已缓存的目录可立即进入过渡，详情随后在卡片内更新。
     let waiting = app
         .library
         .transition
@@ -103,11 +104,13 @@ fn draw_transition(app: &mut App, frame: &mut Frame<'_>, area: Rect, root: Optio
             && snap.covers(area, frame.scale())
         {
             frame.restore_tinted(snap, Color::hex(0).alpha(0.0));
+        } else {
+            draw_live_grid(app, frame, area, root, false, false);
         }
         return;
     }
 
-    // 首批内容已就绪：正式起表（保证第一动画帧严格从 t = 0 开始平滑加速）。
+    // 目录项已就绪：正式起表（保证第一动画帧严格从 t = 0 开始平滑加速）。
     if let Some(transition) = app.library.transition.as_mut() {
         transition.start_now();
     }
@@ -251,7 +254,7 @@ fn draw_live_grid(
         }
 
         if app.library.cards.is_empty() {
-            if app.library.loading() {
+            if app.library.loading_visual() {
                 draw_skeleton_grid(frame, p, area, phase, animate);
                 return;
             }
@@ -416,9 +419,20 @@ fn draw_card_content<'a>(
                 skeleton_wave(phase, index, animate),
             );
         }
-        CardContent::File | CardContent::Attachment(_) => {
+        CardContent::File => {
             brush.sheet(frame, rect, brush.edge(), 16.0);
-            brush.attachment(frame, rect, &card.name, attachment(&card.path), false);
+            brush.file(frame, rect, &card.name);
+        }
+        CardContent::Attachment(kind) => {
+            brush.sheet(frame, rect, brush.edge(), 16.0);
+            brush.attachment(
+                frame,
+                rect,
+                &card.name,
+                *kind,
+                attachment(&card.path),
+                false,
+            );
         }
         CardContent::Folder(info) => {
             brush.folder(frame, rect, &card.name, info.as_ref(), pose, attachment);
@@ -470,7 +484,7 @@ fn draw_outgoing_snapshot(
         };
         let pose = old.poses.get(index).copied().unwrap_or_default();
         draw_card_content(frame, &brush, rect, c, index, 0.0, false, pose, |path| {
-            old.attachments.get(path)
+            old.attachments.get(path).map(std::sync::Arc::as_ref)
         });
     }
 }
@@ -722,47 +736,49 @@ impl CardBrush<'_> {
         frame: &mut Frame<'_>,
         rect: Rect,
         name: &str,
+        kind: AttachmentKind,
         preview: Option<&AttachmentPreview>,
         inset: bool,
     ) {
-        let Some(preview) = preview else {
-            self.file(frame, rect, name);
-            return;
-        };
         let margin = (rect.w * 0.075).clamp(10.0, 22.0);
         let body = rect.inset(margin, margin);
         let clip = self.clip.intersect(body);
         let title_size = (rect.w * 0.065).clamp(12.0, 17.0);
-        let title = ellipsize(frame, name, title_size, body.w - 3.0);
-        let title_y = match preview {
-            AttachmentPreview::Image(pixels) => {
-                let height = if inset {
-                    body.h * 0.62
-                } else {
-                    body.h - title_size - 12.0
-                };
-                let panel = Rect::new(body.x, body.y, body.w, height.max(0.0));
+        let title = ellipsize(frame, name, title_size, (body.w - 3.0).max(0.0));
+
+        // 卡片的文件类型在枚举目录时就已知，预览的到达只会填充这个区域。
+        let title_y = if kind == AttachmentKind::Json {
+            let header = title_size + 10.0;
+            let panel = Rect::new(body.x, body.y + header, body.w, (body.h - header).max(0.0));
+            if let Some(AttachmentPreview::Json(excerpt)) = preview {
+                self.json_excerpt(frame, panel, excerpt);
+            }
+            body.y + title_size
+        } else {
+            let height = if inset {
+                body.h * 0.62
+            } else {
+                body.h - title_size - 12.0
+            };
+            let panel = Rect::new(body.x, body.y, body.w, height.max(0.0));
+            if let Some(AttachmentPreview::Image(pixels)) = preview {
                 frame.rect_clipped(panel, self.p.hover, 8.0, clip);
                 let room = panel.inset(6.0, 6.0);
-                let (w, h) = (pixels.width as f32, pixels.height as f32);
-                let fit = (room.w / w).min(room.h / h);
-                let (w, h) = (w * fit, h * fit);
-                let (x, y) = center(room);
-                frame.pixels_scaled(
-                    Rect::new(x - w / 2.0, y - h / 2.0, w, h),
-                    pixels.width,
-                    pixels.height,
-                    &pixels.rgba,
-                    clip,
-                );
-                panel.bottom() + 9.0 + title_size
+                if room.w > 0.0 && room.h > 0.0 {
+                    let (w, h) = (pixels.width as f32, pixels.height as f32);
+                    let fit = (room.w / w).min(room.h / h);
+                    let (w, h) = (w * fit, h * fit);
+                    let (x, y) = center(room);
+                    frame.pixels_scaled(
+                        Rect::new(x - w / 2.0, y - h / 2.0, w, h),
+                        pixels.width,
+                        pixels.height,
+                        &pixels.rgba,
+                        clip,
+                    );
+                }
             }
-            AttachmentPreview::Json(excerpt) => {
-                let header = title_size + 10.0;
-                let panel = Rect::new(body.x, body.y + header, body.w, (body.h - header).max(0.0));
-                self.json_excerpt(frame, panel, excerpt);
-                body.y + title_size
-            }
+            panel.bottom() + 9.0 + title_size
         };
         frame.text_faux(
             FontKind::Ui,
@@ -1019,8 +1035,12 @@ impl CardBrush<'_> {
                 if i == 0 {
                     if let CardContent::Note(lines) = &card.content {
                         self.page(frame, sheet, &card.name, lines, false);
+                    } else if let CardContent::Attachment(kind) = card.content
+                        && let Some(preview) = attachment(&card.path)
+                    {
+                        self.attachment(frame, sheet, &card.name, kind, Some(preview), true);
                     } else {
-                        self.attachment(frame, sheet, &card.name, attachment(&card.path), true);
+                        self.file(frame, sheet, &card.name);
                     }
                 }
             }
@@ -1312,4 +1332,57 @@ pub(super) fn home_icon(frame: &mut Frame<'_>, (x, y): (f32, f32), color: Color,
         color,
         clip,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn image_filename_stays_at_the_bottom_when_preview_arrives() {
+        let p = Palette::for_dark(false);
+        let area = Rect::new(0.0, 0.0, 200.0, 240.0);
+        let capture = |preview| {
+            let mut renderer =
+                plinth_render::Renderer::offscreen(area.w, area.h, 1.0, p.editor_bg, None, None)
+                    .unwrap();
+            renderer.draw(|frame| {
+                frame.rect(area, p.editor_bg);
+                let brush = CardBrush {
+                    p,
+                    clip: area,
+                    shadow_clip: area,
+                    hot: false,
+                };
+                brush.attachment(
+                    frame,
+                    area,
+                    "01.webp",
+                    AttachmentKind::Raster,
+                    preview,
+                    false,
+                );
+            });
+            let image = renderer.image().unwrap();
+            let title_row = (image.width * 205) as usize;
+            (
+                image.pixels[..title_row].to_vec(),
+                image.pixels[title_row..].to_vec(),
+            )
+        };
+        let image = AttachmentPreview::Image(plinth_preview::image::Pixels {
+            width: 2,
+            height: 2,
+            rgba: [210, 20, 20, 255].repeat(4),
+        });
+        let (empty_preview, waiting_title) = capture(None);
+        let (loaded_preview, loaded_title) = capture(Some(&image));
+        assert!(empty_preview.iter().all(|pixel| *pixel == empty_preview[0]));
+        assert!(empty_preview != loaded_preview);
+        assert!(waiting_title.iter().any(|pixel| *pixel != empty_preview[0]));
+        assert!(
+            waiting_title == loaded_title,
+            "the preview must not move the filename"
+        );
+    }
 }

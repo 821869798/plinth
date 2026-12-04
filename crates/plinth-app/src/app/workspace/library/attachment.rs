@@ -43,6 +43,15 @@ pub(crate) enum AttachmentPreview {
     Json(JsonExcerpt),
 }
 
+impl AttachmentPreview {
+    pub(super) fn cache_bytes(&self) -> usize {
+        match self {
+            Self::Image(pixels) => pixels.rgba.len(),
+            Self::Json(_) => json::MAX_BYTES,
+        }
+    }
+}
+
 pub(crate) enum JsonExcerpt {
     Fields { rows: Vec<json::Row>, more: bool },
     Source(Vec<String>),
