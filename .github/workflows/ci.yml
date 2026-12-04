@@ -49,8 +49,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Any change outside the paths listed below counts as code. Pushes to `main` or `release/*`
-      # and manual runs always build, so that the cache stays current.
+      # Markdown fixtures and embedded text are build inputs. Pushes and manual runs always build.
       - name: Changed files
         id: diff
         env:
@@ -64,6 +63,11 @@ jobs:
           code="$(git diff --name-only "${BASE}...${HEAD}" -- . \
             ':!*.md' ':!LICENSE' ':!NOTICE' ':!.github/ISSUE_TEMPLATE/' \
             ':!.github/workflows/commits.yml')"
+          if [[ -z "${code}" ]]; then
+            code="$(git diff --name-only "${BASE}...${HEAD}" -- \
+              crates/ testdata/ docs/public/example/ docs/public/example-zh/ \
+              CHANGELOG.md CHANGELOG.zh-CN.md skills/plinth/SKILL.md)"
+          fi
           echo "code=$([[ -n "${code}" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   # Formatting is the same on every platform, so it is checked once, on Linux.
@@ -227,10 +231,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item target/debug/conpty.dll, target/debug/OpenConsole.exe
 
+  wasm-assets:
+    name: Website WASM assets
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/wasm-assets.py check
+
   result:
     name: CI
     if: always()
-    needs: [changes, format, lint, test]
+    needs: [changes, format, lint, test, wasm-assets]
     runs-on: ubuntu-24.04
     steps:
       - name: All checks passed
