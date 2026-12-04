@@ -265,6 +265,7 @@ impl App {
         self.panels.global.rebuild_rows();
         self.overlays.picker.index.cancel();
         self.overlays.picker.index = FileIndex::default();
+        self.overlays.picker.notebook_cache = Default::default();
         self.jumps.definitions = None;
         if self.overlays.picker.open {
             self.close_picker();

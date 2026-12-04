@@ -42,11 +42,12 @@ pub(crate) struct CachedNoteIndex {
     root: Option<PathBuf>,
     index: Option<Arc<NoteIndex>>,
     dirty: bool,
+    response: Option<mpsc::Receiver<NoteIndex>>,
 }
 
 pub(crate) struct NoteSearch {
     pub(crate) index: Arc<NoteIndex>,
-    response: Option<mpsc::Receiver<NoteIndex>>,
+    loading: bool,
     pub(crate) titles_only: bool,
     pub(crate) purpose: Purpose,
     pub(crate) preview: bool,
@@ -55,7 +56,7 @@ pub(crate) struct NoteSearch {
 
 impl NoteSearch {
     pub(crate) fn loading(&self) -> bool {
-        self.response.is_some()
+        self.loading
     }
 
     pub(crate) fn title_picker(&self) -> bool {
@@ -163,7 +164,7 @@ impl App {
             return;
         };
         let cache = &mut self.overlays.picker.notebook_cache;
-        if cache.root.as_deref() != Some(root.as_path()) || cache.index.is_none() {
+        if cache.root.as_deref() != Some(root.as_path()) {
             return;
         }
         if rescan
@@ -175,6 +176,9 @@ impl App {
             })
         {
             cache.dirty = true;
+            if self.notebook_search_open() {
+                self.start_notebook_scan();
+            }
         }
     }
 
@@ -182,35 +186,54 @@ impl App {
         let Some(root) = self.library_root().map(Path::to_path_buf) else {
             return;
         };
-        let (cached, needs_scan) = {
-            let cache = &self.overlays.picker.notebook_cache;
-            if cache.root.as_deref() == Some(root.as_path())
-                && let Some(index) = cache.index.clone()
-            {
-                (index, cache.dirty)
-            } else {
-                (Arc::new(NoteIndex::default()), true)
-            }
-        };
-        let (send, receive) = if needs_scan {
-            let (send, receive) = mpsc::channel();
-            (Some(send), Some(receive))
-        } else {
-            (None, None)
-        };
+        let cache = &mut self.overlays.picker.notebook_cache;
+        if cache.root.as_deref() != Some(root.as_path()) {
+            *cache = CachedNoteIndex {
+                root: Some(root),
+                dirty: true,
+                ..Default::default()
+            };
+        }
+        let index = cache.index.clone().unwrap_or_default();
+        let loading = cache.dirty || cache.response.is_some();
         self.open_picker_mode(Some(NoteSearch {
-            index: cached,
-            response: receive,
+            index,
+            loading,
             titles_only: false,
             purpose: Purpose::Open,
             preview: true,
             keyboard_mouse: self.pointer.mouse,
         }));
-        if let Some(send) = send {
-            self.spawn_then(UserEvent::NotebookSearchScanned, move || {
-                let _ = send.send(index_notes(&root));
-            });
+        self.start_notebook_scan();
+    }
+
+    fn notebook_search_open(&self) -> bool {
+        self.overlays.picker.open
+            && self
+                .overlays
+                .picker
+                .notebook
+                .as_ref()
+                .is_some_and(|search| !search.title_picker())
+    }
+
+    fn start_notebook_scan(&mut self) {
+        let cache = &mut self.overlays.picker.notebook_cache;
+        if !cache.dirty || cache.response.is_some() {
+            return;
         }
+        let Some(root) = cache.root.clone() else {
+            return;
+        };
+        let (send, receive) = mpsc::channel();
+        cache.response = Some(receive);
+        cache.dirty = false;
+        if let Some(search) = self.overlays.picker.notebook.as_mut() {
+            search.loading = true;
+        }
+        self.spawn_then(UserEvent::NotebookSearchScanned, move || {
+            let _ = send.send(index_notes(&root));
+        });
     }
 
     pub(in crate::app) fn choose_wiki_note(&mut self, paths: &[PathBuf], anchor: Option<String>) {
@@ -250,7 +273,7 @@ impl App {
                 notes,
                 limited: false,
             }),
-            response: None,
+            loading: false,
             titles_only: true,
             purpose,
             preview: false,
@@ -259,32 +282,46 @@ impl App {
     }
 
     pub(in crate::app) fn poll_notebook_search(&mut self) {
-        let received = self
-            .overlays
-            .picker
-            .notebook
-            .as_mut()
-            .and_then(|search| search.response.as_ref()?.try_recv().ok());
-        let Some(index) = received else {
+        let open = self.notebook_search_open();
+        let root = self.library_root().map(Path::to_path_buf);
+        let cache = &mut self.overlays.picker.notebook_cache;
+        if cache.root != root {
+            return;
+        }
+        let Some(received) = cache.response.as_ref().map(mpsc::Receiver::try_recv) else {
             return;
         };
-        let index = Arc::new(index);
-        if let Some(root) = self.library_root().map(Path::to_path_buf) {
-            self.overlays.picker.notebook_cache = CachedNoteIndex {
-                root: Some(root),
-                index: Some(Arc::clone(&index)),
-                dirty: false,
-            };
+        let index = match received {
+            Ok(index) => {
+                let index = Arc::new(index);
+                cache.index = Some(Arc::clone(&index));
+                Some(index)
+            }
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                cache.dirty = true;
+                None
+            }
+        };
+        cache.response = None;
+        let follow_up = cache.dirty && index.is_some();
+        if !open {
+            return;
         }
         if let Some(search) = self.overlays.picker.notebook.as_mut() {
-            search.index = index;
-            search.response = None;
+            if let Some(index) = index {
+                search.index = index;
+            }
+            search.loading = follow_up;
         }
         self.picker_refresh();
         if self.picker_backdrop_eligible() {
             self.request_overlay_redraw();
         } else {
             self.request_redraw();
+        }
+        if follow_up {
+            self.start_notebook_scan();
         }
     }
 
@@ -378,5 +415,56 @@ impl App {
             Some(Purpose::Open) => self.open_path(&path),
             None => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[allow(clippy::disallowed_methods, reason = "temporary notebook fixtures")]
+    fn changes_during_initial_scan_and_rescan_are_applied() {
+        let dir = std::env::temp_dir().join(format!("plinth-note-scan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut app = App::new(
+            Editor::default(),
+            None,
+            Bench::from_env(),
+            Config::default(),
+        );
+        app.open_path(&dir);
+        let root = app.library_root().unwrap().to_path_buf();
+        let note = root.join("original.md");
+        std::fs::write(&note, "original").unwrap();
+
+        for replacement in ["second.md", "third.md"] {
+            let (send, receive) = mpsc::channel();
+            let cache = &mut app.overlays.picker.notebook_cache;
+            cache.root = Some(root.clone());
+            cache.response = Some(receive);
+            app.open_notebook_search();
+            assert!(app.overlays.picker.notebook.as_ref().unwrap().loading());
+
+            send.send(index_notes(&root)).ok().unwrap();
+            let previous = if replacement == "second.md" {
+                "original.md"
+            } else {
+                "second.md"
+            };
+            let next = root.join(replacement);
+            let previous = root.join(previous);
+            std::fs::rename(&previous, &next).unwrap();
+            app.notebook_search_changed(false, &[previous, next.clone()]);
+            app.poll_notebook_search();
+
+            let search = app.overlays.picker.notebook.as_ref().unwrap();
+            assert!(!search.loading());
+            assert_eq!(search.index.notes.len(), 1);
+            assert_eq!(search.index.notes[0].path, next);
+            app.close_picker();
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
