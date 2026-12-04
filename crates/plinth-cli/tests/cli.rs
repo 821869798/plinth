@@ -81,6 +81,36 @@ fn invalid_write_source_preserves_the_file_in_both_modes() {
 }
 
 #[test]
+fn attribution_failure_reports_the_already_written_revision() {
+    let ws = temp_dir("sidecar-failure");
+    let path = ws.join("note.md");
+    std::fs::write(&path, "before\n").unwrap();
+    std::fs::create_dir(ws.join(".plinth")).unwrap();
+    std::fs::write(
+        ws.join(".plinth/attribution"),
+        "blocks the metadata directory",
+    )
+    .unwrap();
+    let updated = "after\n";
+    let output = run_cli(
+        &ws,
+        &ws.join("locks"),
+        &["write", "note.md", "--text", updated, "--source", "ai"],
+        None,
+        &[],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), updated);
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let new_rev = plinth_core::attribution::AttributionMap::fingerprint(updated);
+    assert!(
+        stderr.contains(&format!("文件 note.md 已写入（rev:{new_rev}）")),
+        "{stderr}"
+    );
+    let _ = std::fs::remove_dir_all(ws);
+}
+
+#[test]
 fn init_ls_outline_read_and_write_with_expect_rev_conflict() {
     let ws = temp_dir("core");
     let locks = ws.join("_locks");
