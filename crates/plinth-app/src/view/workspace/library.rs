@@ -932,6 +932,14 @@ impl CardBrush<'_> {
                     Faux::default(),
                     normal * 0.6,
                 ),
+                PreviewLine::Table(table) => {
+                    let top = y - normal;
+                    let area = Rect::new(body.x, top, body.w, body.bottom() - top);
+                    let bottom =
+                        super::preview_table::draw(frame, table, area, clip, self.p, normal);
+                    y = bottom + normal * 1.4;
+                    continue;
+                }
                 PreviewLine::Rule => {
                     frame.rect_clipped(
                         Rect::new(body.x, y - normal * 0.4, body.w, 0.75),

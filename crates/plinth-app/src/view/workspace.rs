@@ -8,6 +8,7 @@ pub(super) mod note_search;
 mod notebook;
 pub(super) mod outline;
 pub(super) mod panel;
+mod preview_table;
 pub(super) mod sidebar;
 pub(super) mod start;
 pub(super) mod top_bar;

@@ -239,6 +239,12 @@ fn draw_preview(
             PreviewLine::Text(s) | PreviewLine::Code(s) => (s.clone(), false),
             PreviewLine::List(s) => (format!("•  {s}"), false),
             PreviewLine::Quote(s) => (format!("│ {s}"), false),
+            PreviewLine::Table(table) => {
+                let area = Rect::new(x, y, width, (clip.bottom() - 10.0 - y).max(0.0));
+                y = super::preview_table::draw(frame, table, area, clip, p, app.fonts.ui_small)
+                    + 3.0;
+                continue;
+            }
             PreviewLine::Rule => {
                 frame.rect_clipped(Rect::new(x, y + 6.0, width, 1.0), p.border, 0.0, clip);
                 y += 13.0;
