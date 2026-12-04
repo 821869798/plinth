@@ -30,6 +30,16 @@ impl App {
         {
             return;
         }
+        if self
+            .overlays
+            .context_menu
+            .as_ref()
+            .is_some_and(|m| m.popup.is_none())
+        {
+            self.overlays.context_menu = None;
+            self.overlays.menu_button = None;
+            self.request_redraw();
+        }
 
         // The card opens its own link, not whatever happens to sit behind it.
         if matches!(
@@ -211,6 +221,13 @@ impl App {
         if !keeps_preview && self.preview.markdown.focused {
             self.preview.markdown.focused = false;
             self.preview.markdown.selection = None;
+        }
+        let table_control_link = matches!(target, Target::MarkdownLink(i) if self.hits.markdown_links.get(i).is_some_and(|(_, u)| u.starts_with(crate::app::preview::markdown::laid::TABLE)));
+        if !matches!(target, Target::MarkdownText(_))
+            && !table_control_link
+            && self.preview.markdown.table_selection.take().is_some()
+        {
+            self.request_redraw();
         }
 
         // 点击的目标由 `target_at` 决定（与悬停同一个顺序）；只有点击才有的规则写成前面的

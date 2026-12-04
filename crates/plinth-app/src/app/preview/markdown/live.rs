@@ -36,6 +36,65 @@ impl App {
     /// 可编辑的预览中 ↑↓ 按显示行移动光标（加 ⇧ 扩展选区），`PageUp` / `PageDown` 移动一屏；
     /// 正文里的回车、⇧ 回车见 [`App::live_enter`]。
     pub(super) fn live_key(&mut self, key: &Key, cmd: bool, area: plinth_render::Rect) -> bool {
+        if let Some(sel) = self.active_table_selection() {
+            match key {
+                Key::Named(NamedKey::Escape) => {
+                    self.preview.markdown.table_selection = None;
+                    self.request_redraw();
+                    return true;
+                }
+                Key::Named(NamedKey::Backspace | NamedKey::Delete) if !cmd => {
+                    return self.clear_table_selection(sel);
+                }
+                Key::Named(
+                    NamedKey::ArrowLeft
+                    | NamedKey::ArrowRight
+                    | NamedKey::ArrowUp
+                    | NamedKey::ArrowDown
+                    | NamedKey::Tab
+                    | NamedKey::Enter
+                    | NamedKey::Home
+                    | NamedKey::End,
+                ) if !cmd => {
+                    let (r, c) = match key {
+                        Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowUp | NamedKey::Home) => {
+                            (*sel.rows().start(), *sel.cols().start())
+                        }
+                        _ => sel.focus,
+                    };
+                    self.preview.markdown.table_selection = None;
+                    if let Some(doc) = self.editor.active()
+                        && let Some(rope) = doc.text().rope()
+                    {
+                        let end = sel.range.end.min(rope.len_bytes());
+                        let text = rope.byte_slice(sel.range.start..end).to_string();
+                        if let Some(rel) = plinth_preview::markdown::cells::cell_caret(&text, r, c)
+                        {
+                            let pos = rope.byte_to_char((sel.range.start + rel).min(end));
+                            if let Some(doc) = self.editor.active_mut() {
+                                doc.goal_cell = None;
+                                doc.collapse_selections();
+                                doc.selection = plinth_core::Selection::point(pos);
+                            }
+                        }
+                    }
+                    self.focus = Focus::Editor;
+                    self.start_live_editing();
+                    self.reset_blink();
+                    self.request_redraw();
+                    return true;
+                }
+                Key::Character(_)
+                    if !cmd
+                        && !self.pointer.modifiers.alt_key()
+                        && !self.pointer.modifiers.control_key() =>
+                {
+                    let _ = self.clear_table_selection(sel);
+                    return false;
+                }
+                _ => {}
+            }
+        }
         self.parse_markdown_inline();
         let Some(live_key) = to_live_key(key) else {
             return false;
@@ -125,6 +184,25 @@ impl App {
         true
     }
 
+    /// 清空当前表格多单元格选区内的文字并把光标放到选区左上角格。
+    pub(in crate::app) fn clear_table_selection(&mut self, sel: super::TableSelection) -> bool {
+        self.preview.markdown.table_selection = None;
+        let Some(rope) = self.editor.active().and_then(|d| d.text().rope()) else {
+            return false;
+        };
+        let rows = sel.rows();
+        let cols = sel.cols();
+        let Some(plan) = commands::plan_clear_cells(rope, sel.range, rows, cols) else {
+            return false;
+        };
+        self.focus = Focus::Editor;
+        self.apply_edit_plan(plan, true);
+        self.start_live_editing();
+        self.finish_live_edit();
+        self.reset_blink();
+        true
+    }
+
     /// 按悬停手柄或行列菜单指定的坐标对表格执行操作 `op`（含复制、选中整表与结构修改）。
     pub(crate) fn run_table_handle_op(
         &mut self,
@@ -168,14 +246,36 @@ impl App {
                 return false;
             }
             "select-table" => {
-                let trimmed_end = range.start + text.trim_end().len();
-                let a = rope.byte_to_char(range.start);
-                let b = rope.byte_to_char(trimmed_end);
+                let Some(hit) = self
+                    .hits
+                    .markdown_tables
+                    .iter()
+                    .find(|t| t.range.start == range.start)
+                    .cloned()
+                else {
+                    return false;
+                };
+                let caret = plinth_preview::markdown::cells::cell_caret(&text, 0, 0)
+                    .map_or(range.start, |rel| range.start + rel);
+                let pos = rope.byte_to_char(caret.min(range.end));
+                let doc_id = doc.id;
+                let doc_rev = doc.revision;
                 if let Some(doc) = self.editor.active_mut() {
                     doc.goal_cell = None;
                     doc.collapse_selections();
-                    doc.selection = plinth_core::Selection::new(a, b);
+                    doc.selection = plinth_core::Selection::point(pos);
                 }
+                self.preview.markdown.table_selection = Some(super::TableSelection {
+                    doc: doc_id,
+                    revision: doc_rev,
+                    block: hit.block,
+                    range,
+                    anchor: (0, 0),
+                    focus: (
+                        hit.rows.len().saturating_sub(1),
+                        hit.cols.len().saturating_sub(1),
+                    ),
+                });
                 self.focus = Focus::Editor;
                 self.start_live_editing();
                 self.reset_blink();

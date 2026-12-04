@@ -115,6 +115,9 @@ impl App {
 
     /// 粘贴到编辑区：依次尝试剪贴板中的文件、文本和图片。
     pub(super) fn paste_into_editor(&mut self) {
+        if let Some(sel) = self.active_table_selection() {
+            let _ = self.clear_table_selection(sel);
+        }
         let files = self.clipboard_files();
         if !files.is_empty() {
             self.paste_files(&files);

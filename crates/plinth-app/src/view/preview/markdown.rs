@@ -1012,6 +1012,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     // 也不占用输入法候选窗的位置。
     if let Some(((x, y, h), font)) = live_point.filter(|_| {
         app.focus == Focus::Editor
+            && app.active_table_selection().is_none()
             && (live_selection.is_none() || !app.preedit_at(Focus::Editor).is_empty())
     }) {
         let (x, y) = (left + x, area.y - scroll + y);

@@ -7,8 +7,7 @@ use crate::app::hits::TableHit;
 use crate::app::preview::markdown::TableHover;
 use crate::app::{MenuTarget, TableMenuKind};
 
-const HANDLE_HIT_REACH: f32 = 28.0;
-const EDGE_BAND: f32 = 12.0;
+const INTERIOR_BAND: f32 = 6.0;
 const BOUNDARY_SNAP: f32 = 7.0;
 const PLUS_RADIUS: f32 = 9.0;
 
@@ -100,8 +99,8 @@ fn row_boundaries(hit: &TableHit) -> Vec<f32> {
 
 fn corner_button_rect(hit: &TableHit, area: Rect) -> Rect {
     let w = 18.0;
-    let h = 24.0;
-    let x = (hit.visible.x - w - 6.0).max(area.x + 2.0);
+    let h = 22.0;
+    let x = (hit.visible.x - w - 10.0).max(area.x + 2.0);
     let y = hit.visible.y.max(area.y + 2.0);
     Rect::new(x, y, w, h)
 }
@@ -145,10 +144,13 @@ pub(crate) fn hover_at(
         return None;
     }
     for hit in tables {
-        let reach = hit
-            .visible
-            .inset(-HANDLE_HIT_REACH, -EDGE_BAND)
-            .intersect(area);
+        let reach = Rect::new(
+            hit.visible.x - 34.0,
+            hit.visible.y - 24.0,
+            hit.visible.w + 50.0,
+            hit.visible.h + 42.0,
+        )
+        .intersect(area);
         if !reach.contains(x, y) {
             continue;
         }
@@ -163,9 +165,9 @@ pub(crate) fn hover_at(
 
         let xs = col_boundaries(hit);
         let ys = row_boundaries(hit);
-        let top_band = y >= (hit.rect.y - 18.0).max(area.y) && y <= hit.rect.y + EDGE_BAND;
+        let top_band = y >= (hit.rect.y - 18.0).max(area.y) && y <= hit.rect.y + INTERIOR_BAND;
         let left_band =
-            x >= (hit.visible.x - 18.0).max(area.x) && x <= hit.visible.x + EDGE_BAND;
+            x >= (hit.visible.x - 18.0).max(area.x) && x <= hit.visible.x + INTERIOR_BAND;
 
         if top_band {
             let mut best: Option<(usize, f32)> = None;
@@ -307,6 +309,36 @@ pub(super) fn draw_table_controls(
     mouse: (f32, f32),
 ) {
     let p = app.palette;
+    if let Some(sel) = app.active_table_selection()
+        && let Some(hit) = app
+            .hits
+            .markdown_tables
+            .iter()
+            .find(|t| t.block == sel.block)
+            .cloned()
+    {
+        let xs = col_boundaries(&hit);
+        let ys = row_boundaries(&hit);
+        let rows = sel.rows();
+        let cols = sel.cols();
+        if let (Some(&x0), Some(&x1), Some(&y0), Some(&y1)) = (
+            xs.get(*cols.start()),
+            xs.get(*cols.end() + 1),
+            ys.get(*rows.start()),
+            ys.get(*rows.end() + 1),
+        ) {
+            let hl = Rect::new(x0, y0, x1 - x0, y1 - y0).intersect(hit.visible);
+            if hl.w > 0.0 && hl.h > 0.0 {
+                frame.rect_clipped(hl, p.accent.alpha(0.14), 3.0, area);
+                frame.stroke(
+                    &rounded_outline(hl.x, hl.y, hl.w, hl.h, 3.0),
+                    1.5,
+                    p.accent.alpha(0.8),
+                    area,
+                );
+            }
+        }
+    }
     let active_menu = app.overlays.context_menu.as_ref().and_then(|menu| {
         if let MenuTarget::TableHandle { block, kind, .. } = &menu.target {
             Some((*block, *kind))

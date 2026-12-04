@@ -38,7 +38,9 @@ impl App {
             self.preview.markdown.image_hover = image;
             self.request_redraw();
         }
-        let table = (self.markdown_live() && self.overlays.context_menu.is_none())
+        let table = (self.markdown_live()
+            && self.overlays.context_menu.is_none()
+            && self.pointer.drag == Drag::None)
             .then(|| {
                 crate::view::preview::markdown::table::hover_at(
                     &self.hits.markdown_tables,

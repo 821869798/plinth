@@ -198,7 +198,7 @@ pub struct MenuPlace {
 
 /// 在窗口上按 `place` 弹出系统菜单，`items` 中的 `None` 表示分隔线。
 ///
-/// 菜单关闭后才返回，选中的项通过 [`super::on_menu_command`] 注册的回调送出；返回是否弹出了菜单。
+/// 菜单关闭后才返回，选中的项通过 [`super::on_menu_command`] 注册的回调送出；返回是否选中了菜单项。
 /// 可以在 `winit` 的事件回调中调用（菜单跟踪期间它把事件排队，回调返回后再派发）。
 pub fn popup_menu(window: &Window, items: &[Option<MenuItem<'_>>], place: MenuPlace) -> bool {
     let Some(target) = AnyClass::get(DELEGATE).and_then(|_| app_delegate()) else {
@@ -540,14 +540,13 @@ pub(super) unsafe fn pop_up(
     // 视图来自仍然存活的 winit 窗口，该视图是翻转的（左上角为原点），逻辑坐标可以直接使用；
     // 本函数只在主线程调用，满足 AppKit 的线程要求。
     unsafe {
-        let _: bool = msg_send![
+        msg_send![
             menu,
             popUpMenuPositioningItem: positioning,
             atLocation: CGPoint::new(x, y),
             inView: view
-        ];
+        ]
     }
-    true
 }
 
 /// 提示框上的一个按钮。

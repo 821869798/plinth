@@ -163,6 +163,13 @@ fn writing_commands_and_fenced_exit_produce_atomic_plans() {
         apply_plan("", &default_table),
         "|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |"
     );
+
+    let cleared = plan_clear_cells(&table_rope, 0..md.len(), 0..=1, 1..=1)
+        .expect("应清空指定列的选中单元格并保留表格结构");
+    assert_eq!(
+        apply_plan(md, &cleared),
+        "| A |  |\n| --- | --- |\n| 1 |  |\n"
+    );
 }
 
 #[test]

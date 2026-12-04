@@ -430,3 +430,170 @@ fn a_table_cell_in_verbatim_layout_displays_ime_preedit() {
     assert!(!app.preview.markdown.full_text().unwrap().contains("nihao"));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn clicking_any_empty_cell_in_3x3_table_targets_that_exact_cell() {
+    use plinth_preview::markdown::cells;
+
+    let table = "|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n";
+    let (mut app, dir) = live_doc("md-empty-3x3-click", table);
+    paint(&mut app);
+
+    let hit = app.hits.markdown_tables[0].clone();
+    let mut seen_offsets = Vec::new();
+    for r in 0..3 {
+        let cy = hit.rect.y + hit.rows[..r].iter().sum::<f32>() + hit.rows[r] / 2.0;
+        for c in 0..3 {
+            let cx = hit.rect.x + hit.cols[..c].iter().sum::<f32>() + hit.cols[c] / 2.0;
+            super::click(&mut app, (cx, cy));
+            let caret = app.live_caret_source().unwrap();
+            let text = doc_text(&app);
+            assert_eq!(cells::cell_at(&text, caret), Some((r, c)), "cell ({r},{c})");
+            seen_offsets.push(caret);
+        }
+    }
+    seen_offsets.sort_unstable();
+    seen_offsets.dedup();
+    assert_eq!(seen_offsets.len(), 9);
+
+    let cx = hit.rect.x + hit.cols[0] + hit.cols[1] + hit.cols[2] / 2.0;
+    let cy = hit.rect.y + hit.rows[0] + hit.rows[1] + hit.rows[2] / 2.0;
+    super::click(&mut app, (cx, cy));
+    app.run(plinth_editor::Command::Insert("Z".into()));
+    settle(&mut app);
+    let caret = app.live_caret_source().unwrap();
+    let text = doc_text(&app);
+    assert_eq!(cells::cell_at(&text, caret), Some((2, 2)));
+    assert!(text.ends_with("|  |  | Z |\n"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn dragging_across_cells_creates_table_selection_and_supports_copy_backspace_escape() {
+    use winit::event::MouseButton;
+    use winit::keyboard::{Key, NamedKey};
+
+    let source = "| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |\n";
+    let (mut app, dir) = live_doc("md-table-cell-drag", source);
+    paint(&mut app);
+
+    let hit = app.hits.markdown_tables[0].clone();
+    let x0 = hit.rect.x + hit.cols[0] / 2.0;
+    let y0 = hit.rect.y + hit.rows[0] / 2.0;
+    let x1 = hit.rect.x + hit.cols[0] + hit.cols[1] / 2.0;
+    let y1 = hit.rect.y + hit.rows[0] + hit.rows[1] / 2.0;
+
+    app.on_mouse_move(x0, y0);
+    app.on_mouse_down(MouseButton::Left);
+    app.on_mouse_move(x1, y1);
+    app.on_mouse_up(MouseButton::Left);
+
+    let sel = app.active_table_selection().expect("multi-cell selection");
+    assert_eq!(sel.rows(), 0..=1);
+    assert_eq!(sel.cols(), 0..=1);
+    assert!(app.editor.active().unwrap().selection.is_empty());
+
+    assert!(app.run_action(crate::keymap::Action::Copy));
+    assert_eq!(app.clipboard.copied.as_deref(), Some("A\tB\n1\t2"));
+
+    assert!(app.markdown_key(&Key::Named(NamedKey::Backspace), false));
+    settle(&mut app);
+    assert!(app.active_table_selection().is_none());
+    assert_eq!(
+        doc_text(&app),
+        "|  |  | C |\n| --- | --- | --- |\n|  |  | 3 |\n| 4 | 5 | 6 |\n"
+    );
+
+    // Escape clears an active table selection without editing text.
+    paint(&mut app);
+    let hit = app.hits.markdown_tables[0].clone();
+    app.on_mouse_move(
+        hit.rect.x + hit.cols[0] + hit.cols[1] / 2.0,
+        hit.rect.y + hit.rows[0] / 2.0,
+    );
+    app.on_mouse_down(MouseButton::Left);
+    app.on_mouse_move(
+        hit.rect.x + hit.cols[0] + hit.cols[1] + hit.cols[2] / 2.0,
+        hit.rect.y + hit.rows[0] + hit.rows[1] + hit.rows[2] / 2.0,
+    );
+    app.on_mouse_up(MouseButton::Left);
+    assert!(app.active_table_selection().is_some());
+    assert!(app.markdown_key(&Key::Named(NamedKey::Escape), false));
+    assert!(app.active_table_selection().is_none());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn select_table_and_click_outside_clears_table_selection() {
+    use crate::app::input::context_menu::{MenuCommand, MenuTarget, TableMenuKind};
+    use crate::app::preview::markdown::laid::TABLE;
+
+    let (mut app, dir) = live_doc(
+        "md-select-table-clear",
+        "前文\n\n| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |\n",
+    );
+    paint(&mut app);
+    let hit = app.hits.markdown_tables[0].clone();
+    app.on_mouse_move(hit.visible.x + 20.0, hit.visible.y + 20.0);
+    paint(&mut app);
+    let table_btn = app
+        .hits
+        .markdown_links
+        .iter()
+        .find(|(_, u)| u.starts_with(&format!("{TABLE}menu-table:")))
+        .map(|(r, _)| *r)
+        .unwrap();
+    super::click(
+        &mut app,
+        (table_btn.x + table_btn.w / 2.0, table_btn.y + table_btn.h / 2.0),
+    );
+    assert!(matches!(
+        app.overlays.context_menu.as_ref().map(|m| &m.target),
+        Some(MenuTarget::TableHandle {
+            kind: TableMenuKind::Table,
+            ..
+        })
+    ));
+    app.run_menu_command(MenuCommand::Table("select-table"));
+    let sel = app.active_table_selection().expect("full table selected");
+    assert_eq!(sel.rows(), 0..=2);
+    assert_eq!(sel.cols(), 0..=2);
+    assert!(app.editor.active().unwrap().selection.is_empty());
+
+    // Clicking another paragraph clears table selection cleanly.
+    let preview = app.preview.markdown.area;
+    super::click(&mut app, (preview.x + 120.0, preview.y + 20.0));
+    assert!(app.active_table_selection().is_none());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn stale_native_menu_without_popup_clears_on_click_and_restores_hover() {
+    use crate::app::input::context_menu::{ContextMenu, MenuCommand, MenuEntry, MenuTarget, TableMenuKind};
+    use winit::event::MouseButton;
+
+    let (mut app, dir) = live_doc("md-stale-native-menu", "| a | b |\n|---|---|\n| c | d |\n");
+    paint(&mut app);
+    let hit = app.hits.markdown_tables[0].clone();
+    app.overlays.context_menu = Some(ContextMenu {
+        target: MenuTarget::TableHandle {
+            block: hit.block,
+            range: hit.range.clone(),
+            kind: TableMenuKind::Table,
+        },
+        entries: vec![MenuEntry::Item(MenuCommand::Table("delete"), true)],
+        popup: None,
+    });
+    paint(&mut app);
+
+    // Clicking outside clears stale popup: None menu and restores table hover on mouse move.
+    app.on_mouse_move(app.preview.markdown.area.x + 10.0, app.preview.markdown.area.y + 10.0);
+    app.on_mouse_down(MouseButton::Left);
+    assert!(app.overlays.context_menu.is_none());
+
+    app.on_mouse_move(hit.visible.x + 20.0, hit.visible.y + 20.0);
+    assert!(app.preview.markdown.table_hover.is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}

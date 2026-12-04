@@ -104,6 +104,39 @@ pub(crate) enum TableHover {
     TableCorner { block: usize, over_button: bool },
 }
 
+/// 实时表格的矩形多单元格选区（从锚点格到焦点格，行号均按视觉行计）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TableSelection {
+    pub(crate) doc: DocumentId,
+    pub(crate) revision: u64,
+    pub(crate) block: usize,
+    pub(crate) range: std::ops::Range<usize>,
+    pub(crate) anchor: (usize, usize),
+    pub(crate) focus: (usize, usize),
+}
+
+impl TableSelection {
+    pub(crate) fn rows(&self) -> std::ops::RangeInclusive<usize> {
+        let (r0, r1) = (
+            self.anchor.0.min(self.focus.0),
+            self.anchor.0.max(self.focus.0),
+        );
+        r0..=r1
+    }
+
+    pub(crate) fn cols(&self) -> std::ops::RangeInclusive<usize> {
+        let (c0, c1) = (
+            self.anchor.1.min(self.focus.1),
+            self.anchor.1.max(self.focus.1),
+        );
+        c0..=c1
+    }
+
+    pub(crate) fn matches(&self, doc: DocumentId, revision: u64) -> bool {
+        self.doc == doc && self.revision == revision
+    }
+}
+
 /// 可横向滚动的表格的滚动条，见 [`MarkdownPreview::table_bar`]。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct TableBar {
@@ -182,6 +215,8 @@ pub(crate) struct MarkdownPreview {
     pub(crate) image_hover: Option<plinth_render::Rect>,
     /// 鼠标在可编辑表格边缘或角落控件上的悬停状态。
     pub(crate) table_hover: Option<TableHover>,
+    /// 可编辑表格中的矩形单元格选区。
+    pub(crate) table_selection: Option<TableSelection>,
     /// 上一帧排版的总高度（逻辑像素），滚动时据此限制范围。
     pub height: f32,
     /// 选中的文字：起点和终点（整份文字里的字符偏移，见 `laid::Laid::text`）。
@@ -330,6 +365,7 @@ impl Default for MarkdownPreview {
             code_hover: None,
             image_hover: None,
             table_hover: None,
+            table_selection: None,
             area: plinth_render::Rect::default(),
             height: 0.0,
             selection: None,
@@ -478,6 +514,7 @@ impl MarkdownPreview {
         self.code_hover = None;
         self.image_hover = None;
         self.table_hover = None;
+        self.table_selection = None;
         self.live.reset_doc();
         self.find_doc = None;
         self.motion = None;
@@ -1051,6 +1088,76 @@ impl App {
             .map(motion);
     }
 
+    /// 当前激活且与文档版本一致的可编辑表格矩形选区。
+    pub(crate) fn active_table_selection(&self) -> Option<TableSelection> {
+        let sel = self.preview.markdown.table_selection.as_ref()?;
+        let doc = self.editor.active()?;
+        sel.matches(doc.id, doc.revision).then(|| sel.clone())
+    }
+
+    /// 返回窗口坐标 `(x, y)` 命中的可编辑表格及单元格 `(hit, row, col)`。
+    pub(crate) fn table_cell_at(
+        &self,
+        x: f32,
+        y: f32,
+    ) -> Option<(crate::app::hits::TableHit, usize, usize)> {
+        let hit = self
+            .hits
+            .markdown_tables
+            .iter()
+            .find(|hit| hit.visible.contains(x, y))?;
+        Self::table_cell_coords(hit, x, y)
+    }
+
+    /// 将 `(x, y)` 夹紧到指定块 `block` 表格的可见区域后，返回命中的单元格 `(hit, row, col)`。
+    pub(crate) fn table_cell_in(
+        &self,
+        block: usize,
+        x: f32,
+        y: f32,
+    ) -> Option<(crate::app::hits::TableHit, usize, usize)> {
+        let hit = self
+            .hits
+            .markdown_tables
+            .iter()
+            .find(|hit| hit.block == block)?;
+        if hit.visible.w <= 0.0 || hit.visible.h <= 0.0 {
+            return None;
+        }
+        let cx = x.clamp(hit.visible.x, (hit.visible.right() - 0.5).max(hit.visible.x));
+        let cy = y.clamp(hit.visible.y, (hit.visible.bottom() - 0.5).max(hit.visible.y));
+        Self::table_cell_coords(hit, cx, cy)
+    }
+
+    fn table_cell_coords(
+        hit: &crate::app::hits::TableHit,
+        x: f32,
+        y: f32,
+    ) -> Option<(crate::app::hits::TableHit, usize, usize)> {
+        if hit.cols.is_empty() || hit.rows.is_empty() {
+            return None;
+        }
+        let mut right = hit.rect.x;
+        let col = hit
+            .cols
+            .iter()
+            .position(|&w| {
+                right += w;
+                x < right
+            })
+            .unwrap_or(hit.cols.len() - 1);
+        let mut bottom = hit.rect.y;
+        let row = hit
+            .rows
+            .iter()
+            .position(|&h| {
+                bottom += h;
+                y < bottom
+            })
+            .unwrap_or(hit.rows.len() - 1);
+        Some((hit.clone(), row, col))
+    }
+
     /// 处理预览上的鼠标按下：获取焦点并从该处开始选择文字；双击选中一个词，按住 ⇧ 时扩展选区。
     ///
     /// 可编辑的预览中改为放置文档的光标，见 [`App::click_live`]。
@@ -1063,7 +1170,11 @@ impl App {
         self.focus = crate::app::Focus::Editor;
         // 内容一栏两侧的空白：分栏时将键盘焦点交给预览，但不放置光标、不开始选择，保留已有选区。
         if !self.preview.markdown.in_content(x) {
-            if !self.markdown_live() {
+            if self.markdown_live() {
+                if self.preview.markdown.table_selection.take().is_some() {
+                    self.request_redraw();
+                }
+            } else {
                 self.preview.markdown.focused = true;
                 self.request_redraw();
             }
