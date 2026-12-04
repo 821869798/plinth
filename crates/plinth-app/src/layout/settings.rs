@@ -1,5 +1,8 @@
 //! 设置卡片的几何：分类、各项设置的行和控件、快捷键一页。
 
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
 use super::*;
 
 use plinth_i18n::t;
@@ -72,6 +75,10 @@ impl SettingsPage {
 
     /// 返回这一页的各组设置项，组内的项从上到下排列。
     pub fn sections(self, custom_font_size: bool) -> Vec<Section> {
+        self.sections_for_platform(custom_font_size, cfg!(target_os = "macos"))
+    }
+
+    fn sections_for_platform(self, custom_font_size: bool, macos: bool) -> Vec<Section> {
         let group = |title, items| Section {
             title: Some(title),
             items,
@@ -79,7 +86,7 @@ impl SettingsPage {
         match self {
             SettingsPage::General => {
                 let mut system = vec![Setting::Language, Setting::RestoreWindow];
-                if cfg!(target_os = "macos") {
+                if macos {
                     system.push(Setting::DefaultMarkdownApp);
                 }
                 vec![
@@ -226,7 +233,7 @@ impl SettingsPage {
             ],
             SettingsPage::Terminal => {
                 let mut behavior = vec![Setting::TerminalApplicationPriority];
-                if cfg!(target_os = "macos") {
+                if macos {
                     behavior.push(Setting::TerminalOptionAsMeta);
                 }
                 behavior.extend([Setting::TerminalCopyOnSelect, Setting::TerminalConfirmClose]);
@@ -342,7 +349,7 @@ pub struct Section {
 }
 
 /// 一个设置项。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Setting {
     #[default]
     Language,
@@ -523,83 +530,20 @@ impl Setting {
 
     /// 返回设置项所在的页。
     pub fn page(self) -> Option<SettingsPage> {
-        Some(match self {
-            Setting::Language
-            | Setting::RestoreWindow
-            | Setting::DefaultMarkdownApp
-            | Setting::TerminalModule
-            | Setting::ExperimentalAgent
-            | Setting::CheckUpdates
-            | Setting::Updates
-            | Setting::SystemProxy
-            | Setting::RemoteImages
-            | Setting::Version
-            | Setting::ReleaseNotes
-            | Setting::PerformanceHud
-            | Setting::Website
-            | Setting::Repository
-            | Setting::License => SettingsPage::General,
-            Setting::Theme
-            | Setting::LightTheme
-            | Setting::DarkTheme
-            | Setting::BodyFont
-            | Setting::CodeFont
-            | Setting::CustomFontSize
-            | Setting::MarkdownFontSize
-            | Setting::LineHeight
-            | Setting::LetterSpacing
-            | Setting::ContentWidth
-            | Setting::ParagraphSpacing
-            | Setting::UiZoom
-            | Setting::StatusBar => SettingsPage::Appearance,
-            Setting::SelectionToolbar
-            | Setting::MarkdownShortcuts
-            | Setting::MarkdownFocus
-            | Setting::MarkdownTypewriter
-            | Setting::MarkdownLineNumbers
-            | Setting::EditorFont
-            | Setting::EditorSize
-            | Setting::TabWidth
-            | Setting::StickyScroll
-            | Setting::WordWrap
-            | Setting::WholeLines
-            | Setting::Minimap
-            | Setting::LineNumbers
-            | Setting::DiffInline
-            | Setting::RenderWhitespace => SettingsPage::Editor,
-            Setting::AutoSave
-            | Setting::HotExit
-            | Setting::ConfirmClose
-            | Setting::RestoreFolder
-            | Setting::DropFolder
-            | Setting::OpenFolder
-            | Setting::ImageFolder
-            | Setting::ImageName
-            | Setting::WorkspaceConfig
-            | Setting::CompactFolders
-            | Setting::PreviewOnClick
-            | Setting::Outline => SettingsPage::Workspace,
-            Setting::AgentInstallSkill
-            | Setting::AgentSetupPrompt
-            | Setting::AgentInstallGuide
-            | Setting::AgentInstallCli
-            | Setting::AgentCliExamples
-            | Setting::AttributionEnabled
-            | Setting::AttributionShowHighlights
-            | Setting::AgentHookCommand => SettingsPage::Agent,
-            Setting::TerminalShell
-            | Setting::TerminalPosition
-            | Setting::TerminalTabPosition
-            | Setting::TerminalFont
-            | Setting::TerminalSize
-            | Setting::TerminalCopyOnSelect
-            | Setting::TerminalConfirmClose
-            | Setting::TerminalPrompt
-            | Setting::TerminalShellIntegration
-            | Setting::TerminalApplicationPriority
-            | Setting::TerminalOptionAsMeta => SettingsPage::Terminal,
-            Setting::KeySearch => SettingsPage::Keys,
-        })
+        static PAGES: LazyLock<HashMap<Setting, SettingsPage>> = LazyLock::new(|| {
+            let mut pages = HashMap::from([(Setting::KeySearch, SettingsPage::Keys)]);
+            for page in SettingsPage::ALL {
+                // 收录平台专属项和条件项的固定归属，显示时再按当前配置过滤。
+                for section in page.sections_for_platform(true, true) {
+                    for setting in section.items {
+                        let previous = pages.insert(setting, page);
+                        debug_assert!(previous.is_none(), "设置项被重复分组：{setting:?}");
+                    }
+                }
+            }
+            pages
+        });
+        PAGES.get(&self).copied()
     }
 
     /// 返回设置项左侧显示的名称。
@@ -1369,15 +1313,13 @@ fn row_height(
     editing: bool,
     measure: &mut dyn FnMut(&str) -> f32,
 ) -> f32 {
-    match setting.control() {
-        _ => match setting.description() {
-            Some(text) => {
-                let room = description_room(row, control_rect(setting, row, editing));
-                let lines = description_lines(setting, text, room, measure).len();
-                SETTINGS_ROW_TALL + lines.saturating_sub(1) as f32 * SETTINGS_DESC_LINE
-            }
-            None => SETTINGS_ROW,
-        },
+    match setting.description() {
+        Some(text) => {
+            let room = description_room(row, control_rect(setting, row, editing));
+            let lines = description_lines(setting, text, room, measure).len();
+            SETTINGS_ROW_TALL + lines.saturating_sub(1) as f32 * SETTINGS_DESC_LINE
+        }
+        None => SETTINGS_ROW,
     }
 }
 
