@@ -5,14 +5,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date();
   const homeAlternates = {
     languages: {
-      "zh-CN": `${SITE_URL}/`,
-      en: `${SITE_URL}/en`,
+      en: `${SITE_URL}/`,
+      "zh-CN": `${SITE_URL}/zh`,
     },
   };
   const downloadsAlternates = {
     languages: {
-      "zh-CN": `${SITE_URL}/downloads`,
-      en: `${SITE_URL}/en/downloads`,
+      en: `${SITE_URL}/downloads`,
+      "zh-CN": `${SITE_URL}/zh/downloads`,
     },
   };
 
@@ -25,7 +25,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       alternates: homeAlternates,
     },
     {
-      url: `${SITE_URL}/en`,
+      url: `${SITE_URL}/zh`,
       lastModified,
       changeFrequency: "weekly",
       priority: 1,
@@ -39,7 +39,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       alternates: downloadsAlternates,
     },
     {
-      url: `${SITE_URL}/en/downloads`,
+      url: `${SITE_URL}/zh/downloads`,
       lastModified,
       changeFrequency: "weekly",
       priority: 0.9,

@@ -8,10 +8,11 @@ export const metadata: Metadata = {
   description:
     "下载 Plinth 最新正式版桌面安装包，支持 macOS（Apple Silicon / Intel）、Linux（AppImage / deb / rpm / Arch）与 Windows。",
   alternates: {
-    canonical: "/downloads",
+    canonical: "/zh/downloads",
     languages: {
-      "zh-CN": "/downloads",
-      en: "/en/downloads",
+      en: "/downloads",
+      "zh-CN": "/zh/downloads",
+      "x-default": "/downloads",
     },
   },
 };

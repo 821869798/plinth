@@ -10,11 +10,11 @@
 </p>
 
 <p align="center">
-  English · <a href="./README.zh-CN.md">简体中文</a> · <a href="https://plinth-six-smoky.vercel.app/en">Website</a>
+  English · <a href="./README.zh-CN.md">简体中文</a> · <a href="https://plinth-six-smoky.vercel.app">Website</a>
 </p>
 
 <p align="center">
-  <a href="https://plinth-six-smoky.vercel.app/en">Website</a> ·
+  <a href="https://plinth-six-smoky.vercel.app">Website</a> ·
   <a href="https://github.com/Loosand/plinth/releases/latest">Releases</a>
 </p>
 

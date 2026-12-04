@@ -1,5 +1,5 @@
-import { permanentRedirect } from "next/navigation";
+import { LandingPage } from "@/components/LandingPage";
 
-export default function ZhRedirectPage() {
-  permanentRedirect("/");
+export default function ZhHomePage() {
+  return <LandingPage locale="zh-CN" />;
 }

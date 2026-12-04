@@ -56,7 +56,7 @@ export async function DownloadsPage({ locale }: { locale: Locale }) {
               </a>
             ))}
             <Link
-              href={locale === "zh-CN" ? "/en/downloads" : "/downloads"}
+              href={locale === "zh-CN" ? "/downloads" : "/zh/downloads"}
               hrefLang={locale === "zh-CN" ? "en" : "zh-CN"}
               className="inline-flex items-center gap-1 text-[#111113] hover:opacity-75"
             >

@@ -7,7 +7,7 @@ export const SITE_URL = (
 
 export function buildMetadata(locale: Locale): Metadata {
   const isZh = locale === "zh-CN";
-  const pathname = isZh ? "/" : "/en";
+  const pathname = isZh ? "/zh" : "/";
 
   const title = isZh
     ? "Plinth — 本地优先的 Rust 原生 Markdown 写作应用"
@@ -58,8 +58,8 @@ export function buildMetadata(locale: Locale): Metadata {
     alternates: {
       canonical: pathname,
       languages: {
-        "zh-CN": "/",
-        en: "/en",
+        en: "/",
+        "zh-CN": "/zh",
         "x-default": "/",
       },
     },
@@ -101,7 +101,7 @@ export function buildMetadata(locale: Locale): Metadata {
 
 export function buildJsonLd(locale: Locale) {
   const isZh = locale === "zh-CN";
-  const pageUrl = `${SITE_URL}${isZh ? "/" : "/en"}`;
+  const pageUrl = `${SITE_URL}${isZh ? "/zh" : "/"}`;
 
   return {
     "@context": "https://schema.org",
