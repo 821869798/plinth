@@ -192,6 +192,7 @@ fn draw_nav(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
                 .module_fx
                 .terminal
                 .opacity(app.terminal_enabled()),
+            SettingsPage::Agent => app.motion.module_fx.agent.opacity(app.agent_enabled()),
             _ => 1.0,
         };
         let full = Rect::new(row.x, row.y, row.w, SETTINGS_NAV_ROW);

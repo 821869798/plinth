@@ -6,9 +6,6 @@ use super::Setting;
 use crate::layout::{SETTINGS_GLYPH_PAD, SETTINGS_LOGO};
 use plinth_render::Rect;
 
-/// 公开的反馈入口。
-const COMMUNITY_URL: &str = "https://github.com/Loosand/plinth/issues";
-
 /// 链接文字与其后外链箭头之间的距离，加上箭头的宽度（逻辑像素）。
 pub const LINK_ICON_W: f32 = 6.0 + 9.0;
 
@@ -65,7 +62,6 @@ pub fn about_value(setting: Setting) -> Option<String> {
         Setting::AgentInstallGuide => return Some("docs/AGENT_INSTALL.md".to_owned()),
         Setting::Website => env!("CARGO_PKG_HOMEPAGE"),
         Setting::Repository => env!("CARGO_PKG_REPOSITORY"),
-        Setting::Community => COMMUNITY_URL,
         Setting::License => env!("CARGO_PKG_LICENSE"),
         _ => return None,
     };
@@ -79,7 +75,6 @@ pub fn about_link(setting: Setting) -> Option<String> {
     Some(match setting {
         Setting::Website => env!("CARGO_PKG_HOMEPAGE").to_owned(),
         Setting::Repository => repository.to_owned(),
-        Setting::Community => COMMUNITY_URL.to_owned(),
         Setting::License => format!("{repository}/blob/HEAD/LICENSE"),
         Setting::AgentInstallGuide => format!("{repository}/blob/HEAD/docs/AGENT_INSTALL.md"),
         _ => return None,

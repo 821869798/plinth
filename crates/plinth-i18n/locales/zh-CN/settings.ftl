@@ -20,6 +20,7 @@ settings-section-agent-skill = 安装 Skill（推荐）
 settings-section-agent-prompt = 让 Agent 自己配置
 settings-section-agent-cli = CLI（plinth-cli）
 settings-section-attribution = AI 内容归属与 Hooks
+settings-section-experimental = 实验性功能
 
 ## 设置项的名称。
 
@@ -178,7 +179,7 @@ settings-keys-search = 搜索命令
 settings-keys-no-command = 无命令使用此快捷键
 settings-keys-no-match = 无匹配的命令
 settings-keys-keymap = 键位方案
-settings-keys-keymap-description = 快捷键的默认方案，也可以从本机的其他编辑器导入
+settings-keys-keymap-description = 选择默认快捷键方案，或点击下方命令单独修改
 settings-keys-keymap-changed = 已修改 { $count } 个命令的快捷键
 settings-keys-edit = 编辑
 settings-keys-reset = 恢复默认
@@ -244,3 +245,5 @@ settings-set-default = 设为默认
 settings-is-default = 已是默认
 settings-default-markdown-app-toast = 已将 Plinth 设为默认 .md 打开方式
 settings-default-markdown-app-failed = 设置默认打开方式失败：{ $error }
+settings-experimental-agent = 连接 Agent 与 AI 内容归属
+settings-experimental-agent-desc = 连接外部 Agent 并追踪 AI 内容归属

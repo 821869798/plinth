@@ -20,6 +20,7 @@ settings-section-agent-skill = Install the Skill (Recommended)
 settings-section-agent-prompt = Let Your Agent Set It Up
 settings-section-agent-cli = CLI (plinth-cli)
 settings-section-attribution = AI Attribution & Hooks
+settings-section-experimental = Experimental
 
 ## Setting names.
 
@@ -178,7 +179,7 @@ settings-keys-search = Search commands
 settings-keys-no-command = No command uses this shortcut
 settings-keys-no-match = No matching commands
 settings-keys-keymap = Keymap
-settings-keys-keymap-description = The default shortcuts, or import them from another editor on this computer
+settings-keys-keymap-description = Default shortcut preset; click any command below to customize
 settings-keys-keymap-changed = Shortcuts changed for { $count } commands
 settings-keys-edit = Edit
 settings-keys-reset = Reset
@@ -244,3 +245,5 @@ settings-set-default = Set as Default
 settings-is-default = Default
 settings-default-markdown-app-toast = Plinth is now the default app for .md files
 settings-default-markdown-app-failed = Failed to set default app: { $error }
+settings-experimental-agent = Agent Connector & AI Attribution
+settings-experimental-agent-desc = Connect external agents and track AI content attribution

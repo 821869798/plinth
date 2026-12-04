@@ -38,3 +38,7 @@ Universal product capabilities are welcome; specific personal methodologies (GTD
 2. Adds no startup or typing friction;
 3. Is a universal core capability, not a specific methodology;
 4. Cannot be solved more cleanly by external tools or configuration.
+
+---
+
+> **Note:** This blueprint is a public statement of Plinth's current direction and default guardrails, not an immutable contract. As the product evolves and real-world needs change, we are not bound rigidly by every item here and may revise, grant exceptions to, or retire any rule when justified.

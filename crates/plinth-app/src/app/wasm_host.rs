@@ -292,6 +292,7 @@ impl WebApp {
 
     /// 打开设置浮层并直接定位到「连接 Agent」页。
     pub fn open_settings_agent(&mut self) {
+        self.app.config.experimental_agent = Some(true);
         self.app.open_settings();
         self.app.settings_show_page(SettingsPage::Agent);
         self.app.request_redraw();

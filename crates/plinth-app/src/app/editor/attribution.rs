@@ -96,12 +96,19 @@ impl App {
         }
     }
 
-    /// 当前是否启用了 AI 归属记录与能力（项目配置优先于用户配置）。
+    /// 是否启用实验性「连接 Agent 与 AI 内容归属」模块，默认关闭。
+    pub(crate) fn agent_enabled(&self) -> bool {
+        self.config.experimental_agent == Some(true)
+    }
+
+    /// 当前是否启用了 AI 归属记录与能力（需先启用实验性 Agent 模块，且项目配置优先于用户配置）。
     pub(crate) fn attribution_enabled(&self) -> bool {
-        self.attribution
-            .project_enabled
-            .or(self.config.attribution_enabled)
-            .unwrap_or(false)
+        self.agent_enabled()
+            && self
+                .attribution
+                .project_enabled
+                .or(self.config.attribution_enabled)
+                .unwrap_or(false)
     }
 
     /// 文档 `id` 当前是否应绘制 AI 归属视觉标记。
@@ -117,6 +124,9 @@ impl App {
 
     /// 为文档 `id` 从工作区 `.plinth/attribution/` 加载并重映射归属数据。
     pub(in crate::app) fn load_document_attribution(&mut self, id: DocumentId) {
+        if !self.agent_enabled() {
+            return;
+        }
         let Some(root) = self.editor.root().map(Path::to_path_buf) else {
             return;
         };
@@ -144,6 +154,9 @@ impl App {
 
     /// 若文档 `id` 属于当前工作区内的 Markdown 文档，则将归属记录持久化到 `.plinth/attribution/`。
     pub(in crate::app) fn save_document_attribution(&mut self, id: DocumentId) {
+        if !self.agent_enabled() {
+            return;
+        }
         let Some(root) = self.editor.root().map(Path::to_path_buf) else {
             return;
         };
@@ -176,6 +189,9 @@ impl App {
 
     /// 切换 AI 归属展示（全局未开启时先开启并加载当前工作区归属，已开启时切换当前文档显隐）。
     pub(in crate::app) fn toggle_attribution_display(&mut self) {
+        if !self.agent_enabled() {
+            return;
+        }
         if !self.attribution_enabled() {
             self.config.attribution_enabled = Some(true);
             if self.config.attribution_show_highlights.is_none() {
@@ -210,6 +226,9 @@ impl App {
 
     /// 显式「粘贴为 AI 生成内容」：插入剪贴板文本并将新插入范围标为 AI。
     pub(in crate::app) fn paste_as_ai(&mut self) {
+        if !self.agent_enabled() {
+            return;
+        }
         let Some(content) = self.clipboard_text().filter(|text| !text.is_empty()) else {
             return;
         };
@@ -248,6 +267,9 @@ impl App {
 
     /// 显式「粘贴自 AI 的修改（Paste Edits From AI）」：与原文按词 diff，仅将改写/新增词标为 AI。
     pub(in crate::app) fn paste_edits_from_ai(&mut self) {
+        if !self.agent_enabled() {
+            return;
+        }
         let Some(pasted) = self.clipboard_text().filter(|text| !text.is_empty()) else {
             return;
         };
@@ -309,6 +331,9 @@ impl App {
 
     /// 将当前选区（或刚粘贴的文本范围）标记为 AI / 摘录，或清除归属恢复为人类撰写。
     pub(in crate::app) fn mark_selection_attribution(&mut self, kind: Option<ContributorKind>) {
+        if !self.agent_enabled() {
+            return;
+        }
         let Some(doc) = self.editor.active() else {
             return;
         };
@@ -361,6 +386,9 @@ impl App {
         html: Option<&str>,
         pasted_text: &str,
     ) {
+        if !self.agent_enabled() {
+            return;
+        }
         let Some(doc) = self.editor.document(doc_id) else {
             return;
         };

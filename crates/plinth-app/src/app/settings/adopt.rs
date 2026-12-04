@@ -53,6 +53,7 @@ impl App {
         let stop_terminal =
             old.terminal_enabled != new.terminal_enabled && new.terminal_enabled == Some(false);
         let attribution_enabled_changed = old.attribution_enabled != new.attribution_enabled;
+        let experimental_agent_changed = old.experimental_agent != new.experimental_agent;
 
         if fonts || glyph_language {
             // 别的窗口已经用上了这些字体，这里也用得上；万一用不上，留着原来的字体。
@@ -109,7 +110,11 @@ impl App {
             self.sync_title_bar();
         }
         self.refresh_project_attribution();
-        if attribution_enabled_changed && self.attribution_enabled() {
+        if !self.agent_enabled() {
+            self.attribution.last_paste = None;
+        }
+        if (attribution_enabled_changed || experimental_agent_changed) && self.attribution_enabled()
+        {
             let ids: Vec<DocumentId> = self.editor.documents.iter().map(|d| d.id).collect();
             for id in ids {
                 self.load_document_attribution(id);

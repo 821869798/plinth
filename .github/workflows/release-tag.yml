@@ -1,6 +1,6 @@
 name: Release Tag
 
-# Maintainers tag a CI-verified main commit and dispatch the draft release.
+# Maintainers tag a CI-verified `main` or `release/*` commit and dispatch the release build.
 # The tag is pushed with GITHUB_TOKEN, so the release workflow is dispatched explicitly.
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
   contents: write
   actions: write
 
-# Serialize tag creation and draft dispatch.
+# Serialize tag creation and release dispatch.
 concurrency:
   group: release-tag
   cancel-in-progress: false
@@ -17,13 +17,16 @@ concurrency:
 jobs:
   tag:
     name: Tag and dispatch
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+
+      - name: Validate release metadata
+        run: node release/common/check-release.mjs
 
       - name: Create the version tag
         id: tag
@@ -41,7 +44,7 @@ jobs:
           fi
           sha="$(git rev-parse HEAD)"
           ci="$(gh api --method GET "repos/$GH_REPO/actions/workflows/ci.yml/runs" \
-            -f branch=main -f "head_sha=$sha" \
+            -f "branch=${GITHUB_REF_NAME}" -f "head_sha=$sha" \
             --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")][0].conclusion // "missing or in progress"')"
           if [[ "$ci" != success ]]; then
             echo "::error::CI for $sha must pass before tagging (current result: $ci)"

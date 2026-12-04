@@ -1,6 +1,7 @@
 # Build checks: rustfmt, and clippy (warnings fail), the tests, and the documentation build
-# (warnings fail) on macOS, Linux, and Windows, for pull requests into `main` and for every push to
-# `main`. Pull requests that change only documentation or repository templates skip the builds.
+# (warnings fail) on macOS, Linux, and Windows, for pull requests into `main` or `release/*` and
+# for every push to those branches. Pull requests that change only documentation or repository
+# templates skip the builds.
 #
 # Clippy with the documentation build, and the tests, run as separate jobs on Linux and Windows,
 # while macOS runs Clippy and the tests in one job so each CI run needs only a single macOS runner.
@@ -17,9 +18,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "release/*"]
   push:
-    branches: [main]
+    branches: [main, "release/*"]
   workflow_dispatch:
 
 permissions:
@@ -48,8 +49,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Any change outside the paths listed below counts as code. Pushes to `dev` and manual runs
-      # always build, so that the cache stays current.
+      # Any change outside the paths listed below counts as code. Pushes to `main` or `release/*`
+      # and manual runs always build, so that the cache stays current.
       - name: Changed files
         id: diff
         env:
