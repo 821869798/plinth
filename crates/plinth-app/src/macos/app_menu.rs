@@ -324,7 +324,7 @@ type SettingsHandler = Box<dyn Fn() + Send + Sync>;
 static SETTINGS_HANDLER: OnceLock<SettingsHandler> = OnceLock::new();
 
 /// 在应用菜单（菜单栏上的「Plinth」）中添加一项「设置…  ⌘,」，放在「关于」下面，选中时调用 `open`；
-/// 同时把菜单项里的进程名换成应用的显示名（见 [`use_display_name`]）。
+/// 同时按应用语言和显示名设置系统菜单项的文案。
 ///
 /// 必须在事件循环开始之后（`winit` 已建好菜单和应用委托）调用；只有第一次调用生效。菜单项绑定
 /// `⌘,` 后，该按键先被菜单处理，不再作为键盘事件送到窗口，因此只由本函数注册的回调处理。
@@ -370,7 +370,7 @@ pub fn add_settings_menu(open: impl Fn() + Send + Sync + 'static) {
         let Some(app_menu) = app_menu.as_ref() else {
             return;
         };
-        use_display_name(app_menu);
+        localize_application_menu(app_menu, app);
 
         let Some(title) = ns_string(plinth_i18n::t!("menu-settings")) else {
             return;
@@ -406,34 +406,23 @@ pub fn add_settings_menu(open: impl Fn() + Send + Sync + 'static) {
 /// 菜单项「设置…」的动作名，添加在 `winit` 的应用委托上。
 const SETTINGS_ACTION: &CStr = c"plinthOpenSettings:";
 
-/// 将关于命令显示为「About」，并让隐藏、退出命令使用和菜单栏一致的应用显示名。
-///
-/// 不在应用包中运行（例如 `cargo run`）时，隐藏、退出命令沿用进程名。
+/// 按应用语言翻译应用菜单里的系统命令。
 ///
 /// # Safety
-///
-/// 只能在主线程调用；`app_menu` 必须是有效的 `NSMenu`。
-unsafe fn use_display_name(app_menu: &AnyObject) {
-    // SAFETY: `NSProcessInfo`、`NSRunningApplication`、`NSMenu`、`NSMenuItem` 是公开 API，由调用方
-    // 保证在主线程调用。取出的字符串和菜单项由 AppKit 持有，判空后在本块内使用；新标题由
-    // `ns_string` 创建并持有到 `setTitle:` 之后，菜单项会复制它。
+/// 只能在主线程调用，且 `app_menu` 和 `app` 必须是有效的 `NSMenu` 和 `NSApplication`。
+unsafe fn localize_application_menu(app_menu: &AnyObject, app: &AnyObject) {
+    // SAFETY: 由调用方保证主线程及菜单和应用的生命周期。取出的字符串、菜单项由系统持有；
+    // 修改标题使用公开的 setTitle:，菜单项复制新字符串。
     unsafe {
-        let info: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
-        let Some(info) = info.as_ref() else {
-            return;
-        };
-        let process: *mut AnyObject = msg_send![info, processName];
-        let app: *mut AnyObject = msg_send![class!(NSRunningApplication), currentApplication];
-        let Some(app) = app.as_ref() else {
-            return;
-        };
-        let name: *mut AnyObject = msg_send![app, localizedName];
-        let (Some(process), Some(name)) = (
-            process.as_ref().and_then(|s| rust_string(s)),
-            name.as_ref().and_then(|s| rust_string(s)),
-        ) else {
-            return;
-        };
+        let running: *mut AnyObject = msg_send![class!(NSRunningApplication), currentApplication];
+        let display_name = running.as_ref().and_then(|running| {
+            let name: *mut AnyObject = msg_send![running, localizedName];
+            name.as_ref().and_then(|name| rust_string(name))
+        });
+        let name = display_name
+            .as_deref()
+            .unwrap_or(crate::layout::PRODUCT_NAME);
+        let services: *mut AnyObject = msg_send![app, servicesMenu];
 
         let count: isize = msg_send![app_menu, numberOfItems];
         for index in 0..count {
@@ -441,34 +430,41 @@ unsafe fn use_display_name(app_menu: &AnyObject) {
             let Some(item) = item.as_ref() else {
                 continue;
             };
-            let action: Option<Sel> = msg_send![item, action];
-            let title: *mut AnyObject = msg_send![item, title];
-            let renamed = (title.as_ref())
-                .and_then(|t| rust_string(t))
-                .and_then(|t| application_item_title(action, &t, &process, &name))
-                .and_then(|t| ns_string(&t));
-            if let Some(renamed) = renamed {
-                let () = msg_send![item, setTitle: &*renamed];
+            let submenu: *mut AnyObject = msg_send![item, submenu];
+            let label = if !services.is_null() && submenu == services {
+                Some(plinth_i18n::t!("menu-app-services").to_owned())
+            } else {
+                let action: Option<Sel> = msg_send![item, action];
+                let alternate: Bool = msg_send![item, isAlternate];
+                application_item_title(action, alternate.as_bool(), name)
+            };
+            if let Some(label) = label.and_then(|label| ns_string(&label)) {
+                let () = msg_send![item, setTitle: &*label];
             }
         }
     }
 }
 
-/// 返回应用菜单项的新标题，或在原标题可用时返回 `None`。
-fn application_item_title(
-    action: Option<Sel>,
-    title: &str,
-    process: &str,
-    name: &str,
-) -> Option<String> {
-    if action == Some(sel!(orderFrontStandardAboutPanel:)) {
-        return Some("About".to_owned());
-    }
-    if process == name {
+/// 匹配系统选择器，保持命令及键位，只改变标题。
+fn application_item_title(action: Option<Sel>, alternate: bool, name: &str) -> Option<String> {
+    use plinth_i18n::t;
+
+    let action = action?;
+    Some(if action == sel!(orderFrontStandardAboutPanel:) {
+        t!("menu-app-about").to_owned()
+    } else if action == sel!(hide:) {
+        t!("menu-app-hide", app = name)
+    } else if action == sel!(hideOtherApplications:) {
+        t!("menu-app-hide-others").to_owned()
+    } else if action == sel!(unhideAllApplications:) {
+        t!("menu-app-show-all").to_owned()
+    } else if action == sel!(terminate:) && alternate {
+        t!("menu-app-quit-keep-windows").to_owned()
+    } else if action == sel!(terminate:) {
+        t!("menu-app-quit", app = name)
+    } else {
         return None;
-    }
-    let head = title.strip_suffix(process)?.strip_suffix(' ')?;
-    Some(format!("{head} {name}"))
+    })
 }
 
 /// 暂停期间去掉了快捷键的菜单项：菜单项、原来的按键和修饰键。
