@@ -14,6 +14,7 @@ plinth-preview.workspace = true
 plinth-render.workspace = true
 plinth-syntax.workspace = true
 plinth-i18n.workspace = true
+unicode-segmentation.workspace = true
 
 [lints]
 workspace = true

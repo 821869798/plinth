@@ -139,16 +139,6 @@ pub fn console(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: 
     frame.stroke(shapes.as_slice(), RING_STROKE, color, clip);
 }
 
-/// 绘制「关于」图标，13×13：一个圆圈，中间一个小写的「i」（上面一点、下面一竖）。
-///
-/// 用于设置的分类栏。
-pub fn about(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
-    frame.stroke(&[Stroke::Circle(cx, cy, RING)], RING_STROKE, color, clip);
-    frame.rect_clipped(Rect::new(cx - 0.8, cy - 3.6, 1.6, 1.6), color, 0.8, clip);
-    let stem = [Stroke::Line(cx, cy - 0.8, cx, cy + 3.4)];
-    frame.stroke(&stem, RING_STROKE, color, clip);
-}
-
 /// 绘制「快捷键」图标，15×11：圆角键盘外框，内有两排键和一道空格键。
 ///
 /// 用于设置的分类栏。

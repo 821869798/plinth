@@ -3,8 +3,53 @@
 use super::*;
 
 impl App {
+    pub(in crate::app) fn set_settings_language(&mut self, choice: plinth_i18n::LocaleChoice) {
+        if self.config.language.unwrap_or_default() == choice {
+            return;
+        }
+        self.config.language = Some(choice);
+        crate::set_locale(choice.resolve());
+        let _ = self.apply_fonts();
+        self.settings_search_changed();
+        self.save_config();
+    }
+
     pub(crate) fn set_settings_project(&mut self, project: (Option<PathBuf>, Option<PathBuf>)) {
         self.settings.project = project;
+        self.refresh_project_attribution();
+        self.request_redraw();
+    }
+
+    pub(crate) fn settings_workspace_config(&self) -> Option<PathBuf> {
+        let root = self
+            .settings
+            .project
+            .0
+            .as_deref()
+            .or_else(|| self.editor.root())?;
+        Some(plinth_config::WorkspaceLayout::new(root).config_path())
+    }
+
+    fn open_settings_workspace_config(&mut self) {
+        let Some(path) = self.settings_workspace_config() else {
+            return;
+        };
+        if !self.may_be_file(&path) {
+            self.notify(
+                NoticeKind::Warning,
+                t!(
+                    "settings-workspace-config-missing",
+                    path = path.display().to_string()
+                ),
+            );
+        } else if self.settings.standalone {
+            self.link
+                .shared
+                .request(crate::plinth::Request::SettingsOpenFile(path));
+        } else {
+            self.close_settings();
+            self.open_path(&path);
+        }
     }
 
     /// 在 `setting` 所在行的下方弹出该设置项的菜单，或执行「连接 Agent」页中的复制/安装动作。
@@ -53,6 +98,7 @@ impl App {
                 );
                 return;
             }
+            Setting::WorkspaceConfig => return self.open_settings_workspace_config(),
             Setting::DefaultMarkdownApp => {
                 self.settings.selected = setting;
                 #[cfg(all(target_os = "macos", not(test)))]
@@ -82,11 +128,14 @@ impl App {
             return;
         };
         let target = match setting {
+            Setting::Language => MenuTarget::SettingsLanguage,
+            Setting::OpenFolder => MenuTarget::OpenFolderMode,
             Setting::LightTheme => MenuTarget::LightTheme,
             Setting::DarkTheme => MenuTarget::DarkTheme,
             Setting::BodyFont => MenuTarget::BodyFont,
             Setting::CodeFont => MenuTarget::CodeFont,
             Setting::LineHeight => MenuTarget::LineHeight,
+            Setting::LetterSpacing => MenuTarget::LetterSpacing,
             Setting::ContentWidth => MenuTarget::ContentWidth,
             Setting::ParagraphSpacing => MenuTarget::ParagraphSpacing,
             Setting::RenderWhitespace => MenuTarget::Whitespace,

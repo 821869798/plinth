@@ -96,6 +96,12 @@ impl App {
                     .map(|&v| crate::layout::line_height_label(Some(v)))
                     .unwrap_or_default(),
             ),
+            MenuCommand::LetterSpacing(Some(i)) => MenuLabel::plain(
+                &crate::layout::LETTER_SPACING_OPTIONS
+                    .get(i)
+                    .map(|&v| crate::layout::letter_spacing_label(Some(v)))
+                    .unwrap_or_default(),
+            ),
             MenuCommand::ContentWidth(Some(i)) => MenuLabel::plain(
                 &crate::layout::CONTENT_WIDTH_OPTIONS
                     .get(i)

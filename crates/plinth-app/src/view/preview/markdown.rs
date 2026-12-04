@@ -76,6 +76,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         base,
         line_height: app.markdown_line_height(),
         paragraph_gap: app.markdown_paragraph_gap(),
+        letter_spacing: app.config.markdown_letter_spacing.unwrap_or_default(),
         fonts: app.font_rev,
         text: p.text,
         background: p.editor_bg,

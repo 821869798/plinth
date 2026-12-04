@@ -184,6 +184,18 @@ impl App {
                     self.set_drop_folder(choice);
                 }
             }
+            MenuTarget::SettingsLanguage => {
+                if let MenuCommand::SettingsLanguage(choice) = command {
+                    self.set_settings_language(choice);
+                }
+            }
+            MenuTarget::OpenFolderMode => {
+                if let MenuCommand::OpenFolderMode(choice) = command {
+                    self.config.open_folder_in_new_window = choice;
+                    self.save_config();
+                    self.request_redraw();
+                }
+            }
             MenuTarget::AutoSave => {
                 if let MenuCommand::AutoSave(i) = command
                     && let Some(&choice) = plinth_config::AutoSave::ALL.get(i)
@@ -257,6 +269,21 @@ impl App {
                 }
                 _ => {}
             },
+            MenuTarget::LetterSpacing => {
+                if let MenuCommand::LetterSpacing(index) = command {
+                    self.config.markdown_letter_spacing = match index {
+                        None => None,
+                        Some(i) => {
+                            let Some(&value) = crate::layout::LETTER_SPACING_OPTIONS.get(i) else {
+                                return;
+                            };
+                            Some(value)
+                        }
+                    };
+                    self.save_config();
+                    self.request_redraw();
+                }
+            }
             MenuTarget::ContentWidth => match command {
                 MenuCommand::ContentWidth(None) => self.set_markdown_content_width(None),
                 MenuCommand::ContentWidth(Some(i)) => {

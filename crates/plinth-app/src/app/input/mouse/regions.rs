@@ -49,6 +49,7 @@ impl App {
         match part {
             Some(SettingsPart::Close) => self.close_settings(),
             Some(SettingsPart::Page(page)) => self.settings_show_page(page),
+            Some(SettingsPart::Result(setting)) => self.settings_open_result(setting),
             Some(SettingsPart::Field(setting)) => {
                 self.settings.selected = setting;
                 if editing == Some(setting) {

@@ -37,6 +37,7 @@ impl App {
             old.sticky_scroll != new.sticky_scroll,
         );
         let images = old.markdown_remote_images != new.markdown_remote_images;
+        let writing_focus = old.markdown_focus != new.markdown_focus;
         let minimap = old.minimap != new.minimap
             || old.line_numbers != new.line_numbers
             || old.status_bar != new.status_bar
@@ -47,15 +48,17 @@ impl App {
         let compact = old.compact_folders != new.compact_folders;
         let diff_layout = old.diff_inline != new.diff_inline;
         // 窗口字体同步。
-        let glyph_language = old.language != new.language
-            && crate::set_locale(new.language.unwrap_or_default().resolve());
+        let language = old.language != new.language;
+        if language {
+            crate::set_locale(new.language.unwrap_or_default().resolve());
+        }
         let title_bar = old.ui_native_title_bar != new.ui_native_title_bar;
         let stop_terminal =
             old.terminal_enabled != new.terminal_enabled && new.terminal_enabled == Some(false);
         let attribution_enabled_changed = old.attribution_enabled != new.attribution_enabled;
         let experimental_agent_changed = old.experimental_agent != new.experimental_agent;
 
-        if fonts || glyph_language {
+        if fonts || language {
             // 别的窗口已经用上了这些字体，这里也用得上；万一用不上，留着原来的字体。
             let _ = self.apply_fonts();
         }
@@ -96,15 +99,18 @@ impl App {
         if images {
             self.preview.markdown.forget_images();
         }
+        if writing_focus {
+            self.apply_markdown_focus(self.config.markdown_focus == Some(true));
+        }
         if stop_terminal {
             self.stop_terminal();
         }
-        // 模块关闭后它的那一页不再列出：设置停在该页时回到「外观」。
+        // 模块关闭后它的那一页不再列出：设置停在该页时回到「通用」。
         if self.settings.open
             && let Some(page) = self.settings.selected.page()
             && !SettingsPage::listed(self.settings_modules()).any(|p| p == page)
         {
-            self.settings_show_page(SettingsPage::Appearance);
+            self.settings_show_page(SettingsPage::General);
         }
         if title_bar {
             self.sync_title_bar();

@@ -14,7 +14,7 @@ fn snapshot_settings() {
         app.open_settings();
         paint(&mut app);
 
-        // 第一页「外观」，鼠标停在分类栏的「编辑器」上。
+        // 第一页「通用」，鼠标停在分类栏的「编辑器」上。
         let (x, y) = settings_point(&app, SettingsPart::Page(SettingsPage::Editor));
         app.on_mouse_move(x, y);
         shoot(&mut app, &format!("settings-{tag}"));
@@ -230,7 +230,9 @@ fn snapshot_english() {
     app.open_settings();
     shoot(&mut app, "english-settings");
     for page in [
+        SettingsPage::Appearance,
         SettingsPage::Editor,
+        SettingsPage::Workspace,
         SettingsPage::Terminal,
         SettingsPage::Keys,
     ] {
@@ -247,24 +249,25 @@ fn snapshot_english() {
 
 #[test]
 #[ignore = "截图，手动运行"]
-fn snapshot_about_page() {
-    let dir = search_folder("settings-about-shot");
+fn snapshot_general_settings() {
+    let dir = search_folder("settings-general-shot");
     for (tag, dark) in [("light", false), ("dark", true)] {
         let mut app = app_with(&dir.join("short.rs"), dark);
         app.open_settings();
-        app.settings_show_page(SettingsPage::About);
+        app.settings_show_page(SettingsPage::General);
         *app.link.shared.update_state.borrow_mut() =
             crate::plinth::UpdateState::Found("0.1.400".into());
         paint(&mut app);
         let (x, y) = settings_point(&app, SettingsPart::Action(Setting::Updates));
         app.on_mouse_move(x, y);
-        shoot(&mut app, &format!("settings-about-{tag}"));
+        shoot(&mut app, &format!("settings-general-{tag}"));
 
         // 不支持应用内更新：只写明原因，没有按钮；鼠标停在一个链接上。
         *app.link.shared.update_state.borrow_mut() = crate::plinth::UpdateState::Off;
+        app.settings_open_result(Setting::Repository);
         let (x, y) = settings_point(&app, SettingsPart::Link(Setting::Repository));
         app.on_mouse_move(x, y);
-        shoot(&mut app, &format!("settings-about-off-{tag}"));
+        shoot(&mut app, &format!("settings-general-off-{tag}"));
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

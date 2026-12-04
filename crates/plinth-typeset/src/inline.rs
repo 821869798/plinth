@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use plinth_preview::markdown::{Align, IMAGE_MARK, Inline, Length, Style};
 use plinth_render::{Color, Faux, FontKind, Rect, Stroke};
+use unicode_segmentation::UnicodeSegmentation;
 
 use super::math::MathBox;
 use super::{Cx, Flow, Item, Para, Span};
@@ -307,6 +308,9 @@ impl Cx<'_, '_> {
             }
         }
         self.apply_typography(&mut atoms, &runs);
+        if self.letter_spacing != 0.0 {
+            apply_letter_spacing(&mut atoms, &runs, self.letter_spacing);
+        }
         (atoms, runs)
     }
 
@@ -485,7 +489,7 @@ impl Cx<'_, '_> {
             // 行尾折行处去掉只因后一原子而附加的混排间距，避免右对齐或末字留白虚长。
             if line.start < line.end && line.end < total_atoms {
                 let last = &mut atoms[line.end - 1];
-                if last.trailing_gap > 0.0 {
+                if last.trailing_gap != 0.0 {
                     last.width = (last.width - last.trailing_gap).max(0.0);
                     last.trailing_gap = 0.0;
                 }
@@ -785,6 +789,40 @@ impl Cx<'_, '_> {
             line += atom.width;
         }
         (longest_word, longest_line.max(line))
+    }
+}
+
+/// Adjust adjacent visible graphemes, including across inline formatting runs.
+fn apply_letter_spacing(atoms: &mut [Atom], runs: &[RunStyle], spacing: f32) {
+    let mut text = String::new();
+    for segment in atoms.split_mut(|atom| {
+        !matches!(atom.kind, AtomKind::Char(_))
+            || runs[atom.run].flags & (Style::CODE | Style::SYNTAX) != 0
+    }) {
+        if segment.len() < 2 {
+            continue;
+        }
+        text.clear();
+        text.extend(segment.iter().filter_map(|atom| match atom.kind {
+            AtomKind::Char(c) => Some(c),
+            _ => None,
+        }));
+
+        let mut end = 0;
+        for grapheme in text.graphemes(true) {
+            end += grapheme.chars().count();
+            if end == segment.len() {
+                break;
+            }
+            let size = runs[segment[end - 1].run]
+                .size
+                .min(runs[segment[end].run].size);
+            let atom = &mut segment[end - 1];
+            // Preserve the caret order for graphemes that end in a zero-width scalar.
+            let gap = (spacing * size).max(-(atom.width - 0.5).max(0.0));
+            atom.width += gap;
+            atom.trailing_gap += gap;
+        }
     }
 }
 

@@ -700,6 +700,8 @@ pub struct Cx<'a, 'f> {
     pub line_height: f32,
     /// 段落间距倍数（em，默认为 [`PARAGRAPH_GAP`]）。
     pub paragraph_gap: f32,
+    /// 正文字间距（em），默认 0。
+    pub letter_spacing: f32,
     /// 返回语法标记对应的颜色，用于代码的高亮。
     pub token: &'a dyn Fn(TokenKind) -> Color,
     /// 编辑区的底色，图的填充色由它与强调色混合得到。

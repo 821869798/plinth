@@ -110,6 +110,7 @@ fn settings_font_name_is_checked_and_can_be_abandoned() {
     app.close_settings();
     app.config.editor_font = Some(path.clone());
     app.open_settings();
+    app.settings_show_page(SettingsPage::Appearance);
     assert!(matches!(&app.settings.error, Some((Setting::CodeFont, _))));
     app.settings_show_page(SettingsPage::Editor);
     assert!(matches!(
@@ -145,8 +146,8 @@ fn settings_font_name_is_checked_and_can_be_abandoned() {
 
     // 再次打开：从第一页的顶部开始。
     app.open_settings();
-    assert_eq!(app.settings.selected, Setting::Theme);
-    assert_eq!(app.settings_layout().page, SettingsPage::Appearance);
+    assert_eq!(app.settings.selected, Setting::Language);
+    assert_eq!(app.settings_layout().page, SettingsPage::General);
     assert_eq!(app.settings.scroll, 0.0);
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -293,6 +294,7 @@ fn appearance_page_has_theme_fonts_and_typography_sections() {
     );
 
     app.open_settings();
+    app.settings_show_page(SettingsPage::Appearance);
     paint(&mut app);
 
     let layout = app.settings_layout();
@@ -310,8 +312,11 @@ fn appearance_page_has_theme_fonts_and_typography_sections() {
             Setting::CodeFont,
             Setting::CustomFontSize,
             Setting::LineHeight,
+            Setting::LetterSpacing,
             Setting::ContentWidth,
             Setting::ParagraphSpacing,
+            Setting::UiZoom,
+            Setting::StatusBar,
         ]
     );
     assert!(layout.row(Setting::MarkdownFontSize).is_none());
@@ -415,7 +420,7 @@ fn appearance_page_has_theme_fonts_and_typography_sections() {
     assert_eq!(app.config.markdown_font_size, Some(36.0));
     assert_eq!(app.markdown_base_size(), 36.0);
 
-    // 排版下拉菜单：行高、内容宽度、段落间距，修改后实时驱动 Markdown 排版键。
+    // 排版下拉菜单修改后实时驱动 Markdown 排版键。
     app.settings_open_menu(Setting::LineHeight);
     assert!(app.menu_checked(MenuCommand::LineHeight(None)));
     app.run_menu_command(MenuCommand::LineHeight(Some(3))); // 1.7
@@ -433,6 +438,10 @@ fn appearance_page_has_theme_fonts_and_typography_sections() {
     app.run_menu_command(MenuCommand::ParagraphSpacing(Some(3))); // 1.25 em
     assert_eq!(app.config.markdown_paragraph_spacing, Some(1.25));
     assert_eq!(app.markdown_paragraph_gap(), 1.25);
+    app.settings_open_menu(Setting::LetterSpacing);
+    assert!(app.menu_checked(MenuCommand::LetterSpacing(None)));
+    app.run_menu_command(MenuCommand::LetterSpacing(Some(3)));
+    assert_eq!(app.config.markdown_letter_spacing, Some(0.04));
 
     app.close_settings();
     app.set_preview_mode(plinth_editor::PreviewMode::Preview);
@@ -444,16 +453,21 @@ fn appearance_page_has_theme_fonts_and_typography_sections() {
     assert_eq!(laid.key.base, 36.0);
     assert_eq!(laid.key.line_height, 1.7);
     assert_eq!(laid.key.paragraph_gap, 1.25);
+    assert_eq!(laid.key.letter_spacing, 0.04);
     assert_eq!(laid.key.fonts, app.font_rev);
 
     // 全部切回「自动（跟随主题）」恢复默认值。
     app.open_settings();
+    app.settings_show_page(SettingsPage::Appearance);
     app.settings_open_menu(Setting::LineHeight);
     app.run_menu_command(MenuCommand::LineHeight(None));
     app.settings_open_menu(Setting::ContentWidth);
     app.run_menu_command(MenuCommand::ContentWidth(None));
     app.settings_open_menu(Setting::ParagraphSpacing);
     app.run_menu_command(MenuCommand::ParagraphSpacing(None));
+    app.settings_open_menu(Setting::LetterSpacing);
+    app.run_menu_command(MenuCommand::LetterSpacing(None));
+    assert_eq!(app.config.markdown_letter_spacing, None);
     app.settings_toggle(Setting::CustomFontSize);
     assert_eq!(app.config.markdown_line_height, None);
     assert_eq!(app.config.markdown_content_width, None);

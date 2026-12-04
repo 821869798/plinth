@@ -108,6 +108,8 @@ pub struct Key {
     pub line_height: f32,
     /// 段落间距倍数（em）。
     pub paragraph_gap: f32,
+    /// 正文字间距（em）。
+    pub letter_spacing: f32,
     /// 字体版本号（切换正文或代码字体时递增）。
     pub fonts: u64,
     /// 正文字色。
@@ -232,6 +234,7 @@ pub(super) fn prepare_memo(memo: &mut Memo, key: Key) {
             key.base,
             key.line_height,
             key.paragraph_gap,
+            key.letter_spacing,
             key.tall,
         ] {
             v.to_bits().hash(h);
@@ -257,6 +260,7 @@ pub(super) fn build_cx<'a, 'f>(
         base: key.base,
         line_height: key.line_height,
         paragraph_gap: key.paragraph_gap,
+        letter_spacing: key.letter_spacing,
         token: input.token,
         surface: input.surface,
         accent: input.accent,

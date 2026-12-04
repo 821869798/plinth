@@ -119,6 +119,8 @@ pub struct Config {
     pub markdown_content_width: Option<u16>,
     /// Markdown 段落间距（em）；未设置时跟随主题默认。
     pub markdown_paragraph_spacing: Option<f32>,
+    /// Markdown 正文的附加字间距（em）。
+    pub markdown_letter_spacing: Option<f32>,
     /// Markdown 预览是否显示行号，默认为是：可编辑的预览在左侧写原文行号，其余预览在代码块中
     /// 写从 1 起的行号。
     pub markdown_line_numbers: Option<bool>,
@@ -260,6 +262,8 @@ impl Config {
     pub const CONTENT_WIDTH_RANGE: std::ops::RangeInclusive<f32> = 400.0..=2400.0;
     /// Markdown 段落间距的合法范围（em）。
     pub const PARAGRAPH_SPACING_RANGE: std::ops::RangeInclusive<f32> = 0.0..=4.0;
+    /// Markdown 正文字间距的合法范围（em）。
+    pub const LETTER_SPACING_RANGE: std::ops::RangeInclusive<f32> = -0.05..=0.2;
 
     /// 读取用户级配置，返回配置和读取过程中发现的问题（可能有多条）。
     ///
@@ -721,6 +725,19 @@ impl Config {
                 );
             },
             write: |config| config.markdown_paragraph_spacing.map(number),
+        },
+        Field {
+            key: "letterSpacing",
+            read: |config, value, name, problems| {
+                config.markdown_letter_spacing = read_number(
+                    value,
+                    name,
+                    Config::LETTER_SPACING_RANGE,
+                    t!("config-label-letter-spacing"),
+                    problems,
+                );
+            },
+            write: |config| config.markdown_letter_spacing.map(number),
         },
         bool_field!("remoteImages", markdown_remote_images),
         bool_field!("lineNumbers", markdown_line_numbers),

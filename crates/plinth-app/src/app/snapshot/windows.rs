@@ -315,13 +315,36 @@ fn native_settings_fill_their_own_window_and_share_config_without_a_workspace() 
     assert_eq!(layout.close.w, 0.0);
     assert!(settings.hits.tabs.is_empty());
     settings.settings_toggle(Setting::WordWrap);
+    settings.settings_toggle(Setting::SelectionToolbar);
+    settings.settings_open_result(Setting::ImageFolder);
+    click_part(settings, SettingsPart::Field(Setting::ImageFolder));
+    settings.edit_field(|field| field.insert("assets/${filename}"));
+    settings.settings_commit_field();
+    settings.settings_open_result(Setting::OpenFolder);
+    settings.settings_open_menu(Setting::OpenFolder);
+    settings
+        .run_menu_command(crate::app::input::context_menu::MenuCommand::OpenFolderMode(Some(true)));
+    assert!(settings.settings_workspace_config().is_some());
+    settings.settings_show_page(SettingsPage::Keys);
     plinth.settle_for_test();
     for document in [a, b] {
         let editor = plinth.app(document);
         assert!(!editor.settings.open);
         assert_eq!(editor.config.word_wrap, Some(true));
+        assert_eq!(editor.config.markdown_selection_toolbar, Some(false));
+        assert_eq!(editor.config.open_folder_in_new_window, Some(true));
+        assert_eq!(
+            editor.config.markdown_image_folder.as_deref(),
+            Some("assets/${filename}")
+        );
     }
-    assert_eq!(Config::load_from(&path).0.word_wrap, Some(true));
+    let saved = Config::load_from(&path).0;
+    assert_eq!(saved.word_wrap, Some(true));
+    assert_eq!(saved.open_folder_in_new_window, Some(true));
+    assert_eq!(
+        saved.markdown_image_folder.as_deref(),
+        Some("assets/${filename}")
+    );
     assert_eq!(plinth.keys(), [a, b]);
     assert_eq!(plinth.active_for_test(), Some(a));
     let settings = plinth.settings_for_test(b, None);
