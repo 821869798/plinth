@@ -3,13 +3,12 @@
 use plinth_render::{FontKind, rounded_outline};
 
 use super::*;
-use crate::app::hits::TableHit;
 use crate::app::preview::markdown::TableHover;
+use crate::app::preview::markdown::table::{
+    col_boundaries, col_pill_rect, col_plus_rect, corner_button_rect, row_boundaries,
+    row_pill_rect, row_plus_rect,
+};
 use crate::app::{MenuTarget, TableMenuKind};
-
-const INTERIOR_BAND: f32 = 6.0;
-const BOUNDARY_SNAP: f32 = 7.0;
-const PLUS_RADIUS: f32 = 9.0;
 
 /// 画可横向滚动的表格被裁掉一侧的渐隐，提示可以横向滚动：`strip` 是显示区域（窗口坐标），
 /// `off` 是滚动位置。渐隐的强度随离该侧尽头的距离在 [`TABLE_FADE`] 内线性变化，裁剪到 `area` 内。
@@ -73,153 +72,6 @@ pub(super) fn draw_table_scrollbar(
         let p = app.palette;
         frame.within(area, |frame| crate::view::draw_thumb(frame, p, thumb, look));
     }
-}
-
-fn col_boundaries(hit: &TableHit) -> Vec<f32> {
-    let mut xs = Vec::with_capacity(hit.cols.len() + 1);
-    let mut x = hit.rect.x;
-    xs.push(x);
-    for &w in hit.cols.iter() {
-        x += w;
-        xs.push(x);
-    }
-    xs
-}
-
-fn row_boundaries(hit: &TableHit) -> Vec<f32> {
-    let mut ys = Vec::with_capacity(hit.rows.len() + 1);
-    let mut y = hit.rect.y;
-    ys.push(y);
-    for &h in hit.rows.iter() {
-        y += h;
-        ys.push(y);
-    }
-    ys
-}
-
-fn corner_button_rect(hit: &TableHit, area: Rect) -> Rect {
-    let w = 18.0;
-    let h = 22.0;
-    let x = (hit.visible.x - w - 10.0).max(area.x + 2.0);
-    let y = hit.visible.y.max(area.y + 2.0);
-    Rect::new(x, y, w, h)
-}
-
-fn col_pill_rect(cx: f32, table_top: f32, area: Rect) -> Rect {
-    let (w, h) = (24.0, 12.0);
-    let x = (cx - w / 2.0).clamp(area.x + 2.0, (area.right() - w - 2.0).max(area.x + 2.0));
-    let y = (table_top - h / 2.0).max(area.y + 1.0);
-    Rect::new(x, y, w, h)
-}
-
-fn row_pill_rect(table_left: f32, cy: f32, area: Rect) -> Rect {
-    let (w, h) = (12.0, 24.0);
-    let x = (table_left - w / 2.0).max(area.x + 1.0);
-    let y = (cy - h / 2.0).clamp(area.y + 2.0, (area.bottom() - h - 2.0).max(area.y + 2.0));
-    Rect::new(x, y, w, h)
-}
-
-fn col_plus_rect(bx: f32, table_top: f32, area: Rect) -> Rect {
-    let d = PLUS_RADIUS * 2.0;
-    let x = (bx - PLUS_RADIUS).clamp(area.x + 2.0, (area.right() - d - 2.0).max(area.x + 2.0));
-    let y = (table_top - PLUS_RADIUS).max(area.y + 2.0);
-    Rect::new(x, y, d, d)
-}
-
-fn row_plus_rect(table_left: f32, by: f32, area: Rect) -> Rect {
-    let d = PLUS_RADIUS * 2.0;
-    let x = (table_left - PLUS_RADIUS).max(area.x + 2.0);
-    let y = (by - PLUS_RADIUS).clamp(area.y + 2.0, (area.bottom() - d - 2.0).max(area.y + 2.0));
-    Rect::new(x, y, d, d)
-}
-
-/// 根据鼠标位置 `(x, y)` 返回当前悬停的表格边缘插入/行列菜单控件。
-pub(crate) fn hover_at(tables: &[TableHit], area: Rect, x: f32, y: f32) -> Option<TableHover> {
-    if !area.contains(x, y) {
-        return None;
-    }
-    for hit in tables {
-        let reach = Rect::new(
-            hit.visible.x - 34.0,
-            hit.visible.y - 24.0,
-            hit.visible.w + 50.0,
-            hit.visible.h + 42.0,
-        )
-        .intersect(area);
-        if !reach.contains(x, y) {
-            continue;
-        }
-        let block = hit.block;
-        let corner = corner_button_rect(hit, area);
-        if corner.inset(-2.0, -2.0).contains(x, y) {
-            return Some(TableHover::TableCorner {
-                block,
-                over_button: true,
-            });
-        }
-
-        let xs = col_boundaries(hit);
-        let ys = row_boundaries(hit);
-        let top_band = y >= (hit.rect.y - 18.0).max(area.y) && y <= hit.rect.y + INTERIOR_BAND;
-        let left_band =
-            x >= (hit.visible.x - 18.0).max(area.x) && x <= hit.visible.x + INTERIOR_BAND;
-
-        if top_band {
-            let mut best: Option<(usize, f32)> = None;
-            for (at, &bx) in xs.iter().enumerate() {
-                if bx < hit.visible.x - 4.0 || bx > hit.visible.right() + 4.0 {
-                    continue;
-                }
-                let dist = (x - bx).abs();
-                if dist <= BOUNDARY_SNAP && best.is_none_or(|(_, d)| dist < d) {
-                    best = Some((at, dist));
-                }
-            }
-            if let Some((at, _)) = best {
-                return Some(TableHover::InsertCol { block, at });
-            }
-        }
-
-        if left_band {
-            let mut best: Option<(usize, f32)> = None;
-            for (at, &by) in ys.iter().enumerate().skip(1) {
-                if by < hit.visible.y - 4.0 || by > hit.visible.bottom() + 4.0 {
-                    continue;
-                }
-                let dist = (y - by).abs();
-                if dist <= BOUNDARY_SNAP && best.is_none_or(|(_, d)| dist < d) {
-                    best = Some((at, dist));
-                }
-            }
-            if let Some((at, _)) = best {
-                return Some(TableHover::InsertRow { block, at });
-            }
-        }
-
-        if top_band {
-            for (col, w) in xs.windows(2).enumerate() {
-                if x >= w[0] && x <= w[1] {
-                    return Some(TableHover::ColHandle { block, col });
-                }
-            }
-        }
-
-        if left_band {
-            for (row, h) in ys.windows(2).enumerate() {
-                if y >= h[0] && y <= h[1] {
-                    return Some(TableHover::RowHandle { block, row });
-                }
-            }
-        }
-
-        if hit.visible.contains(x, y) {
-            return Some(TableHover::TableCorner {
-                block,
-                over_button: false,
-            });
-        }
-    }
-    None
 }
 
 fn draw_plus_button(frame: &mut Frame<'_>, p: &Palette, rect: Rect, area: Rect) {

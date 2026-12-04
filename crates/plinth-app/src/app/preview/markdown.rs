@@ -44,6 +44,7 @@ pub(crate) mod resize;
 mod scroll;
 pub(crate) mod slash;
 pub(crate) mod suggest;
+pub(crate) mod table;
 pub(crate) mod toolbar;
 mod viewer;
 mod writing;
@@ -1084,82 +1085,6 @@ impl App {
         self.preview.markdown.motion = self
             .clock(crate::app::animation::MARKDOWN_MOTION)
             .map(motion);
-    }
-
-    /// 当前激活且与文档版本一致的可编辑表格矩形选区。
-    pub(crate) fn active_table_selection(&self) -> Option<TableSelection> {
-        let sel = self.preview.markdown.table_selection.as_ref()?;
-        let doc = self.editor.active()?;
-        sel.matches(doc.id, doc.revision).then(|| sel.clone())
-    }
-
-    /// 返回窗口坐标 `(x, y)` 命中的可编辑表格及单元格 `(hit, row, col)`。
-    pub(crate) fn table_cell_at(
-        &self,
-        x: f32,
-        y: f32,
-    ) -> Option<(crate::app::hits::TableHit, usize, usize)> {
-        let hit = self
-            .hits
-            .markdown_tables
-            .iter()
-            .find(|hit| hit.visible.contains(x, y))?;
-        Self::table_cell_coords(hit, x, y)
-    }
-
-    /// 将 `(x, y)` 夹紧到指定块 `block` 表格的可见区域后，返回命中的单元格 `(hit, row, col)`。
-    pub(crate) fn table_cell_in(
-        &self,
-        block: usize,
-        x: f32,
-        y: f32,
-    ) -> Option<(crate::app::hits::TableHit, usize, usize)> {
-        let hit = self
-            .hits
-            .markdown_tables
-            .iter()
-            .find(|hit| hit.block == block)?;
-        if hit.visible.w <= 0.0 || hit.visible.h <= 0.0 {
-            return None;
-        }
-        let cx = x.clamp(
-            hit.visible.x,
-            (hit.visible.right() - 0.5).max(hit.visible.x),
-        );
-        let cy = y.clamp(
-            hit.visible.y,
-            (hit.visible.bottom() - 0.5).max(hit.visible.y),
-        );
-        Self::table_cell_coords(hit, cx, cy)
-    }
-
-    fn table_cell_coords(
-        hit: &crate::app::hits::TableHit,
-        x: f32,
-        y: f32,
-    ) -> Option<(crate::app::hits::TableHit, usize, usize)> {
-        if hit.cols.is_empty() || hit.rows.is_empty() {
-            return None;
-        }
-        let mut right = hit.rect.x;
-        let col = hit
-            .cols
-            .iter()
-            .position(|&w| {
-                right += w;
-                x < right
-            })
-            .unwrap_or(hit.cols.len() - 1);
-        let mut bottom = hit.rect.y;
-        let row = hit
-            .rows
-            .iter()
-            .position(|&h| {
-                bottom += h;
-                y < bottom
-            })
-            .unwrap_or(hit.rows.len() - 1);
-        Some((hit.clone(), row, col))
     }
 
     /// 处理预览上的鼠标按下：获取焦点并从该处开始选择文字；双击选中一个词，按住 ⇧ 时扩展选区。

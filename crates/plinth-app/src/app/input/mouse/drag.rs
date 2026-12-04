@@ -42,7 +42,7 @@ impl App {
             && self.overlays.context_menu.is_none()
             && self.pointer.drag == Drag::None)
             .then(|| {
-                crate::view::preview::markdown::table::hover_at(
+                crate::app::preview::markdown::table::hover_at(
                     &self.hits.markdown_tables,
                     self.preview.markdown.area,
                     x,
