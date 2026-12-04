@@ -951,6 +951,28 @@ impl App {
             return false;
         }
 
+        let Some(doc) = self.editor.document(id) else {
+            return false;
+        };
+        let layout = self.editor.root().and_then(|root| {
+            let path = to.as_deref().or(doc.path.as_deref())?;
+            let layout = plinth_config::WorkspaceLayout::new(root);
+            layout.normalize_relative(path)?;
+            Some(layout)
+        });
+        let lock = match layout.as_ref().map(|layout| layout.try_acquire_lock()) {
+            Some(Ok(Some(lock))) => Some(lock),
+            Some(Ok(None)) => {
+                self.notify(NoticeKind::Warning, t!("workspace-save-locked"));
+                return false;
+            }
+            Some(Err(error)) => {
+                let name = doc.name().into_owned();
+                self.save_failed(id, &name, &error);
+                return false;
+            }
+            None => None,
+        };
         let Some(doc) = self.editor.document_mut(id) else {
             return false;
         };
@@ -958,6 +980,7 @@ impl App {
         // 所有保存都经过这里：磁盘上的文件已被其他程序修改、用户还没选择保留哪一边时不写，
         // 切到该标签，由冲突卡片决定。关闭时选「保存」、保存时格式化期间才发现冲突，都在这里拦下。
         if !saved_as && doc.check_overwrite() {
+            drop(lock);
             let name = doc.name().into_owned();
             if let Some(index) = self.editor.index_of(id) {
                 self.activate_tab(index);
@@ -979,12 +1002,8 @@ impl App {
         if background && to.is_none() {
             match doc.begin_save() {
                 Ok(Some(job)) => {
-                    self.save_in_background(id, job, quiet, edited);
-                    if background {
-                        return true;
-                    }
-                    self.wait_for_save(id);
-                    return (self.editor.document(id)).is_some_and(|doc| !doc.is_dirty());
+                    self.save_in_background(id, job, quiet, edited, lock);
+                    return true;
                 }
                 Ok(None) => {}
                 Err(e) => {
@@ -1005,11 +1024,12 @@ impl App {
 
         match result {
             Ok(()) => {
+                self.save_document_attribution(id, lock.as_ref());
+                drop(lock);
                 if !quiet && !self.writing_workspace() {
                     self.flash(t!("workspace-saved", name = name));
                 }
                 self.note_edit_saved(id, edited);
-                self.save_document_attribution(id);
                 if saved_as {
                     if let Some((other, _)) = other {
                         self.close_documents(&[other]);

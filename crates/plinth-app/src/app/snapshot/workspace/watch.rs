@@ -359,6 +359,32 @@ fn no_save_path_overwrites_a_conflict() {
 }
 
 #[test]
+fn workspace_save_respects_another_writer_and_rechecks_the_disk() {
+    let dir = sample_folder("save-workspace-lock");
+    let path = dir.join("note.md");
+    std::fs::write(&path, "original\n").unwrap();
+    let mut app = app_with(&path, false);
+    let id = app.editor.active().unwrap().id;
+    app.run(Command::Insert("my edit ".into()));
+
+    let layout = plinth_config::WorkspaceLayout::new(&dir);
+    let other_writer = layout.acquire_lock().unwrap();
+    assert!(!app.save_document(id, None));
+    assert!(app.editor.active().unwrap().is_dirty());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "original\n");
+    std::fs::write(&path, "written by the other process\n").unwrap();
+    drop(other_writer);
+
+    assert!(!app.save_document(id, None));
+    assert!(app.editor.active().unwrap().in_conflict());
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "written by the other process\n"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn background_rereads_keep_only_the_latest_and_skip_edited_documents() {
     let dir = sample_folder("watch-reread");
     let dir = plinth_config::files::canonicalize(&dir).unwrap();
