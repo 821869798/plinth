@@ -205,6 +205,7 @@ impl Cx<'_, '_> {
                 .iter()
                 .flatten()
                 .find(|cell| !cell.map.is_empty())
+                .or_else(|| rows.iter().flatten().next())
                 .map(|cell| cell.source),
             _ => None,
         };
@@ -217,11 +218,10 @@ impl Cx<'_, '_> {
                         _ => RawState::Skip,
                     };
                 }
-                // 表格照常排，只有光标所在的那一格显示原文。
-                if let Block::Table(_, rows, _) = block
-                    && let Some(cell) = self.live_cell(rows)
-                {
-                    self.cell = Some(cell);
+                // 表格永远保持所见即所得排版，只在光标所在的单元格按需要展开行内标记；
+                // 光标落在分隔行或结构微调期间也不退化为源码。
+                if let Block::Table(_, rows, _) = block {
+                    self.cell = self.live_cell(rows);
                     return RawState::Laid;
                 }
                 if matches!(block, Block::Paragraph(_) | Block::Heading(..))
@@ -242,8 +242,8 @@ impl Cx<'_, '_> {
 
     /// 返回光标所在的表格（`rows` 是解析出的各行）里光标所在的单元格。
     ///
-    /// 按现在的原文切分（见 `plinth_preview::markdown::cells`）；光标在表头下面那一行上、原文的
-    /// 行数或列数与解析结果对不上（加了一行、一列还没解析）时为 `None`，整张表显示原文。
+    /// 按现在的原文切分（见 `plinth_preview::markdown::cells`）；光标在表头下面那一行或列数尚未
+    /// 对齐时返回 `None`，表格仍按所见即所得绘制而不退化为源码。
     pub(crate) fn live_cell(&self, rows: &[Vec<Inline>]) -> Option<LiveCell> {
         use plinth_preview::markdown::cells;
         let raw = self.raw.as_ref()?;
@@ -261,18 +261,23 @@ impl Cx<'_, '_> {
             } else if !line.trim().is_empty() {
                 if here {
                     let cells = cells::cells(line);
+                    if cells.is_empty() {
+                        return None;
+                    }
                     let col = cells
                         .iter()
-                        .position(|c| raw.caret - start <= c.segment.end)?;
+                        .position(|c| raw.caret - start <= c.segment.end)
+                        .unwrap_or(cells.len().saturating_sub(1));
                     let segment = &cells[col].segment;
                     found = Some((row, col, start + segment.start..start + segment.end));
+                    break;
                 }
                 row += 1;
             }
             start = end + 1;
         }
         let (r, c, range) = found?;
-        (row == rows.len() && c < rows[r].len()).then_some((r, c, range))
+        (r < rows.len() && c < rows[r].len()).then_some((r, c, range))
     }
 
     /// 排版光标所在叶子块的原文。

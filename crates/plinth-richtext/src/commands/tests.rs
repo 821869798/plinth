@@ -149,6 +149,20 @@ fn writing_commands_and_fenced_exit_produce_atomic_plans() {
     let added = plan_table_tool(&table_rope, &leaf, 2, "row").expect("应能向表格下方插入一行");
     let updated = apply_plan(md, &added);
     assert_eq!(updated.lines().count(), 4);
+
+    let inserted = plan_table_op(&table_rope, 0..md.len(), 0, 1, "insert-col:2")
+        .expect("应支持按边界坐标插入列");
+    assert_eq!(
+        apply_plan(md, &inserted),
+        "| A | B |  |\n| --- | --- |---|\n| 1 | 2 |  |\n"
+    );
+
+    let default_table = plan_writing(&Rope::from_str(""), Selection::point(0), WritingCommand::Table, false)
+        .expect("应生成默认 3x3 表格");
+    assert_eq!(
+        apply_plan("", &default_table),
+        "|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |"
+    );
 }
 
 #[test]

@@ -701,19 +701,26 @@ impl Cx<'_, '_> {
                 }
             }
         }
-        let divider_count = rows.len().saturating_sub(1);
-        let frame_idx = new_lines_start + divider_count;
+        let h_dividers = rows.len().saturating_sub(1);
+        let v_dividers = cols.saturating_sub(1);
+        let v_start = new_lines_start + h_dividers;
+        let frame_idx = v_start + v_dividers;
         let table_idx = frame_idx + 1;
         if widths_changed && col_dx != 0.0 {
-            for div in &mut laid.items[new_lines_start..frame_idx] {
+            for div in &mut laid.items[new_lines_start..v_start] {
                 if let Item::Fill { rect, .. } = div {
                     rect.w = new_total - 2.0;
+                }
+            }
+            for (c, div) in laid.items[v_start..frame_idx].iter_mut().enumerate() {
+                if c >= lc {
+                    div.shift_x(col_dx);
                 }
             }
         }
         if dy != 0.0 {
             // 行 `lr` 之后的横线（第 `lr` 条起）向下平移 `dy`。
-            for div in &mut laid.items[new_lines_start + lr..frame_idx] {
+            for div in &mut laid.items[new_lines_start + lr..v_start] {
                 div.shift_in_place(dy, 0, 0, false);
             }
         }
@@ -724,6 +731,13 @@ impl Cx<'_, '_> {
                 .map_or(0.0, |entry| entry.top + entry.height)
                 + dy
                 + 1.0;
+            if dy != 0.0 {
+                for div in &mut laid.items[v_start..frame_idx] {
+                    if let Item::Fill { rect, .. } = div {
+                        rect.h = (new_table_h - 2.0).max(0.0);
+                    }
+                }
+            }
             if let Some(frame_item) = laid.items.get_mut(frame_idx) {
                 *frame_item = Item::path(
                     rounded_frame(Rect::new(0.0, 0.0, new_total, new_table_h), TABLE_RADIUS),

@@ -135,6 +135,67 @@ fn tables_wider_than_the_text_scroll_sideways() {
 }
 
 #[test]
+fn focused_empty_table_never_degrades_to_raw_source() {
+    let md_src = "|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |";
+    let parsed = plinth_preview::markdown::parse(md_src);
+    let mut renderer =
+        Renderer::offscreen(800.0, 600.0, 1.0, Color::hex(0xffffff), None, None).unwrap();
+    let (images, toggled) = (HashMap::new(), HashSet::new());
+    let mut memo = Memo::default();
+
+    // Caret in first empty cell, on delimiter line, and on outer pipe all render Item::Table.
+    for caret in [0, 2, md_src.find("---").unwrap(), md_src.len() - 1] {
+        let raw = Raw::new(Arc::from(md_src), 0..md_src.len(), md_src.len(), caret, false, None);
+        let mut laid = Vec::new();
+        renderer.draw(|frame| {
+            let accent = Color::hex(0x3574f0);
+            let mut cx = Cx {
+                frame,
+                base: 16.0,
+                line_height: BODY_LINE,
+                paragraph_gap: PARAGRAPH_GAP,
+                token: &|_| TOKEN,
+                surface: Color::hex(0xffffff),
+                accent,
+                colors: Colors::new(TEXT, Color::hex(0x808080), accent, false),
+                dark: false,
+                images: &images,
+                image_path: &|_| None,
+                missing_image: None,
+                wanted: Vec::new(),
+                memo: &mut memo,
+                toggled: &toggled,
+                text: String::new(),
+                chars: 0,
+                raw: Some(raw),
+                cell: None,
+                preedit: false,
+                line_numbers: false,
+                tall: f32::INFINITY,
+                repeat: 0,
+                toggles: HashMap::new(),
+            };
+            let env = Env {
+                color: TEXT,
+                depth: 0,
+            };
+            let mut out = Out::default();
+            cx.block(&parsed.blocks[0], 0.0, 0.0, 600.0, env, &mut out);
+            laid.push(out);
+        });
+        let table = laid[0].items.iter().find_map(|item| match item {
+            Item::Table {
+                rect, cols, rows, ..
+            } => Some((*rect, cols.len(), rows.len())),
+            _ => None,
+        });
+        let (rect, cols, rows) = table.expect("table must stay rendered as Item::Table");
+        assert_eq!((cols, rows), (3, 3));
+        assert!(rect.w > 500.0, "empty table should span content width, got {}", rect.w);
+    }
+}
+
+#[test]
 fn task_list_items_have_checkboxes() {
     let laid = lay("- [x] done\n- [ ] todo\n", 600.0);
     let checks: Vec<bool> = laid[0]

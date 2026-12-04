@@ -148,3 +148,59 @@ fn spreadsheet_cells_become_a_table() {
     assert_eq!(from_tsv("a\tb\nc"), None);
     assert_eq!(from_tsv("\tgcc a.c\n\tstrip a.out"), None);
 }
+
+#[test]
+fn table_change_at_move_sort_insert_and_copy() {
+    let table = "| Name | Score |\n| --- | --- |\n| Bob | 20 |\n| alice | 10 |\n| Carol | 30 |";
+    // Insert row at boundaries 1 (right under header) and 4 (bottom).
+    let (inserted_top, caret) = change_at(table, 0, 1, Change::InsertRowAt(1)).unwrap();
+    assert_eq!(
+        inserted_top,
+        "| Name | Score |\n| --- | --- |\n|  |  |\n| Bob | 20 |\n| alice | 10 |\n| Carol | 30 |"
+    );
+    assert_eq!(caret, cell_caret(&inserted_top, 1, 1).unwrap());
+    assert!(change_at(table, 0, 0, Change::InsertRowAt(0)).is_none());
+
+    let (inserted_bottom, _) = change_at(table, 0, 0, Change::InsertRowAt(4)).unwrap();
+    assert!(inserted_bottom.ends_with("| Carol | 30 |\n|  |  |"));
+
+    // Insert column at boundary 0, 1, and 2.
+    let (col_mid, _) = change_at(table, 0, 0, Change::InsertColumnAt(1)).unwrap();
+    assert!(col_mid.starts_with("| Name |  | Score |\n| --- |---| --- |"));
+
+    // Move rows up/down (header and out-of-bounds blocked).
+    assert!(change_at(table, 0, 0, Change::MoveRowUp).is_none());
+    assert!(change_at(table, 1, 0, Change::MoveRowUp).is_none());
+    assert!(change_at(table, 3, 0, Change::MoveRowDown).is_none());
+    let (moved_up, _) = change_at(table, 2, 0, Change::MoveRowUp).unwrap();
+    assert!(moved_up.contains("| --- | --- |\n| alice | 10 |\n| Bob | 20 |"));
+
+    // Move columns left/right.
+    assert!(change_at(table, 0, 0, Change::MoveColumnLeft).is_none());
+    assert!(change_at(table, 0, 1, Change::MoveColumnRight).is_none());
+    let (moved_col, _) = change_at(table, 1, 0, Change::MoveColumnRight).unwrap();
+    assert_eq!(
+        moved_col,
+        "| Score | Name |\n| --- | --- |\n| 20 | Bob |\n| 10 | alice |\n| 30 | Carol |"
+    );
+
+    // Sort ascending / descending (case-insensitive, header preserved).
+    let (sorted_asc, _) = change_at(table, 0, 0, Change::SortColumn { ascending: true }).unwrap();
+    assert_eq!(
+        sorted_asc,
+        "| Name | Score |\n| --- | --- |\n| alice | 10 |\n| Bob | 20 |\n| Carol | 30 |"
+    );
+    let (sorted_desc, _) =
+        change_at(table, 0, 1, Change::SortColumn { ascending: false }).unwrap();
+    assert_eq!(
+        sorted_desc,
+        "| Name | Score |\n| --- | --- |\n| Carol | 30 |\n| Bob | 20 |\n| alice | 10 |"
+    );
+
+    // Copy row & column.
+    assert_eq!(copy_row(table, 1).as_deref(), Some("Bob\t20"));
+    assert_eq!(
+        copy_column(table, 0).as_deref(),
+        Some("Name\nBob\nalice\nCarol")
+    );
+}

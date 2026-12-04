@@ -55,7 +55,11 @@ fn blocks_and_links_place_the_caret_where_typing_continues() {
     assert_eq!(fenced("```", ""), ("```\n\n```".to_owned(), 3));
     assert_eq!(fenced("$$", "x^2"), ("$$\nx^2\n$$".to_owned(), 6));
     let (table, caret) = table();
-    assert!(table.starts_with("|  |") && caret == 2);
+    assert_eq!(
+        table,
+        "|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |"
+    );
+    assert_eq!(caret, 2);
     assert_eq!(link("", None, false), ("[]()".to_owned(), 1..1));
     assert_eq!(link("文字", None, false), ("[文字]()".to_owned(), 9..9));
     assert_eq!(
