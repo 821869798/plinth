@@ -332,11 +332,13 @@ impl Item {
             Item::Table {
                 rect: r,
                 align,
+                aligns,
                 cols,
                 rows,
             } => Item::Table {
                 rect: rect(r),
                 align: *align,
+                aligns: Arc::clone(aligns),
                 cols: Arc::clone(cols),
                 rows: Arc::clone(rows),
             },
@@ -563,6 +565,8 @@ pub enum Item {
         rect: Rect,
         /// 光标所在列的对齐方式。
         align: Option<Align>,
+        /// 各列的对齐方式。
+        aligns: Arc<[Align]>,
         /// 各列的宽度。
         cols: Arc<[f32]>,
         /// 各行的高度。

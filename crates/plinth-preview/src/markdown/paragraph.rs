@@ -160,9 +160,9 @@ pub fn fenced(fence: &str, content: &str) -> (String, usize) {
     (text, caret)
 }
 
-/// 两列的表格：表头一行和一行内容，单元格都空着；光标在第一个单元格里。
+/// 三行三列的表格：表头一行和两行内容，单元格都空着；光标在第一个单元格里。
 pub fn table() -> (String, usize) {
-    ("|  |  |\n| --- | --- |\n|  |  |".to_owned(), 2)
+    ("|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |".to_owned(), 2)
 }
 
 /// 链接或图片（`image`）的原文：文字是 `text`，地址是 `url`。

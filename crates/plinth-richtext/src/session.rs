@@ -433,6 +433,30 @@ pub fn visible_position(
         }
         pos = rope.byte_to_char(separator.end);
     }
+    // Skip table delimiter lines (`| --- | --- |`) during horizontal navigation.
+    if fresh
+        && let Some(md) = parsed
+        && let line = rope.char_to_line(pos)
+        && let Some(leaf) = SourceBridge::new(rope, md, 0, Some(0)).leaf_at(rope.char_to_byte(pos))
+        && leaf.table
+        && plinth_preview::markdown::cells::is_delimiter(&crate::mapping::line_text(rope, line))
+    {
+        if forward {
+            if line + 1 < rope.len_lines() {
+                let next_line = crate::mapping::line_text(rope, line + 1);
+                if let Some(first) = plinth_preview::markdown::cells::cells(&next_line).first() {
+                    return rope.line_to_char(line + 1)
+                        + next_line[..first.content.start].chars().count();
+                }
+            }
+        } else if let Some(prev) = line.checked_sub(1) {
+            let prev_line = crate::mapping::line_text(rope, prev);
+            if let Some(last) = plinth_preview::markdown::cells::cells(&prev_line).last() {
+                return rope.line_to_char(prev)
+                    + prev_line[..last.content.end].chars().count();
+            }
+        }
+    }
     let line = rope.char_to_line(pos);
     let mapped = |line| {
         fresh && laid.is_some_and(|laid| laid.blank_point(rope.line_to_byte(line)).is_some())

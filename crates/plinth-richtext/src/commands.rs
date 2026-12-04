@@ -450,7 +450,35 @@ pub fn diff_replace_plan(
     }
 }
 
-/// 规划表格工具栏操作（增删行列、对齐、删除整表）。
+fn parse_table_change(op: &str) -> Option<TableChange> {
+    if let Some(at) = op.strip_prefix("insert-row:") {
+        return at.parse::<usize>().ok().map(TableChange::InsertRowAt);
+    }
+    if let Some(at) = op.strip_prefix("insert-col:") {
+        return at.parse::<usize>().ok().map(TableChange::InsertColumnAt);
+    }
+    Some(match op {
+        "row-above" => TableChange::RowAbove,
+        "row" => TableChange::RowBelow,
+        "column-left" => TableChange::ColumnLeft,
+        "column" => TableChange::ColumnRight,
+        "delete-row" => TableChange::DeleteRow,
+        "delete-column" => TableChange::DeleteColumn,
+        "move-row-up" => TableChange::MoveRowUp,
+        "move-row-down" => TableChange::MoveRowDown,
+        "move-col-left" => TableChange::MoveColumnLeft,
+        "move-col-right" => TableChange::MoveColumnRight,
+        "sort-asc" => TableChange::SortColumn { ascending: true },
+        "sort-desc" => TableChange::SortColumn { ascending: false },
+        "left" => TableChange::Align(Align::Left),
+        "center" => TableChange::Align(Align::Center),
+        "right" => TableChange::Align(Align::Right),
+        "none" => TableChange::Align(Align::None),
+        _ => return None,
+    })
+}
+
+/// 规划表格工具栏操作（增删行列、移动、排序、对齐、删除整表）。
 pub fn plan_table_tool(
     rope: &Rope,
     leaf: &LiveLeaf,
@@ -462,25 +490,36 @@ pub fn plan_table_tool(
     }
     let range = leaf.leaf.start..leaf.leaf.end.min(rope.len_bytes());
     let text = rope.byte_slice(range.clone()).to_string();
-    let change = match op {
-        "row-above" => TableChange::RowAbove,
-        "row" => TableChange::RowBelow,
-        "column-left" => TableChange::ColumnLeft,
-        "column" => TableChange::ColumnRight,
-        "delete-row" => TableChange::DeleteRow,
-        "delete-column" => TableChange::DeleteColumn,
-        "left" => TableChange::Align(Align::Left),
-        "center" => TableChange::Align(Align::Center),
-        "right" => TableChange::Align(Align::Right),
-        "none" => TableChange::Align(Align::None),
-        "delete" => {
-            let end = text.trim_end().len();
-            let new = text[end..].trim_start_matches('\n').to_owned();
-            return Some(diff_replace_plan(rope, range.start, &text, &new, 0, true));
-        }
-        _ => return None,
-    };
+    if op == "delete" {
+        let end = text.trim_end().len();
+        let new = text[end..].trim_start_matches('\n').to_owned();
+        return Some(diff_replace_plan(rope, range.start, &text, &new, 0, true));
+    }
+    let change = parse_table_change(op)?;
     let (new, at) = cells::change(&text, caret_byte.saturating_sub(range.start), change)?;
+    Some(diff_replace_plan(rope, range.start, &text, &new, at, true))
+}
+
+/// 按视觉行列坐标 `(row, col)` 规划表格修改（用于悬停手柄与行列菜单操作）。
+pub fn plan_table_op(
+    rope: &Rope,
+    table_range: Range<usize>,
+    row: usize,
+    col: usize,
+    op: &str,
+) -> Option<EditPlan> {
+    let range = table_range.start..table_range.end.min(rope.len_bytes());
+    if range.start >= range.end {
+        return None;
+    }
+    let text = rope.byte_slice(range.clone()).to_string();
+    if op == "delete" {
+        let end = text.trim_end().len();
+        let new = text[end..].trim_start_matches('\n').to_owned();
+        return Some(diff_replace_plan(rope, range.start, &text, &new, 0, true));
+    }
+    let change = parse_table_change(op)?;
+    let (new, at) = cells::change_at(&text, row, col, change)?;
     Some(diff_replace_plan(rope, range.start, &text, &new, at, true))
 }
 

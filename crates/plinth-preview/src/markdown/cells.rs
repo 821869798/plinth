@@ -230,31 +230,51 @@ fn append(text: &str, (offset, cells): &(usize, Vec<Cell>), col: usize) -> Targe
     }
 }
 
-/// 对表格的一种修改，对应表格工具栏和右键菜单中的操作。
+/// 对表格的一种修改，对应表格工具栏、悬停边栏和右键菜单中的操作。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
     /// 在光标所在的行上方插入一行（表头上方不能插入）。
     RowAbove,
     /// 在光标所在的行下方插入一行（光标在表头上时插入到分隔行之后）。
     RowBelow,
+    /// 在第 `at` 个内容行边界处插入一行（`1` 为表头正下方，`visual_rows` 为最末行下方）。
+    InsertRowAt(usize),
     /// 在光标所在的列左侧插入一列。
     ColumnLeft,
     /// 在光标所在的列右侧插入一列。
     ColumnRight,
+    /// 在第 `at` 个列边界处插入一列（`0..=cols`）。
+    InsertColumnAt(usize),
     /// 删除光标所在的行（表头不能删除）。
     DeleteRow,
     /// 删除光标所在的列（只剩一列时不能删除）。
     DeleteColumn,
+    /// 将当前数据行上移一行（表头与第一行数据不能上移）。
+    MoveRowUp,
+    /// 将当前数据行下移一行（表头与最后一行数据不能下移）。
+    MoveRowDown,
+    /// 将当前列左移一列。
+    MoveColumnLeft,
+    /// 将当前列右移一列。
+    MoveColumnRight,
+    /// 按当前列的内容对数据行升序或降序排序（保留表头与分隔行）。
+    SortColumn {
+        /// 是否按升序排列。
+        ascending: bool,
+    },
     /// 将光标所在的列设为指定的对齐方式，即修改分隔行中的 `:`。
     Align(super::Align),
 }
 
-/// 按 `change` 修改表格原文 `text`（光标位于 `caret`，字节偏移），返回修改后的原文和光标
-/// 的新位置（字节偏移）。
-///
-/// 插入后光标位于新单元格开头，修改对齐或删除后留在同一或相邻单元格。光标位于分隔行上、
-/// 不在任何单元格中、或修改无效时返回 `None`。只修改表格本身的行（至第一个空行为止）。
-pub fn change(text: &str, caret: usize, change: Change) -> Option<(String, usize)> {
+struct ParsedTable<'a> {
+    lines: Vec<&'a str>,
+    starts: Vec<usize>,
+    end: usize,
+    delim: usize,
+    visual: Vec<usize>,
+}
+
+fn parse_table(text: &str) -> Option<ParsedTable<'_>> {
     let lines: Vec<&str> = text.split('\n').collect();
     let starts: Vec<usize> = lines
         .iter()
@@ -269,20 +289,119 @@ pub fn change(text: &str, caret: usize, change: Change) -> Option<(String, usize
         .position(|l| l.trim().is_empty())
         .unwrap_or(lines.len());
     let delim = lines[..end].iter().position(|l| is_delimiter(l))?;
-    let here = (0..end).find(|&i| (starts[i]..=starts[i] + lines[i].len()).contains(&caret))?;
-    if here == delim {
+    let visual: Vec<usize> = (0..end).filter(|&i| i != delim).collect();
+    if visual.is_empty() {
         return None;
     }
-    let row = cells(lines[here]);
-    let at = caret - starts[here];
+    Some(ParsedTable {
+        lines,
+        starts,
+        end,
+        delim,
+        visual,
+    })
+}
+
+/// 按 `change` 修改表格原文 `text`（光标位于 `caret`，字节偏移），返回修改后的原文和光标
+/// 的新位置（字节偏移）。
+///
+/// 插入后光标位于新单元格开头，修改对齐或删除后留在同一或相邻单元格。光标位于分隔行上、
+/// 不在任何单元格中、或修改无效时返回 `None`。只修改表格本身的行（至第一个空行为止）。
+pub fn change(text: &str, caret: usize, change: Change) -> Option<(String, usize)> {
+    let parsed = parse_table(text)?;
+    let here =
+        (0..parsed.end).find(|&i| (parsed.starts[i]..=parsed.starts[i] + parsed.lines[i].len()).contains(&caret))?;
+    if here == parsed.delim {
+        return None;
+    }
+    let visual_row = parsed.visual.iter().position(|&i| i == here)?;
+    let row = cells(parsed.lines[here]);
+    let at = caret - parsed.starts[here];
     let col = row
         .iter()
         .position(|c| at <= c.segment.end)
         .unwrap_or(row.len().checked_sub(1)?);
     let content = &row.get(col)?.content;
     let offset = at.saturating_sub(content.start).min(content.len());
+    apply_change(parsed, visual_row, col, offset, change)
+}
+
+/// 按视觉行列坐标 `(row, col)`（`row = 0` 为表头，`1..` 为数据行）直接修改表格原文 `text`。
+pub fn change_at(text: &str, row: usize, col: usize, change: Change) -> Option<(String, usize)> {
+    let parsed = parse_table(text)?;
+    if !matches!(change, Change::InsertRowAt(_)) && row >= parsed.visual.len() {
+        return None;
+    }
+    let visual_row = row.min(parsed.visual.len() - 1);
+    let cols = cells(parsed.lines[parsed.delim]).len().max(cells(parsed.lines[parsed.visual[visual_row]]).len());
+    if !matches!(change, Change::InsertColumnAt(_) | Change::InsertRowAt(_)) && col >= cols {
+        return None;
+    }
+    apply_change(parsed, visual_row, col.min(cols.saturating_sub(1)), 0, change)
+}
+
+/// 返回视觉第 `row` 行、第 `col` 列单元格内容起点的字节偏移（相对 `text` 起点）。
+pub fn cell_caret(text: &str, row: usize, col: usize) -> Option<usize> {
+    let parsed = parse_table(text)?;
+    let line_idx = *parsed.visual.get(row)?;
+    let cell = cells(parsed.lines[line_idx]).into_iter().nth(col)?;
+    Some(parsed.starts[line_idx] + cell.content.start)
+}
+
+/// 以制表符分隔复制第 `row` 行所有单元格的文本。
+pub fn copy_row(text: &str, row: usize) -> Option<String> {
+    let parsed = parse_table(text)?;
+    let line_idx = *parsed.visual.get(row)?;
+    let line = parsed.lines[line_idx];
+    let joined = cells(line)
+        .into_iter()
+        .map(|c| line[c.content].trim())
+        .collect::<Vec<_>>()
+        .join("\t");
+    Some(joined)
+}
+
+/// 以换行符分隔复制第 `col` 列所有视觉行单元格的文本。
+pub fn copy_column(text: &str, col: usize) -> Option<String> {
+    let parsed = parse_table(text)?;
+    let cols = cells(parsed.lines[parsed.delim]).len();
+    if col >= cols {
+        return None;
+    }
+    let joined = parsed
+        .visual
+        .iter()
+        .map(|&line_idx| {
+            let line = parsed.lines[line_idx];
+            cells(line)
+                .into_iter()
+                .nth(col)
+                .map_or("", |c| line[c.content].trim())
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    Some(joined)
+}
+
+fn apply_change(
+    parsed: ParsedTable<'_>,
+    visual_row: usize,
+    col: usize,
+    offset: usize,
+    change: Change,
+) -> Option<(String, usize)> {
+    let ParsedTable {
+        lines,
+        end,
+        delim,
+        visual,
+        ..
+    } = parsed;
+    let here = visual[visual_row];
+    let row_cells = cells(lines[here]);
+    let cols = cells(lines[delim]).len().max(row_cells.len());
     let mut out: Vec<String> = lines.iter().map(|l| (*l).to_owned()).collect();
-    // 修改后光标所在的行号、单元格序号，以及单元格内容中的字节偏移。
+
     let (line, col, offset) = match change {
         Change::RowAbove | Change::RowBelow => {
             let below = change == Change::RowBelow;
@@ -292,18 +411,44 @@ pub fn change(text: &str, caret: usize, change: Change) -> Option<(String, usize
                 (true, _) => here + 1,
                 (false, _) => here,
             };
-            let cols = cells(lines[delim]).len().max(row.len());
             out.insert(at, format!("|{}", "  |".repeat(cols)));
             (at, col, 0)
+        }
+        Change::InsertRowAt(at) => {
+            if at == 0 || at > visual.len() {
+                return None;
+            }
+            let line_at = if at < visual.len() {
+                visual[at]
+            } else {
+                end
+            };
+            out.insert(line_at, format!("|{}", "  |".repeat(cols)));
+            (line_at, col.min(cols.saturating_sub(1)), 0)
         }
         Change::DeleteRow => {
             if here == 0 {
                 return None;
             }
             out.remove(here);
-            // 光标留在下一行的同一单元格；删除的是最后一行时移到上一行（跳过分隔行）。
             let line = if here + 1 < end { here } else { here - 1 };
             (if line == delim { 0 } else { line }, col, 0)
+        }
+        Change::MoveRowUp => {
+            if visual_row <= 1 {
+                return None;
+            }
+            let prev = visual[visual_row - 1];
+            out.swap(here, prev);
+            (prev, col, offset)
+        }
+        Change::MoveRowDown => {
+            if visual_row == 0 || visual_row + 1 >= visual.len() {
+                return None;
+            }
+            let next = visual[visual_row + 1];
+            out.swap(here, next);
+            (next, col, offset)
         }
         Change::ColumnLeft | Change::ColumnRight => {
             let new = col + usize::from(change == Change::ColumnRight);
@@ -313,8 +458,18 @@ pub fn change(text: &str, caret: usize, change: Change) -> Option<(String, usize
             }
             (here, new, 0)
         }
+        Change::InsertColumnAt(at) => {
+            if at > cols {
+                return None;
+            }
+            for (i, line) in out[..end].iter_mut().enumerate() {
+                let fill = if i == delim { "---" } else { "  " };
+                add_column(line, at, fill);
+            }
+            (here, at, 0)
+        }
         Change::DeleteColumn => {
-            if row.len() <= 1 {
+            if row_cells.len() <= 1 {
                 return None;
             }
             for line in &mut out[..end] {
@@ -330,7 +485,49 @@ pub fn change(text: &str, caret: usize, change: Change) -> Option<(String, usize
                 };
                 line.replace_range(range, "");
             }
-            (here, col.min(row.len() - 2), 0)
+            (here, col.min(row_cells.len() - 2), 0)
+        }
+        Change::MoveColumnLeft => {
+            if col == 0 || col >= cols {
+                return None;
+            }
+            for line in &mut out[..end] {
+                swap_columns(line, col - 1, col);
+            }
+            (here, col - 1, offset)
+        }
+        Change::MoveColumnRight => {
+            if col + 1 >= cols {
+                return None;
+            }
+            for line in &mut out[..end] {
+                swap_columns(line, col, col + 1);
+            }
+            (here, col + 1, offset)
+        }
+        Change::SortColumn { ascending } => {
+            let body_start = delim + 1;
+            if body_start < end {
+                let mut rows: Vec<(String, String)> = out[body_start..end]
+                    .iter()
+                    .map(|line| {
+                        let key = cells(line)
+                            .into_iter()
+                            .nth(col)
+                            .map(|c| line[c.content].trim().to_owned())
+                            .unwrap_or_default();
+                        (key, line.clone())
+                    })
+                    .collect();
+                rows.sort_by(|(a, _), (b, _)| {
+                    let ord = a.to_lowercase().cmp(&b.to_lowercase()).then_with(|| a.cmp(b));
+                    if ascending { ord } else { ord.reverse() }
+                });
+                for (dst, (_, sorted)) in out[body_start..end].iter_mut().zip(rows) {
+                    *dst = sorted;
+                }
+            }
+            (here, col, offset)
         }
         Change::Align(align) => {
             let line = &mut out[delim];
@@ -355,6 +552,20 @@ pub fn change(text: &str, caret: usize, change: Change) -> Option<(String, usize
     let cell = cells(&out[line]).into_iter().nth(col)?;
     let caret = start + cell.content.start + offset.min(cell.content.len());
     Some((out.join("\n"), caret))
+}
+
+/// 交换表格行 `line` 中第 `a` 列与第 `b` 列（要求 `a < b`）。
+fn swap_columns(line: &mut String, a: usize, b: usize) {
+    let row = cells(line);
+    let (Some(ca), Some(cb)) = (row.get(a), row.get(b)) else {
+        return;
+    };
+    let seg_a = ca.segment.clone();
+    let seg_b = cb.segment.clone();
+    let text_a = line[seg_a.clone()].to_owned();
+    let text_b = line[seg_b.clone()].to_owned();
+    line.replace_range(seg_b, &text_a);
+    line.replace_range(seg_a, &text_b);
 }
 
 /// 在表格的一行 `line` 中插入内容为 `fill` 的单元格，作为第 `col` 个单元格。

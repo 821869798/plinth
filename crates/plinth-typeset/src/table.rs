@@ -108,10 +108,19 @@ impl Cx<'_, '_> {
             lines.push(top);
         }
         let lines_start = out.items.len() as u32;
-        // 边框：圆角的外框，行之间一道横线；列之间不画竖线，按单元格的内边距区分各列。
+        // 边框：圆角的外框，行之间一道横线，列之间一道细竖线。
         for &line_y in &lines[1..lines.len() - 1] {
             out.items.push(Item::Fill {
                 rect: Rect::new(x + 1.0, line_y, total - 2.0, 1.0),
+                color: self.colors.table_line,
+                radius: 0.0,
+            });
+        }
+        let mut col_x = x;
+        for w in &widths[..widths.len().saturating_sub(1)] {
+            col_x += w;
+            out.items.push(Item::Fill {
+                rect: Rect::new(col_x, y + 1.0, 1.0, (top - y - 1.0).max(0.0)),
                 color: self.colors.table_line,
                 radius: 0.0,
             });
@@ -121,11 +130,15 @@ impl Cx<'_, '_> {
             1.0,
             self.colors.table_frame,
         ));
+        let col_aligns: Vec<Align> = (0..cols)
+            .map(|c| aligns.get(c).copied().unwrap_or_default())
+            .collect();
         out.items.push(Item::Table {
             rect: Rect::new(x, y, total, top - y + 1.0),
             align: live
                 .as_ref()
                 .map(|(_, c, ..)| aligns.get(*c).copied().unwrap_or_default()),
+            aligns: col_aligns.into(),
             cols: widths.clone().into(),
             rows: lines.windows(2).map(|w| w[1] - w[0]).collect(),
         });
@@ -433,7 +446,11 @@ pub(crate) fn column_widths(min: &[f32], max: &[f32], width: f32) -> Vec<f32> {
     let capped: Vec<f32> = (min.iter().zip(max))
         .map(|(lo, hi)| hi.min(width.max(*lo)).ceil())
         .collect();
-    if sum_max <= width {
+    let target = (width - 1.0).max(0.0);
+    if sum_max <= target && !max.is_empty() {
+        let extra = (target - sum_max) / max.len() as f32;
+        max.iter().map(|w| (w + extra).floor()).collect()
+    } else if sum_max <= width {
         max.to_vec()
     } else if capped.iter().sum::<f32>() > width || sum_min >= width {
         capped
