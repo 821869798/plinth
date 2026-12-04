@@ -87,13 +87,24 @@ menu-terminal-rerun = Run Again
 
 ## Table menu
 
-menu-table-insert-row-above = Insert Row Above
-menu-table-insert-row-below = Insert Row Below
-menu-table-insert-column-left = Insert Column Left
-menu-table-insert-column-right = Insert Column Right
-menu-table-align-left = Align Left
-menu-table-align-center = Align Center
-menu-table-align-right = Align Right
+menu-table-insert-row-above = Insert row above
+menu-table-insert-row-below = Insert row below
+menu-table-insert-column-left = Insert column before
+menu-table-insert-column-right = Insert column after
+menu-table-move-row-up = Move row up
+menu-table-move-row-down = Move row down
+menu-table-move-col-left = Move left
+menu-table-move-col-right = Move right
+menu-table-sort-asc = Sort ascending
+menu-table-sort-desc = Sort descending
+menu-table-copy-row = Copy row
+menu-table-copy-column = Copy column
+menu-table-copy-table = Copy table
+menu-table-select-table = Select table
+menu-table-align = Format
+menu-table-align-left = Align left
+menu-table-align-center = Align center
+menu-table-align-right = Align right
 
 ## Git menu items
 

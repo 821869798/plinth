@@ -125,6 +125,75 @@ impl App {
         true
     }
 
+    /// 按悬停手柄或行列菜单指定的坐标对表格执行操作 `op`（含复制、选中整表与结构修改）。
+    pub(crate) fn run_table_handle_op(
+        &mut self,
+        range: std::ops::Range<usize>,
+        row: usize,
+        col: usize,
+        op: &str,
+    ) -> bool {
+        let Some(doc) = self.editor.active() else {
+            return false;
+        };
+        let Some(rope) = doc.text().rope() else {
+            return false;
+        };
+        let end = range.end.min(rope.len_bytes());
+        let range = range.start.min(end)..end;
+        if range.start >= range.end {
+            return false;
+        }
+        let text = rope.byte_slice(range.clone()).to_string();
+        match op {
+            "copy-table" => {
+                self.set_clipboard(text.trim_end().to_owned(), false);
+                self.flash(t!("preview-table-copied"));
+                return true;
+            }
+            "copy-row" => {
+                if let Some(row_text) = plinth_preview::markdown::cells::copy_row(&text, row) {
+                    self.set_clipboard(row_text, false);
+                    self.flash(t!("preview-table-row-copied"));
+                    return true;
+                }
+                return false;
+            }
+            "copy-column" => {
+                if let Some(col_text) = plinth_preview::markdown::cells::copy_column(&text, col) {
+                    self.set_clipboard(col_text, false);
+                    self.flash(t!("preview-table-column-copied"));
+                    return true;
+                }
+                return false;
+            }
+            "select-table" => {
+                let trimmed_end = range.start + text.trim_end().len();
+                let a = rope.byte_to_char(range.start);
+                let b = rope.byte_to_char(trimmed_end);
+                if let Some(doc) = self.editor.active_mut() {
+                    doc.goal_cell = None;
+                    doc.collapse_selections();
+                    doc.selection = plinth_core::Selection::new(a, b);
+                }
+                self.focus = Focus::Editor;
+                self.start_live_editing();
+                self.reset_blink();
+                self.request_redraw();
+                return true;
+            }
+            _ => {}
+        }
+        let Some(plan) = commands::plan_table_op(rope, range, row, col, op) else {
+            return false;
+        };
+        self.focus = Focus::Editor;
+        self.apply_edit_plan(plan, true);
+        self.finish_live_edit();
+        self.reset_blink();
+        true
+    }
+
     /// 返回光标位于表格中时右键菜单的「表格」子菜单；不在表格中时为 `None`。
     pub(in crate::app) fn live_table_menu(
         &self,
@@ -137,6 +206,14 @@ impl App {
             item("row"),
             item("column-left"),
             item("column"),
+            MenuEntry::Separator,
+            item("move-row-up"),
+            item("move-row-down"),
+            item("move-col-left"),
+            item("move-col-right"),
+            MenuEntry::Separator,
+            item("sort-asc"),
+            item("sort-desc"),
             MenuEntry::Separator,
             item("left"),
             item("center"),

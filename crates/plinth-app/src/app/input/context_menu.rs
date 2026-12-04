@@ -411,6 +411,16 @@ impl MenuCommand {
                 "row" => t!("menu-table-insert-row-below"),
                 "column-left" => t!("menu-table-insert-column-left"),
                 "column" => t!("menu-table-insert-column-right"),
+                "move-row-up" => t!("menu-table-move-row-up"),
+                "move-row-down" => t!("menu-table-move-row-down"),
+                "move-col-left" => t!("menu-table-move-col-left"),
+                "move-col-right" => t!("menu-table-move-col-right"),
+                "sort-asc" => t!("menu-table-sort-asc"),
+                "sort-desc" => t!("menu-table-sort-desc"),
+                "copy-row" => t!("menu-table-copy-row"),
+                "copy-column" => t!("menu-table-copy-column"),
+                "copy-table" => t!("menu-table-copy-table"),
+                "select-table" => t!("menu-table-select-table"),
                 "delete-row" => t!("preview-table-delete-row"),
                 "delete-column" => t!("preview-table-delete-column"),
                 "left" => t!("menu-table-align-left"),
@@ -576,6 +586,21 @@ impl MenuCommand {
     }
 }
 
+/// 表格边缘悬停菜单的作用对象（整张表、某一行或某一列）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableMenuKind {
+    /// 整张表（左上角按钮触发）。
+    Table,
+    /// 第 `row` 行（共 `rows` 个视觉行，含表头）。
+    Row { row: usize, rows: usize },
+    /// 第 `col` 列（共 `cols` 列，当前对齐 `align`）。
+    Column {
+        col: usize,
+        cols: usize,
+        align: plinth_preview::markdown::Align,
+    },
+}
+
 /// 菜单所作用的目标：右键点击的位置，或弹出菜单的按钮。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MenuTarget {
@@ -592,6 +617,12 @@ pub enum MenuTarget {
     Editor(DocumentId),
     /// Markdown 预览（分栏右边，或只看预览时整个编辑区）。
     Markdown,
+    /// 实时表格边缘控件弹出的菜单。
+    TableHandle {
+        block: usize,
+        range: std::ops::Range<usize>,
+        kind: TableMenuKind,
+    },
     /// The document and revision the property menu belongs to, plus the row (if any).
     NoteProperty(crate::app::preview::markdown::properties::PropertyMenu),
     /// 差异标签里的文字：`true` 是右侧（工作区，可以编辑），`false` 是左侧。

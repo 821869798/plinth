@@ -500,7 +500,7 @@ extern "C-unwind" fn check_from_menu(_this: *mut AnyObject, _cmd: Sel, _sender: 
     check(true);
 }
 
-/// 在应用菜单「关于」下面加「检查更新」，动作交给委托（`plinthCheck:`）。
+/// 在「帮助」菜单的更新日志后添加「检查更新」，动作交给委托（`plinthCheck:`）。
 fn add_menu_item(delegate: &AnyObject) {
     let Some(title) = ns_string(plinth_i18n::t!("menu-check-updates")) else {
         return;
@@ -515,16 +515,8 @@ fn add_menu_item(delegate: &AnyObject) {
         let Some(app) = app.as_ref() else {
             return;
         };
-        let main_menu: *mut AnyObject = msg_send![app, mainMenu];
-        let Some(main_menu) = main_menu.as_ref() else {
-            return;
-        };
-        let app_item: *mut AnyObject = msg_send![main_menu, itemAtIndex: 0isize];
-        let Some(app_item) = app_item.as_ref() else {
-            return;
-        };
-        let app_menu: *mut AnyObject = msg_send![app_item, submenu];
-        let Some(app_menu) = app_menu.as_ref() else {
+        let menu: *mut AnyObject = msg_send![app, helpMenu];
+        let Some(menu) = menu.as_ref() else {
             return;
         };
         let item: *mut AnyObject = msg_send![class!(NSMenuItem), alloc];
@@ -538,9 +530,9 @@ fn add_menu_item(delegate: &AnyObject) {
             return;
         };
         let () = msg_send![item, setTarget: delegate];
-        // 「关于」是第 0 项，「检查更新」紧跟在它后面。
-        let count: isize = msg_send![app_menu, numberOfItems];
-        let () = msg_send![app_menu, insertItem: item, atIndex: count.min(1)];
+        // 帮助菜单以快速入门和更新日志开头。
+        let count: isize = msg_send![menu, numberOfItems];
+        let () = msg_send![menu, insertItem: item, atIndex: count.min(2)];
         let () = msg_send![item, release];
     }
 }

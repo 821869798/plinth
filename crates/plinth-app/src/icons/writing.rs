@@ -22,12 +22,11 @@ pub enum WritingGlyph {
     Details,
     CodeBlock,
     Math,
-    InlineMath,
     Diagram,
     Table,
     Divider,
     Image,
-    Contents,
+    AttachFile,
     Date,
 }
 
@@ -149,13 +148,6 @@ pub fn writing(
             l(1.0, 0.0, -4.5, 5.5),
             l(-4.5, 5.5, 5.0, 5.5),
         ],
-        WritingGlyph::InlineMath => vec![
-            // 两个 `$` 之间的 x：一对竖线夹着一个叉。
-            l(-5.5, -5.5, -5.5, 5.5),
-            l(5.5, -5.5, 5.5, 5.5),
-            l(-2.5, -2.5, 2.5, 2.5),
-            l(2.5, -2.5, -2.5, 2.5),
-        ],
         WritingGlyph::Diagram => {
             let mut shapes = rounded_outline(cx - 6.0, cy - 6.0, 6.5, 5.0, 1.25).to_vec();
             shapes.extend(rounded_outline(cx - 0.5, cy + 1.0, 6.5, 5.0, 1.25));
@@ -183,13 +175,17 @@ pub fn writing(
             ]);
             shapes
         }
-        WritingGlyph::Contents => vec![
-            // 目录：长短交错的四行，第二、四行缩进。
-            l(-6.0, -4.5, 6.0, -4.5),
-            l(-2.5, -1.5, 6.0, -1.5),
-            l(-6.0, 1.5, 6.0, 1.5),
-            l(-2.5, 4.5, 6.0, 4.5),
-        ],
+        WritingGlyph::AttachFile => {
+            // 回形针：倾斜的环套折线，表达附件。
+            vec![
+                l(-1.5, 2.5, 3.5, -2.5),
+                l(3.5, -2.5, 5.0, -1.0),
+                l(5.0, -1.0, -1.0, 5.0),
+                l(-1.0, 5.0, -4.5, 1.5),
+                l(-4.5, 1.5, 2.0, -5.0),
+                l(2.0, -5.0, 4.5, -2.5),
+            ]
+        }
         WritingGlyph::Date => {
             // 日历：圆角方框，上沿下一道横线，顶上两个挂环。
             let mut shapes = rounded_outline(cx - 6.0, cy - 4.5, 12.0, 10.5, 2.0).to_vec();

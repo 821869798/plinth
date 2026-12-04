@@ -8,12 +8,16 @@ use super::*;
 
 /// 系统的打开、保存面板。
 pub enum Panel<'a> {
-    /// 打开：`files` 为 `false` 时只能选目录；`dir` 是起始目录，`None` 时由系统决定。
+    /// 打开：`files` / `directories` 控制可选类型，`dir` 为起始目录，`extensions` 限制扩展名。
     Open {
         /// 是否可以选文件。
         files: bool,
+        /// 是否可以选目录。
+        directories: bool,
         /// 起始目录。
         dir: Option<&'a Path>,
+        /// 允许选择的文件扩展名列表；`None` 表示不限。
+        extensions: Option<&'a [&'a str]>,
     },
     /// 保存：默认文件名和起始目录。
     Save {
@@ -58,13 +62,33 @@ pub fn show_panel(
 
         // 程序不是 .app 包时，系统按英文显示按钮，因此显式设置当前界面语言的文字。
         match panel {
-            Panel::Open { files, dir } => {
+            Panel::Open {
+                files,
+                directories,
+                dir,
+                extensions,
+            } => {
                 if let Some(url) = dir.and_then(|dir| file_url(dir, true)) {
                     let () = msg_send![&*object, setDirectoryURL: &*url];
                 }
                 let () = msg_send![&*object, setCanChooseFiles: files];
-                let () = msg_send![&*object, setCanChooseDirectories: true];
+                let () = msg_send![&*object, setCanChooseDirectories: directories];
                 let () = msg_send![&*object, setAllowsMultipleSelection: false];
+                if let Some(exts) = extensions.filter(|exts| !exts.is_empty()) {
+                    let strings: Vec<_> = exts.iter().filter_map(|e| ns_string(e)).collect();
+                    if !strings.is_empty() {
+                        let ptrs: Vec<*const AnyObject> =
+                            strings.iter().map(|s| (&**s) as *const AnyObject).collect();
+                        let types: *mut AnyObject = msg_send![
+                            class!(NSArray),
+                            arrayWithObjects: ptrs.as_ptr(),
+                            count: ptrs.len()
+                        ];
+                        if !types.is_null() {
+                            let () = msg_send![&*object, setAllowedFileTypes: types];
+                        }
+                    }
+                }
                 if let Some(prompt) = ns_string(plinth_i18n::t!("common-open")) {
                     let () = msg_send![&*object, setPrompt: &*prompt];
                 }

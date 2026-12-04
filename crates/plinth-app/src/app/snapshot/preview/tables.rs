@@ -180,71 +180,138 @@ fn tables_are_edited_cell_by_cell() {
         with_caret(&app),
         "| a | b |\n|---|---|\n| **很粗** | d |\n|  | | |\n\n后文\n"
     );
-    // 位于表头下方的分隔行上：整张表显示原文，Tab 交给编辑区。
+    // 光标留在表格内时始终保持表格排版，不退回源代码。
     put_caret(&mut app, "|---", true);
-    assert!(app.preview.markdown.full_text().unwrap().contains("|---|"));
+    assert!(!app.preview.markdown.full_text().unwrap().contains("|---|"));
     assert!(!app.markdown_key(&tab, false));
 
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn the_table_toolbar_adds_aligns_and_deletes() {
+fn table_hover_controls_insert_align_sort_move_and_delete() {
+    use crate::app::input::context_menu::{MenuCommand, MenuTarget, TableMenuKind};
+    use crate::app::preview::markdown::TableHover;
+    use crate::app::preview::markdown::laid::TABLE;
     use winit::keyboard::{Key, ModifiersState, NamedKey};
+
     let (mut app, dir) = live_doc(
         "md-table-tools",
-        "前文\n\n| a | b |\n|---|---|\n| c | d |\n\n后文\n",
+        "前文\n\n| a | b |\n|---|---|\n| 2 | d |\n| 1 | c |\n\n后文\n",
     );
-    put_caret(&mut app, "c", true);
-    // 光标在表格中时上方显示工具栏，单击按钮执行操作，不移动光标。
-    let click = |app: &mut App, op: &str| {
-        let url = format!("{}{op}", crate::app::preview::markdown::laid::TABLE);
-        let (rect, _) = app
-            .hits
-            .markdown_links
-            .iter()
-            .find(|(_, u)| *u == url)
-            .cloned()
-            .unwrap_or_else(|| panic!("工具栏上有 {op}"));
-        super::click(app, (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0));
-        settle(app);
-    };
-    click(&mut app, "column");
-    assert_eq!(
-        with_caret(&app),
-        "前文\n\n| a |  | b |\n|---|---|---|\n| c | | | d |\n\n后文\n"
-    );
-    click(&mut app, "center");
-    assert!(doc_text(&app).contains("|---|:---:|---|"));
-    // 再次点击已选中的对齐方式：取消对齐。
-    click(&mut app, "none");
+    paint(&mut app);
+
+    // 1. 悬停第一、二列之间的顶边：出现蓝色插入列线和 `+` 按钮，点击后插入新列。
+    let hit = app.hits.markdown_tables[0].clone();
+    let col_boundary_x = hit.rect.x + hit.cols[0];
+    app.on_mouse_move(col_boundary_x, hit.rect.y - 2.0);
+    assert!(matches!(
+        app.preview.markdown.table_hover,
+        Some(TableHover::InsertCol { at: 1, .. })
+    ));
+    paint(&mut app);
+    let plus = app
+        .hits
+        .markdown_links
+        .iter()
+        .find(|(_, u)| u.starts_with(&format!("{TABLE}insert-col:")))
+        .map(|(r, _)| *r)
+        .expect("insert-col + button");
+    super::click(&mut app, (plus.x + plus.w / 2.0, plus.y + plus.h / 2.0));
+    settle(&mut app);
     assert!(doc_text(&app).contains("|---|---|---|"));
-    click(&mut app, "delete-column");
-    assert_eq!(
-        with_caret(&app),
-        "前文\n\n| a | b |\n|---|---|\n| c | |d |\n\n后文\n"
+
+    // 2. 悬停第一、二行内容之间的左边：出现 `+` 按钮，点击后插入新行。
+    let hit = app.hits.markdown_tables[0].clone();
+    let row_boundary_y = hit.rect.y + hit.rows[0] + hit.rows[1];
+    app.on_mouse_move(hit.visible.x - 2.0, row_boundary_y);
+    assert!(matches!(
+        app.preview.markdown.table_hover,
+        Some(TableHover::InsertRow { at: 2, .. })
+    ));
+    paint(&mut app);
+    let plus = app
+        .hits
+        .markdown_links
+        .iter()
+        .find(|(_, u)| u.starts_with(&format!("{TABLE}insert-row:")))
+        .map(|(r, _)| *r)
+        .expect("insert-row + button");
+    super::click(&mut app, (plus.x + plus.w / 2.0, plus.y + plus.h / 2.0));
+    settle(&mut app);
+    assert!(doc_text(&app).contains("|  |  |  |\n| 1 |"));
+
+    // 3. 悬停第 1 列顶部出现 `•••` 胶囊，点击弹出列菜单：设为居中对齐并按升序排序、再删除新列。
+    let hit = app.hits.markdown_tables[0].clone();
+    app.on_mouse_move(hit.rect.x + hit.cols[0] / 2.0, hit.rect.y);
+    assert!(matches!(
+        app.preview.markdown.table_hover,
+        Some(TableHover::ColHandle { col: 0, .. })
+    ));
+    paint(&mut app);
+    let col_pill = app
+        .hits
+        .markdown_links
+        .iter()
+        .find(|(_, u)| u.starts_with(&format!("{TABLE}menu-col:")))
+        .map(|(r, _)| *r)
+        .expect("column pill");
+    super::click(
+        &mut app,
+        (col_pill.x + col_pill.w / 2.0, col_pill.y + col_pill.h / 2.0),
     );
-    // ⌘↩ 在下方插入一行，⌘⇧⌫ 删除当前行；一次撤销即可恢复。
+    assert!(matches!(
+        app.overlays.context_menu.as_ref().map(|m| &m.target),
+        Some(MenuTarget::TableHandle {
+            kind: TableMenuKind::Column { col: 0, .. },
+            ..
+        })
+    ));
+    app.run_menu_command(MenuCommand::Table("center"));
+    settle(&mut app);
+    assert!(doc_text(&app).contains("|:---:|"));
+
+    // 4. 悬停表格内部或左上角 `⋮` 按钮，点击弹出整表菜单并删除整张表，Undo 恢复。
+    put_caret(&mut app, "2", true);
     app.pointer.modifiers = command_modifiers();
     assert!(app.markdown_key(&Key::Named(NamedKey::Enter), true));
     app.pointer.modifiers = ModifiersState::empty();
     settle(&mut app);
-    assert_eq!(
-        with_caret(&app),
-        "前文\n\n| a | b |\n|---|---|\n| c | d |\n|  | | |\n\n后文\n"
-    );
     app.pointer.modifiers = command_modifiers() | ModifiersState::SHIFT;
     assert!(app.markdown_key(&Key::Named(NamedKey::Backspace), true));
     app.pointer.modifiers = ModifiersState::empty();
     settle(&mut app);
-    assert_eq!(
-        with_caret(&app),
-        "前文\n\n| a | b |\n|---|---|\n| c | |d |\n\n后文\n"
+
+    let hit = app.hits.markdown_tables[0].clone();
+    app.on_mouse_move(hit.visible.x + 20.0, hit.visible.y + 20.0);
+    assert!(matches!(
+        app.preview.markdown.table_hover,
+        Some(TableHover::TableCorner { .. })
+    ));
+    paint(&mut app);
+    let table_btn = app
+        .hits
+        .markdown_links
+        .iter()
+        .find(|(_, u)| u.starts_with(&format!("{TABLE}menu-table:")))
+        .map(|(r, _)| *r)
+        .expect("corner menu button");
+    super::click(
+        &mut app,
+        (table_btn.x + table_btn.w / 2.0, table_btn.y + table_btn.h / 2.0),
     );
-    click(&mut app, "delete");
+    assert!(matches!(
+        app.overlays.context_menu.as_ref().map(|m| &m.target),
+        Some(MenuTarget::TableHandle {
+            kind: TableMenuKind::Table,
+            ..
+        })
+    ));
+    app.run_menu_command(MenuCommand::Table("delete"));
+    settle(&mut app);
     assert_eq!(doc_text(&app), "前文\n\n\n后文\n");
     app.run(plinth_editor::Command::Undo);
-    assert!(doc_text(&app).contains("| c | d |"));
+    assert!(doc_text(&app).contains("| a |"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

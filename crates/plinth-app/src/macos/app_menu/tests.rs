@@ -182,81 +182,37 @@ fn open_service_is_added_once_and_reads_only_file_urls() {
 }
 
 #[test]
-fn install_item_goes_right_below_settings() {
-    use super::super::files::rust_string;
-    // SAFETY: `NSMenu`、`NSMenuItem`、`NSObject` 是公开 API；测试中只有这一份菜单，不与其他线程
-    // 共享。`new`、`alloc` 加 `init…` 创建的对象（+1）加入菜单后由菜单持有，`release` 抵消；
-    // `target` 和菜单用完后 `release`。取出的菜单项和字符串由菜单持有，在本块内有效。
-    unsafe {
-        let menu: *mut AnyObject = msg_send![class!(NSMenu), new];
-        let menu = menu.as_ref().unwrap();
-        let target: *mut AnyObject = msg_send![class!(NSObject), new];
-        let target = target.as_ref().unwrap();
-        let empty = super::super::files::ns_string("").unwrap();
-        let add = |title: &str, action: Option<Sel>| {
-            let title = super::super::files::ns_string(title).unwrap();
-            let item: *mut AnyObject = msg_send![class!(NSMenuItem), alloc];
-            let item: *mut AnyObject = msg_send![
-                item,
-                initWithTitle: &*title,
-                action: action,
-                keyEquivalent: &*empty
-            ];
-            let () = msg_send![item, setTarget: target];
-            let () = msg_send![menu, addItem: item];
-            let () = msg_send![item, release];
-        };
-        let separator = || {
-            let item: *mut AnyObject = msg_send![class!(NSMenuItem), separatorItem];
-            let () = msg_send![menu, addItem: item];
-        };
-
-        // 没有「设置…」时不插入。
-        add("About Plinth", None);
-        assert!(!insert_install_item(menu, target));
-
-        separator();
-        add("Settings…", Some(Sel::register(SETTINGS_ACTION)));
-        separator();
-        add("Quit Plinth", None);
-        assert!(insert_install_item(menu, target));
-
-        // 关于 | 分隔线 | 设置… | 安装 plinth 命令… | 分隔线 | 退出
-        let count: isize = msg_send![menu, numberOfItems];
-        assert_eq!(count, 6);
-        let item: *mut AnyObject = msg_send![menu, itemAtIndex: 3isize];
-        let item = item.as_ref().unwrap();
-        let action: Option<Sel> = msg_send![item, action];
-        assert_eq!(action, Some(Sel::register(INSTALL_COMMAND_ACTION)));
-        let title: *mut AnyObject = msg_send![item, title];
-        assert_eq!(
-            rust_string(title.as_ref().unwrap()).as_deref(),
-            Some(plinth_i18n::t!("menu-install-command"))
-        );
-        let next: *mut AnyObject = msg_send![menu, itemAtIndex: 4isize];
-        let separated: Bool = msg_send![next, isSeparatorItem];
-        assert!(separated.as_bool());
-
-        let () = msg_send![target, release];
-        let () = msg_send![menu, release];
-    }
-}
-
-#[test]
 fn menu_items_take_the_display_name() {
-    // `winit` 按进程名写的项换成显示名。
+    // 关于命令使用单独的标签，隐藏与退出仍使用显示名。
+    let about = Some(sel!(orderFrontStandardAboutPanel:));
     assert_eq!(
-        renamed_title("About plinth", "plinth", "Plinth").as_deref(),
-        Some("About Plinth")
+        application_item_title(about, "About plinth-dev", "plinth-dev", "Plinth Dev").as_deref(),
+        Some("About")
     );
     assert_eq!(
-        renamed_title("Quit plinth", "plinth", "Plinth").as_deref(),
+        application_item_title(about, "About plinth", "plinth", "plinth").as_deref(),
+        Some("About")
+    );
+    assert_eq!(
+        application_item_title(None, "Quit plinth", "plinth", "Plinth").as_deref(),
         Some("Quit Plinth")
     );
     // 不以进程名结尾的项、只是以这几个字母结尾的词，以及显示名与进程名相同（不在应用包中运行）
     // 时都不改。
-    assert_eq!(renamed_title("Hide Others", "plinth", "Plinth"), None);
-    assert_eq!(renamed_title("Services", "plinth", "Plinth"), None);
-    assert_eq!(renamed_title("Quit xplinth", "plinth", "Plinth"), None);
-    assert_eq!(renamed_title("Quit plinth", "plinth", "plinth"), None);
+    assert_eq!(
+        application_item_title(None, "Hide Others", "plinth", "Plinth"),
+        None
+    );
+    assert_eq!(
+        application_item_title(None, "Services", "plinth", "Plinth"),
+        None
+    );
+    assert_eq!(
+        application_item_title(None, "Quit xplinth", "plinth", "Plinth"),
+        None
+    );
+    assert_eq!(
+        application_item_title(None, "Quit plinth", "plinth", "plinth"),
+        None
+    );
 }

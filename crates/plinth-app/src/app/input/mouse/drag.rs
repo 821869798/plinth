@@ -26,7 +26,7 @@ impl App {
         self.request_redraw();
     }
 
-    /// 记录鼠标所在的 Markdown 预览代码块和图片。
+    /// 记录鼠标所在的 Markdown 预览代码块、图片和表格悬停控件。
     pub(in crate::app) fn track_code_hover(&mut self, x: f32, y: f32) {
         let code = (self.hits.markdown_codes.iter()).position(|r| r.contains(x, y));
         if code != self.preview.markdown.code_hover {
@@ -36,6 +36,20 @@ impl App {
         let image = self.image_hovered(x, y).map(|i| i.rect);
         if image != self.preview.markdown.image_hover {
             self.preview.markdown.image_hover = image;
+            self.request_redraw();
+        }
+        let table = (self.markdown_live() && self.overlays.context_menu.is_none())
+            .then(|| {
+                crate::view::preview::markdown::table::hover_at(
+                    &self.hits.markdown_tables,
+                    self.preview.markdown.area,
+                    x,
+                    y,
+                )
+            })
+            .flatten();
+        if table != self.preview.markdown.table_hover {
+            self.preview.markdown.table_hover = table;
             self.request_redraw();
         }
     }

@@ -9,7 +9,7 @@ use crate::app::{App, ScrollTarget};
 
 impl App {
     /// 结束一次可编辑 Markdown 的编辑操作：清除竖直目标列并保持实时编辑态。
-    pub(super) fn finish_live_edit(&mut self) {
+    pub(in crate::app) fn finish_live_edit(&mut self) {
         let doc = self.editor.active().map(|d| d.id);
         self.preview.markdown.live.finish_edit(doc, false);
     }

@@ -21,13 +21,13 @@ mod decorations;
 mod line_numbers;
 mod resize;
 mod selection;
-mod table;
+pub(crate) mod table;
 mod toolbar;
 mod viewer;
 
 use caret::draw_live_caret;
 use line_numbers::{draw_source_numbers, number_room};
-use table::{draw_table_fades, draw_table_scrollbar, table_toolbar};
+use table::{draw_table_controls, draw_table_fades, draw_table_scrollbar};
 
 const TOC_FLASH_RADIUS: f32 = 3.0;
 
@@ -462,7 +462,8 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         })
         .filter(|(a, b)| a < b);
     let focus = app.markdown_focus() && app.focus == crate::app::Focus::Editor;
-    let resizable = app.markdown_live();
+    let live_table = app.markdown_live();
+    let resizable = live_table;
     let md = &mut app.preview.markdown;
     let selection = md
         .selection
@@ -478,7 +479,6 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     // 这一帧绘制范围内的图片。
     let mut images = Vec::new();
     let mut shown = Vec::new();
-    let mut toolbar = None;
     // 可横向滚动的表格的滚动条，各块绘制完成后再绘制：（块，表格，显示区域，滚动位置）。
     let mut bars = Vec::new();
     let first = laid.first_visible_block(origin_y, area.y);
@@ -853,14 +853,32 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
                             points.iter().map(|&(x, y)| (x + left, y + top)).collect();
                         frame.polygon(&moved, *color, area);
                     }
-                    // 所有块绘制完成后再绘制，使其覆盖在上一块的文字之上。
-                    // 工具栏贴着正文一栏的左边，不随表格横向滚动。
                     Item::Table {
                         rect,
-                        align: Some(align),
+                        aligns,
+                        cols,
+                        rows,
                         ..
-                    } => toolbar = Some((fixed(rect), *align)),
-                    Item::Table { .. } | Item::Spot { .. } => {}
+                    } => {
+                        if live_table
+                            && let Some(range) = laid.block_range(i)
+                        {
+                            let r = at(rect);
+                            let visible = r.intersect(area);
+                            if visible.w > 0.0 && visible.h > 0.0 {
+                                app.hits.markdown_tables.push(crate::app::hits::TableHit {
+                                    block: i,
+                                    range: range.clone(),
+                                    rect: r,
+                                    visible,
+                                    cols: cols.clone(),
+                                    rows: rows.clone(),
+                                    aligns: aligns.clone(),
+                                });
+                            }
+                        }
+                    }
+                    Item::Spot { .. } => {}
                     Item::Code {
                         rect,
                         text,
@@ -943,17 +961,6 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
             area,
         );
     }
-    if let Some((table, align)) = toolbar {
-        table_toolbar(
-            frame,
-            p,
-            table,
-            align,
-            area,
-            mouse,
-            &mut app.hits.markdown_links,
-        );
-    }
     // 竖条在内容左边的留白正中，宽 2 逻辑像素。
     let caret_bar =
         caret.map(|(_, y, h)| Rect::new(left - pad / 2.0 - 1.0, area.y - scroll + y, 2.0, h));
@@ -962,7 +969,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     let live_point = live_caret.map(|source| {
         let (x, y, h) =
             laid.caret_point(source)
-                .unwrap_or((0.0, pad, (key.base * 0.85 * 1.4).round()));
+                .unwrap_or((0.0, pad, line_box(0.0, key.base).1));
         let gap_row = laid.blank_point(source).is_some();
         // 空行的命中高度由段距决定：槽位高于正文光标时按正文字号居中，窄槽位保留安全高度避免撞进邻接段落。
         let (y, h) = if gap_row {
@@ -1009,6 +1016,9 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     }) {
         let (x, y) = (left + x, area.y - scroll + y);
         app.ime.cursor = Some(draw_live_caret(app, frame, (x, y, h), font, area));
+        if app.slash_hint_visible() {
+            caret::draw_slash_hint(frame, p, (x, y, h), key.base, area);
+        }
     }
     let missing: Vec<_> = wanted.iter().map(|(path, _)| path.clone()).collect();
     for (path, size) in wanted {
@@ -1016,6 +1026,9 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     }
     app.release_markdown_images(&images, &missing);
     draw_table_scrollbar(app, frame, chosen, area);
+    if live_table {
+        draw_table_controls(app, frame, area, mouse);
+    }
     if let Some(bar) = caret_bar {
         frame.rect_clipped(bar, p.accent.alpha(0.7), 1.0, area);
     }
