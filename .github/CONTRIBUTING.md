@@ -13,8 +13,43 @@ request needs before it can be merged.
 
 ## Branches
 
-- `main` is the default branch. Fork the repository, create a branch from `main`, and open your
-  pull request against `main`.
+- `main` is the shared branch and the source for releases. Start each change from the latest
+  `main` and open a pull request back to `main`. If you lack write access, push the branch to
+  your fork.
+- Name short-lived branches `<type>/<topic>`. Use a short topic in lowercase English, with digits
+  as needed and hyphens between words. Choose the prefix by the purpose of the change.
+
+| Prefix | Use | Example |
+| --- | --- | --- |
+| `feat/` | New features | `feat/workspace-search` |
+| `fix/` | Bug fixes, including broken tests | `fix/windows-ci` |
+| `perf/` | Performance improvements | `perf/preview-scroll` |
+| `refactor/` | Code restructuring | `refactor/reader-cache` |
+| `chore/` | Maintenance, dependencies, tooling, or documentation | `chore/update-dependencies` |
+| `release/` | Version preparation or temporary maintenance line | `release/v0.2.0` |
+| `hotfix/` | Urgent production fixes | `hotfix/update-check` |
+
+Keep the pull request focused on the branch topic. Squash-merge after the required checks pass
+and remove the task branch once it is no longer needed. Long-lived maintenance branches are not kept
+by default; if an urgent fix is needed for an older stable line while `main` has moved ahead (such
+as during a beta cycle), cut a temporary `release/vX.Y.x` branch from that stable tag, release from
+it, and cherry-pick the fix back to `main`.
+
+## Versioning and Releases
+
+Plinth follows [Semantic Versioning 2.0.0](https://semver.org/):
+
+- **`0.0.x` (early incubation)**: rapid iteration before the first milestone (`0.1.0`).
+- **`0.x.y` (pre-1.0)**: increment `MINOR` for new features or larger changes, and `PATCH` for bug
+  fixes and small refinements.
+- **`1.x.y` and above (stable)**: increment `MAJOR` for breaking changes, `MINOR` for
+  backwards-compatible features, and `PATCH` for backwards-compatible fixes.
+- **Prereleases**: use `X.Y.Z-alpha.N`, `X.Y.Z-beta.N`, or `X.Y.Z-rc.N` with a trailing positive
+  integer (`N >= 1`), always targeting the next stable version (for example,
+  `0.1.0-beta.1` -> `0.1.0-beta.2` -> `0.1.0`).
+
+Follow the [release guide](../release/README.md) when preparing `VERSION`, updating both changelogs,
+and running **Release Tag** from the verified commit.
 
 ## Setting Up
 

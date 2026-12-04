@@ -21,9 +21,9 @@ export function msiVersion(version) {
 
 const releases = "https://github.com/Loosand/plinth/releases";
 
-// Stable clients read appcasts from GitHub's latest release. Packages stay tied to their tags.
+// Stable clients read appcasts from GitHub's latest release; beta clients read the rolling `beta` release.
 export const channelOf = (version) => version.includes("-") ? "beta" : "stable";
-export const channelBase = (version) => `${releases}${channelOf(version) === "beta" ? "/beta" : "/latest/download"}`;
+export const channelBase = (version) => `${releases}${channelOf(version) === "beta" ? "/download/beta" : "/latest/download"}`;
 export const releaseAssetUrl = (version, name) => `${releases}/download/${encodeURIComponent(`v${version}`)}/${encodeURIComponent(name)}`;
 
 function releaseConfig({ version, thumbprint, key }) {

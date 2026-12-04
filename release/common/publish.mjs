@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { releaseAssets, releasePlatforms, requireFile } from "./collect-assets.mjs";
-import { releaseAssetUrl } from "./config.mjs";
-import { workspaceVersion } from "./version.mjs";
+import { channelOf, releaseAssetUrl } from "./config.mjs";
+import { compareSemver, isPrerelease, parseSemver, workspaceVersion } from "./version.mjs";
 
 // SHA256SUMS uses the GNU coreutils format (`sha256sum -c SHA256SUMS`; on Windows compare with
 // `Get-FileHash <file> -Algorithm SHA256`).
@@ -58,6 +58,67 @@ async function assembleRelease(options) {
   const entries = await Promise.all(files.map(async (name) => ({ name, sha256: await hashFile(join(options.directory, name)) })));
   writeFileSync(join(options.directory, CHECKSUMS_FILE), formatChecksums(entries));
   return [...files, CHECKSUMS_FILE];
+}
+
+function releaseTagSemver(tagName) {
+  if (typeof tagName !== "string" || !tagName.startsWith("v")) return null;
+  try {
+    const raw = tagName.slice(1);
+    parseSemver(raw);
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+export function shouldMarkLatest(version, publishedReleases) {
+  if (isPrerelease(version)) return false;
+  for (const item of publishedReleases) {
+    if (!item || item.draft || item.prerelease) continue;
+    const other = releaseTagSemver(item.tag_name);
+    if (other && compareSemver(other, version) > 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function shouldSyncBetaChannel(version, publishedReleases) {
+  const hasNewerPublished = publishedReleases.some((item) => {
+    if (!item || item.draft) return false;
+    const other = releaseTagSemver(item.tag_name);
+    return other !== null && compareSemver(other, version) > 0;
+  });
+  if (hasNewerPublished) return false;
+  if (channelOf(version) === "beta") return true;
+  return publishedReleases.some((item) => !item?.draft && item?.tag_name === "beta");
+}
+
+function syncBetaChannel({ gh, repository, sha, directory, version, existingBetaRelease }) {
+  const feedPaths = releasePlatforms
+    .flatMap((platform) => releaseAssets(platform, version))
+    .filter((asset) => asset.feed)
+    .map((asset) => join(directory, asset.name));
+  let betaRelease = existingBetaRelease;
+  if (!betaRelease) {
+    betaRelease = JSON.parse(gh(["api", "--method", "POST", `repos/${repository}/releases`, "--input", "-"], JSON.stringify({
+      tag_name: "beta",
+      target_commitish: sha,
+      name: "Beta update channel",
+      draft: false,
+      prerelease: true,
+      make_latest: "false",
+      body: "Rolling appcast metadata for Plinth beta updates. Download installers from individual versioned releases.",
+    })));
+  } else if (betaRelease.draft || !betaRelease.prerelease) {
+    betaRelease = JSON.parse(gh(["api", "--method", "PATCH", `repos/${repository}/releases/${betaRelease.id}`, "--input", "-"], JSON.stringify({
+      draft: false,
+      prerelease: true,
+      make_latest: "false",
+    })));
+  }
+  gh(["release", "upload", "beta", ...feedPaths, "--repo", repository, "--clobber"]);
+  return betaRelease;
 }
 
 function existingDraft(releases, tag) {
@@ -113,7 +174,8 @@ async function main() {
   const commit = JSON.parse(gh(["api", `repos/${repository}/commits/${encodeURIComponent(`refs/tags/${tag}`)}`]));
   if (commit.sha !== sha) throw new Error(`${tag} moved since the build started (${sha} -> ${commit.sha})`);
   const pages = JSON.parse(gh(["api", `repos/${repository}/releases?per_page=100`, "--paginate", "--slurp"]));
-  let release = existingDraft(pages.flat(), tag);
+  const allReleases = pages.flat();
+  let release = existingDraft(allReleases, tag);
   const unexpected = (release?.assets ?? []).filter(({ name }) => !files.includes(name));
   if (unexpected.length) {
     throw new Error(`draft contains assets outside this build; remove or reconcile them before retrying: ${unexpected.map(({ name }) => name).join(", ")}`);
@@ -123,15 +185,31 @@ async function main() {
     // can require workflow-write permission, which GITHUB_TOKEN cannot grant.
     release = JSON.parse(gh(["api", "--method", "POST", `repos/${repository}/releases`, "--input", "-"], JSON.stringify({
       tag_name: tag, name: tag, draft: true,
-      prerelease: version.includes("-"), body: releaseNotes(version),
+      prerelease: isPrerelease(version), body: releaseNotes(version),
     })));
   }
   gh(["release", "upload", tag, ...files.map((name) => join(directory, name)), "--repo", repository, "--clobber"]);
   const keepDraft = args.includes("--draft");
   if (!keepDraft) {
+    const publishedReleases = allReleases.filter((item) => !item.draft && item.tag_name !== tag);
     release = JSON.parse(gh(["api", "--method", "PATCH", `repos/${repository}/releases/${release.id}`, "--input", "-"], JSON.stringify({
       draft: false,
+      make_latest: shouldMarkLatest(version, publishedReleases) ? "true" : "false",
     })));
+    if (shouldSyncBetaChannel(version, publishedReleases)) {
+      const betaRelease = syncBetaChannel({
+        gh,
+        repository,
+        sha,
+        directory,
+        version,
+        existingBetaRelease: allReleases.find((item) => item.tag_name === "beta"),
+      });
+      console.log(`Beta update channel synced: ${betaRelease.html_url}`);
+      if (process.env.GITHUB_STEP_SUMMARY) {
+        appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Beta update channel synced: ${betaRelease.html_url}\n`);
+      }
+    }
   }
   const label = keepDraft ? "Draft release ready" : "Release published";
   console.log(`${label}: ${release.html_url}`);

@@ -1,11 +1,51 @@
 # Releasing plinth
 
-After **CI** succeeds for the exact `main` commit, run **Release Tag** on `main` to create the annotated tag `v<version>` and start the Release
-workflow on that tag. Release builds four native targets and assembles one **draft** GitHub
-Release. A maintainer reviews and publishes the draft.
+After **CI** succeeds for the exact `main` (or `release/*`) commit, run **Release Tag** on that
+branch to verify release metadata, create the annotated tag `v<version>`, and start the Release
+workflow on that tag. Release builds all native targets, verifies every artifact, and publishes the
+GitHub Release automatically once every target succeeds (or leaves a draft when `--draft` is passed
+to `publish.mjs`).
 
 Commit an unused version in `VERSION` and add the matching entry to both bundled changelogs before
 running Release Tag. To retry a failed build, rerun the Release workflow on the existing tag.
+
+## Versioning and channels
+
+Plinth follows [Semantic Versioning 2.0.0](https://semver.org/) with a single `VERSION` file at the
+repository root:
+
+- **Core versions**:
+  - `0.0.x` during early incubation, advancing to `0.1.0` at the first public milestone.
+  - `0.x.y` before `1.0.0`: bump `MINOR` for new features or significant changes, `PATCH` for fixes.
+  - `1.x.y` and above: bump `MAJOR` for breaking changes, `MINOR` for backwards-compatible features,
+    and `PATCH` for backwards-compatible fixes.
+- **Prereleases**: use `X.Y.Z-alpha.N`, `X.Y.Z-beta.N`, or `X.Y.Z-rc.N` with a positive integer
+  suffix (`N >= 1`), always targeting the next stable version (`0.1.0-beta.1` -> `0.1.0-beta.2` ->
+  `0.1.0`). The trailing integer is required because Windows MSI maps it to the 4th numeric field
+  (`major.minor.patch.N`).
+- **Branching & hotfixes**:
+  - Normal stable and beta releases are cut directly from `main` after `CI` passes.
+  - Long-lived `dev` or maintenance branches are not kept. If an urgent patch is required for an
+    older stable line while `main` has moved on (for example during a beta cycle), branch
+    `release/vX.Y.x` from the target stable tag, apply the fix, update `VERSION` and changelogs,
+    run **Release Tag** on `release/vX.Y.x`, and cherry-pick the fix back to `main`.
+- **Update channels**:
+  - **Stable builds** (`X.Y.Z`) read signed appcasts from
+    `https://github.com/Loosand/plinth/releases/latest/download/appcast-*.xml`. Publishing a newer
+    stable release marks it as GitHub `latest` (older hotfixes do not steal `latest` from a newer
+    minor/major release).
+  - **Beta builds** (`X.Y.Z-beta.N`, `alpha`, `rc`) read signed appcasts from
+    `https://github.com/Loosand/plinth/releases/download/beta/appcast-*.xml`. When a beta release
+    publishes, `publish.mjs` syncs its signed appcasts to the rolling `beta` prerelease tag. When a
+    stable release succeeds and is the newest published version overall, `publish.mjs` also syncs
+    the stable appcasts to `beta` so beta users graduate smoothly onto the stable release.
+- **Pre-release checklist**:
+  1. Update `VERSION`.
+  2. Add `## <version> · <YYYY-MM-DD>` entries to both [CHANGELOG.md](../CHANGELOG.md) and
+     [CHANGELOG.zh-CN.md](../CHANGELOG.zh-CN.md).
+  3. Run `node release/common/check-release.mjs` locally to validate version format, MSI mapping,
+     channel resolution, and changelog headings.
+  4. Merge to `main` (or `release/*`), wait for `CI` to pass, and run **Release Tag**.
 
 ## Layout
 
@@ -143,9 +183,10 @@ signatures and exercises NSIS/MSI installation and the update launcher using pat
 
 The single publication job requires all four verified target artifacts. It refuses missing,
 duplicate or unexpected assets, multiple drafts for the tag, and replacing an already published
-Release. Retrying a draft replaces the same expected asset names. Publishing remains a manual
-action after reviewing the draft, release notes and checksums. Include the signing status and
-known platform limitations in the public release notes.
+Release. Retrying a draft replaces the same expected asset names. Once every target passes
+verification, `publish.mjs` publishes the release (unless `--draft` is passed), marks `latest` only
+for the highest published stable version, and updates the rolling `beta` appcast channel when
+applicable. Include the signing status and known platform limitations in the public release notes.
 
 Before promoting a release, install the public macOS Developer ID-signed and notarized DMG and the
 Authenticode-signed Windows installer on clean systems. Exercise each advertised channel from download
