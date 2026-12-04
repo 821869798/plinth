@@ -1,5 +1,5 @@
-//! Markdown 中输入 `/` 呼出的命令列表（见 `paragraph::slash`）：插入标题、列表、引用、代码块、
-//! 表格、提示块、图表等，写入的都是 Markdown 原文。
+//! Markdown 中输入 `/` 呼出的命令列表（见 `paragraph::slash`）：插入标题、列表、媒体附件、
+//! 引用、代码块、表格、提示块、图表等，写入的都是 Markdown 原文。
 
 use plinth_preview::markdown::paragraph::Kind;
 
@@ -7,79 +7,48 @@ use super::writing::line_text;
 use super::*;
 use crate::keymap::Action;
 
-/// 命令为空时排在最前的最近使用的命令个数。
-pub(super) const RECENT: usize = 3;
-
 /// 光标位置的标记，写入前从块中移除。
 const CARET: char = '\u{1}';
 
-/// 一条命令。
+/// 一条 `/` 斜杠命令。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Slash {
     Heading(u8),
     Bullet,
     Ordered,
     Task,
+    Image,
+    AttachFile,
     Quote,
-    Callout(Alert),
+    Callout,
     Details,
     Code,
-    Math,
-    InlineMath,
-    Diagram(Chart),
     Table,
     Divider,
-    Image,
-    Link,
-    Contents,
     Date,
+    Diagram,
+    Math,
 }
 
-/// GFM 提示块的种类。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Alert {
-    Note,
-    Tip,
-    Important,
-    Warning,
-    Caution,
-}
-
-/// mermaid 图的模板。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Chart {
-    Flow,
-    Sequence,
-    Gantt,
-}
-
-/// 列表中的命令，按显示顺序排列。
-const ALL: [Slash; 25] = [
+/// 列表中的命令，按分组与显示顺序排列。
+const ALL: [Slash; 17] = [
     Slash::Heading(1),
     Slash::Heading(2),
     Slash::Heading(3),
     Slash::Bullet,
     Slash::Ordered,
     Slash::Task,
+    Slash::Image,
+    Slash::AttachFile,
     Slash::Quote,
+    Slash::Callout,
+    Slash::Details,
     Slash::Code,
     Slash::Table,
-    Slash::Image,
-    Slash::Link,
     Slash::Divider,
-    Slash::Callout(Alert::Note),
-    Slash::Callout(Alert::Tip),
-    Slash::Callout(Alert::Important),
-    Slash::Callout(Alert::Warning),
-    Slash::Callout(Alert::Caution),
-    Slash::Details,
-    Slash::Math,
-    Slash::InlineMath,
-    Slash::Diagram(Chart::Flow),
-    Slash::Diagram(Chart::Sequence),
-    Slash::Diagram(Chart::Gantt),
-    Slash::Contents,
     Slash::Date,
+    Slash::Diagram,
+    Slash::Math,
 ];
 
 impl Slash {
@@ -92,37 +61,35 @@ impl Slash {
             Slash::Bullet => t!("preview-slash-bullet"),
             Slash::Ordered => t!("preview-slash-ordered"),
             Slash::Task => t!("preview-slash-task"),
+            Slash::Image => t!("preview-slash-image"),
+            Slash::AttachFile => t!("preview-slash-file"),
             Slash::Quote => t!("preview-slash-quote"),
-            Slash::Callout(Alert::Note) => t!("preview-slash-callout-note"),
-            Slash::Callout(Alert::Tip) => t!("preview-slash-callout-tip"),
-            Slash::Callout(Alert::Important) => t!("preview-slash-callout-important"),
-            Slash::Callout(Alert::Warning) => t!("preview-slash-callout-warning"),
-            Slash::Callout(Alert::Caution) => t!("preview-slash-callout-caution"),
+            Slash::Callout => t!("preview-slash-callout"),
             Slash::Details => t!("preview-slash-details"),
             Slash::Code => t!("preview-slash-code"),
-            Slash::Math => t!("preview-slash-math"),
-            Slash::InlineMath => t!("preview-slash-inline-math"),
-            Slash::Diagram(Chart::Flow) => t!("preview-slash-flowchart"),
-            Slash::Diagram(Chart::Sequence) => t!("preview-slash-sequence"),
-            Slash::Diagram(Chart::Gantt) => t!("preview-slash-gantt"),
             Slash::Table => t!("preview-slash-table"),
             Slash::Divider => t!("preview-slash-divider"),
-            Slash::Image => t!("preview-slash-image"),
-            Slash::Link => t!("preview-slash-link"),
-            Slash::Contents => t!("preview-slash-contents"),
             Slash::Date => t!("preview-slash-date"),
+            Slash::Diagram => t!("preview-slash-diagram"),
+            Slash::Math => t!("preview-slash-math"),
         }
     }
 
-    /// 返回命令所属的类：文字块、插入、提示块与折叠块、公式与图表、目录与日期。列表中不同类的
-    /// 命令之间有分隔线。
+    /// 返回命令所属的分组（标题 / 列表 / 媒体与文件 / 块级元素），不同分组之间绘制分隔线。
     pub(crate) fn group(self) -> u8 {
         match self {
-            Slash::Heading(_) | Slash::Bullet | Slash::Ordered | Slash::Task | Slash::Quote => 0,
-            Slash::Code | Slash::Table | Slash::Image | Slash::Link | Slash::Divider => 1,
-            Slash::Callout(_) | Slash::Details => 2,
-            Slash::Math | Slash::InlineMath | Slash::Diagram(_) => 3,
-            Slash::Contents | Slash::Date => 4,
+            Slash::Heading(_) => 0,
+            Slash::Bullet | Slash::Ordered | Slash::Task => 1,
+            Slash::Image | Slash::AttachFile => 2,
+            Slash::Quote
+            | Slash::Callout
+            | Slash::Details
+            | Slash::Code
+            | Slash::Table
+            | Slash::Divider
+            | Slash::Date
+            | Slash::Diagram
+            | Slash::Math => 3,
         }
     }
 
@@ -134,19 +101,17 @@ impl Slash {
             Slash::Bullet => G::Bullet,
             Slash::Ordered => G::Ordered,
             Slash::Task => G::Task,
+            Slash::Image => G::Image,
+            Slash::AttachFile => G::AttachFile,
             Slash::Quote => G::Quote,
-            Slash::Callout(_) => G::Callout,
+            Slash::Callout => G::Callout,
             Slash::Details => G::Details,
             Slash::Code => G::CodeBlock,
-            Slash::Math => G::Math,
-            Slash::InlineMath => G::InlineMath,
-            Slash::Diagram(_) => G::Diagram,
             Slash::Table => G::Table,
             Slash::Divider => G::Divider,
-            Slash::Image => G::Image,
-            Slash::Link => G::Link,
-            Slash::Contents => G::Contents,
             Slash::Date => G::Date,
+            Slash::Diagram => G::Diagram,
+            Slash::Math => G::Math,
         }
     }
 
@@ -158,26 +123,18 @@ impl Slash {
             Slash::Heading(_) => "h3 heading title biaoti bt",
             Slash::Bullet => "ul bullet list liebiao lb",
             Slash::Ordered => "ol ordered numbered list liebiao lb",
-            Slash::Task => "todo task checkbox renwu rw",
+            Slash::Task => "todo task checklist renwu rw",
+            Slash::Image => "image media picture photo tupian meiti tp mt",
+            Slash::AttachFile => "file attach attachment link url fujian wenjian fj wj",
             Slash::Quote => "quote blockquote yinyong yy",
-            Slash::Callout(Alert::Note) => "callout note alert tishi shuoming ts",
-            Slash::Callout(Alert::Tip) => "callout tip alert tishi jiqiao ts",
-            Slash::Callout(Alert::Important) => "callout important alert tishi zhongyao ts",
-            Slash::Callout(Alert::Warning) => "callout warning alert tishi jinggao ts",
-            Slash::Callout(Alert::Caution) => "callout caution danger alert tishi zhuyi ts",
-            Slash::Details => "details toggle fold zhedie zd",
+            Slash::Callout => "callout note alert tishi shuoming ts",
+            Slash::Details => "details toggle collapsible fold zhedie zd",
             Slash::Code => "code block daima dm",
-            Slash::Math => "math latex formula block gongshi gs",
-            Slash::InlineMath => "inline math latex formula hangnei gongshi gs",
-            Slash::Diagram(Chart::Flow) => "mermaid flowchart diagram chart liuchengtu tu",
-            Slash::Diagram(Chart::Sequence) => "mermaid sequence diagram chart shixutu tu",
-            Slash::Diagram(Chart::Gantt) => "mermaid gantt schedule diagram chart gantetu tu",
             Slash::Table => "table biaoge bg",
             Slash::Divider => "hr divider line rule fengexian fgx",
-            Slash::Image => "image picture img tupian tp",
-            Slash::Link => "link url lianjie lj",
-            Slash::Contents => "toc contents outline mulu ml",
             Slash::Date => "date today time riqi rq",
+            Slash::Diagram => "mermaid flowchart diagram chart tubiao tu tb",
+            Slash::Math => "math latex formula block gongshi gs",
         }
     }
 
@@ -194,7 +151,6 @@ impl Slash {
             Slash::Math => Action::MarkdownMathBlock,
             Slash::Table => Action::MarkdownTable,
             Slash::Image => Action::MarkdownImage,
-            Slash::Link => Action::MarkdownLink,
             _ => return None,
         })
     }
@@ -213,37 +169,21 @@ impl Slash {
 
     /// 返回插入的块，其中 [`CARET`] 是插入后光标的位置；不是这类命令时为 `None`。
     fn block(self) -> Option<String> {
-        let alert = |kind: &str| format!("> [!{kind}]\n> \u{1}");
-        let chart = |body: &str| format!("```mermaid\n{body}\u{1}\n```");
         Some(match self {
-            Slash::Callout(Alert::Note) => alert("NOTE"),
-            Slash::Callout(Alert::Tip) => alert("TIP"),
-            Slash::Callout(Alert::Important) => alert("IMPORTANT"),
-            Slash::Callout(Alert::Warning) => alert("WARNING"),
-            Slash::Callout(Alert::Caution) => alert("CAUTION"),
+            Slash::Callout => "> [!NOTE]\n> \u{1}".into(),
             Slash::Details => "<details>\n<summary>\u{1}</summary>\n\n</details>".into(),
-            Slash::Diagram(Chart::Flow) => chart("flowchart TD\n    A --> B"),
-            Slash::Diagram(Chart::Sequence) => chart("sequenceDiagram\n    A->>B: request"),
-            Slash::Diagram(Chart::Gantt) => {
-                let task = format!(
-                    "gantt\n    dateFormat YYYY-MM-DD\n    Task :{}, 3d",
-                    today()
-                );
-                chart(&task)
-            }
+            Slash::Diagram => "```mermaid\nflowchart TD\n    A --> B\u{1}\n```".into(),
             Slash::Divider => "---\n\n\u{1}".into(),
-            Slash::Contents => "[TOC]\n\n\u{1}".into(),
             _ => return None,
         })
     }
 
     /// 返回在光标处插入的文字，其中 [`CARET`] 是插入后光标的位置；不是这类命令时为 `None`。
     fn inline(self) -> Option<String> {
-        Some(match self {
-            Slash::InlineMath => "$\u{1}$".into(),
-            Slash::Date => format!("{}\u{1}", today()),
-            _ => return None,
-        })
+        match self {
+            Slash::Date => Some(format!("{}\u{1}", today())),
+            _ => None,
+        }
     }
 }
 
@@ -254,9 +194,8 @@ fn today() -> String {
 }
 
 /// 返回与 `query` 相符的命令：名字含有 `query`（不区分大小写），或名字、别名中有以 `query`
-/// 开头的词；英文、拼音的 `query` 只按词首匹配。开头相符的排在前面；`query` 为空时 `recent`
-/// 中最近使用的命令排在最前。
-pub(super) fn command_hits(query: &str, recent: &[Slash]) -> Vec<Slash> {
+/// 开头的词；英文、拼音的 `query` 只按词首匹配。开头相符的排在前面。
+pub(super) fn command_hits(query: &str) -> Vec<Slash> {
     let query = query.to_lowercase();
     let starts = |c: &Slash| {
         let label = c.label().to_lowercase();
@@ -266,16 +205,34 @@ pub(super) fn command_hits(query: &str, recent: &[Slash]) -> Vec<Slash> {
     let matches =
         |c: &Slash| starts(c) || (!query.is_ascii() && c.label().to_lowercase().contains(&query));
     let mut hits: Vec<Slash> = ALL.into_iter().filter(matches).collect();
-    if query.is_empty() {
-        let rank = |c: &Slash| recent.iter().position(|r| r == c).unwrap_or(RECENT);
-        hits.sort_by_key(rank);
-    } else {
+    if !query.is_empty() {
         hits.sort_by_key(|c| !starts(c));
     }
     hits
 }
 
 impl App {
+    /// 打开系统文件选择器插入图片或文件附件；无法弹出本地对话框的构建退回为链接模板。
+    fn pick_markdown_attachment(&mut self, image: bool) {
+        let Some(id) = self.editor.active().map(|d| d.id) else {
+            return;
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if self.link.proxy.is_some() {
+                let kind = if image {
+                    crate::app::Pick::InsertImage(id)
+                } else {
+                    crate::app::Pick::AttachFile(id)
+                };
+                self.pick(kind);
+                return;
+            }
+        }
+        let _ = id;
+        self.markdown_link(image);
+    }
+
     /// 执行命令 `command`：先删去已输入的 `/命令名`（从字符位置 `start` 到光标）；执行成功时
     /// 返回真。
     pub(super) fn run_slash(&mut self, command: Slash, start: usize) -> bool {
@@ -336,8 +293,8 @@ impl App {
             Slash::Code => self.markdown_fenced("```"),
             Slash::Math => self.markdown_fenced("$$"),
             Slash::Table => self.markdown_table(),
-            Slash::Image => self.markdown_link(true),
-            Slash::Link => self.markdown_link(false),
+            Slash::Image => self.pick_markdown_attachment(true),
+            Slash::AttachFile => self.pick_markdown_attachment(false),
             _ => {}
         }
         true

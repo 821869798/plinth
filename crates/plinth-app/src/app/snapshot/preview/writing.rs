@@ -69,7 +69,7 @@ fn writing_commands_edit_the_markdown_source() {
     app.run(plinth_editor::Command::Undo);
     put_caret(&mut app, "正文", true);
     assert!(app.run_action(Action::MarkdownTable));
-    assert!(marked(&app).ends_with("正文\n\n| | |  |\n| --- | --- |\n|  |  |\n"));
+    assert!(marked(&app).ends_with("正文\n\n| | |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n"));
 
     // 选中文字插入链接：剪贴板里是网址时作为地址。
     app.run(plinth_editor::Command::Undo);
@@ -879,11 +879,11 @@ fn slash_commands_work_in_the_editable_preview() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 命令列表随选中项滚动，最近用过的命令排在最前；行内公式和日期写在光标处。
+/// 命令列表随选中项滚动，固定顺序不按最近使用重排；日期、提示块与 3×3 表格写在文档中。
 #[test]
-fn slash_list_scrolls_and_remembers_recent_commands() {
+fn slash_list_scrolls_and_keeps_fixed_order() {
     use crate::app::preview::markdown::slash::Slash;
-    use crate::app::preview::markdown::suggest::Hit;
+    use crate::app::preview::markdown::suggest::{Hit, SUGGEST_VISIBLE};
     use winit::keyboard::{Key, NamedKey};
     let (mut app, dir) = source_doc("md-slash-more", "");
     app.track_suggest();
@@ -896,6 +896,16 @@ fn slash_list_scrolls_and_remembers_recent_commands() {
         assert!(app.suggest_key(&Key::Named(key)));
     };
     typed(&mut app, "/");
+    let total = app.preview.markdown.suggest.hits.len();
+    assert_eq!(total, 17);
+    assert_eq!(
+        app.preview.markdown.suggest.hits[..3],
+        [
+            Hit::Command(Slash::Heading(1)),
+            Hit::Command(Slash::Heading(2)),
+            Hit::Command(Slash::Heading(3)),
+        ]
+    );
     for _ in 0..12 {
         press(&mut app, NamedKey::ArrowDown);
     }
@@ -907,29 +917,85 @@ fn slash_list_scrolls_and_remembers_recent_commands() {
     let inside = (card.x + 20.0, card.y + 20.0);
     let target = app.scroll_target_at(inside.0, inside.1);
     app.scroll_target_by(target, inside, false, (0.0, -1000.0));
-    assert_eq!(app.preview.markdown.suggest.first, 15);
+    assert_eq!(app.preview.markdown.suggest.first, total - SUGGEST_VISIBLE);
     assert_eq!(app.preview.markdown.suggest.selected, 12);
-    typed(&mut app, "hangnei");
-    press(&mut app, NamedKey::Enter);
-    assert_eq!(marked(&app), "$|$");
-    typed(&mut app, " /riqi");
+    typed(&mut app, "riqi");
     press(&mut app, NamedKey::Enter);
     let (y, m, d, ..) = crate::system::local_time();
-    let date = format!("$ {y:04}-{m:02}-{d:02}|$");
-    assert!(marked(&app).ends_with(&date), "{}", marked(&app));
-    // 最近用过的日期、行内公式排在最前。
+    let date = format!("{y:04}-{m:02}-{d:02}|");
+    assert_eq!(marked(&app), date);
+    // 执行过日期与表格命令后，`/` 列表仍维持固定的分组顺序，不再按最近使用重排。
     typed(&mut app, "\n\n/");
     let hits = &app.preview.markdown.suggest.hits;
     assert_eq!(
-        hits[..2],
-        [Hit::Command(Slash::Date), Hit::Command(Slash::InlineMath)]
+        hits[..3],
+        [
+            Hit::Command(Slash::Heading(1)),
+            Hit::Command(Slash::Heading(2)),
+            Hit::Command(Slash::Heading(3)),
+        ]
     );
-    // 改写整行的命令同样记为最近使用。
-    typed(&mut app, "biaoti");
+    typed(&mut app, "biaoge");
     press(&mut app, NamedKey::Enter);
-    typed(&mut app, "\n\n/");
-    let hits = &app.preview.markdown.suggest.hits;
-    assert_eq!(hits[0], Hit::Command(Slash::Heading(1)));
+    assert!(doc_text(&app).contains("|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn empty_markdown_auto_focuses_and_shows_slash_hint_only_on_empty_prose() {
+    let (mut app, dir) = live_doc("md-empty-autofocus", "");
+    assert_eq!(app.focus, crate::app::Focus::Editor);
+    assert!(app.live_caret_shown());
+    assert!(app.slash_hint_visible());
+
+    // 打开了 `/` 建议菜单或输入了文字后不再显示占位提示。
+    app.run(plinth_editor::Command::Insert("/".into()));
+    app.track_suggest();
+    assert!(!app.slash_hint_visible());
+    app.run(plinth_editor::Command::Insert("\n\n".into()));
+    app.track_suggest();
+    assert!(app.slash_hint_visible());
+
+    // 代码块和表格内部不显示 `/` 占位提示。
+    app.run(plinth_editor::Command::Insert("```\n\n```".into()));
+    put_caret(&mut app, "```\n", true);
+    paint(&mut app);
+    assert!(!app.slash_hint_visible());
+
+    let (mut app_fm, dir_fm) = live_doc("md-fm-autofocus", "---\ntitle: Empty\n---\n\n");
+    assert_eq!(app_fm.focus, crate::app::Focus::Editor);
+    assert!(app_fm.live_caret_shown());
+    assert!(app_fm.slash_hint_visible());
+    // 光标回到 YAML 属性区时不显示占位提示。
+    if let Some(doc) = app_fm.editor.active_mut() {
+        doc.selection = plinth_core::Selection::point(0);
+    }
+    assert!(!app_fm.slash_hint_visible());
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&dir_fm);
+}
+
+#[test]
+fn picked_media_and_files_insert_relative_markdown_links() {
+    use crate::app::Pick;
+    let (mut app, dir) = live_doc("md-pick-file", "");
+    let id = app.editor.active().unwrap().id;
+    let photo = dir.join("pic.png");
+    let doc_file = dir.join("spec.pdf");
+    std::fs::write(&photo, b"png").unwrap();
+    std::fs::write(&doc_file, b"pdf").unwrap();
+
+    app.on_picked(Pick::InsertImage(id), Some(photo));
+    assert!(doc_text(&app).contains("![pic](pic.png)"), "{}", doc_text(&app));
+
+    app.run(plinth_editor::Command::Insert("\n".into()));
+    app.on_picked(Pick::AttachFile(id), Some(doc_file));
+    assert!(
+        doc_text(&app).contains("[spec.pdf](spec.pdf)"),
+        "{}",
+        doc_text(&app)
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

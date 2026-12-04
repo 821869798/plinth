@@ -49,3 +49,65 @@ pub(super) fn draw_live_caret(
     );
     Rect::new(x + width, y, 2.0, h)
 }
+
+/// 在可编辑预览当前聚焦的空行上绘制 `Type [/] for commands...` 占位提示。
+pub(super) fn draw_slash_hint(
+    frame: &mut Frame<'_>,
+    p: &crate::theme::Palette,
+    (x, y, h): Point,
+    size: f32,
+    clip: Rect,
+) {
+    let before = plinth_i18n::t!("preview-slash-hint-before");
+    let after = plinth_i18n::t!("preview-slash-hint-after");
+    let baseline = y + size * 1.05;
+    let mut cx = x + 3.0;
+
+    if !before.is_empty() {
+        frame.text(
+            plinth_render::FontKind::Body,
+            size,
+            cx,
+            baseline,
+            before,
+            p.text_dim,
+            clip,
+        );
+        cx += frame.measure(plinth_render::FontKind::Body, size, before) + 5.0;
+    }
+
+    let key_size = (size * 0.85).round();
+    let slash_w = frame.measure(plinth_render::FontKind::Ui, key_size, "/");
+    let key_w = (slash_w + 10.0).max(18.0);
+    let key_h = (size * 1.15).round();
+    let key_y = y + (h - key_h) / 2.0;
+    frame.stroke(
+        &plinth_render::rounded_outline(cx, key_y, key_w, key_h, 4.0),
+        1.0,
+        p.border,
+        clip,
+    );
+    let key_base = key_y + key_h / 2.0 + key_size * 0.35;
+    frame.text(
+        plinth_render::FontKind::Ui,
+        key_size,
+        cx + (key_w - slash_w) / 2.0,
+        key_base,
+        "/",
+        p.text_dim,
+        clip,
+    );
+    cx += key_w + 5.0;
+
+    if !after.is_empty() {
+        frame.text(
+            plinth_render::FontKind::Body,
+            size,
+            cx,
+            baseline,
+            after,
+            p.text_dim,
+            clip,
+        );
+    }
+}

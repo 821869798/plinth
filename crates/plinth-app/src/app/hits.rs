@@ -4,6 +4,18 @@
 
 use super::*;
 
+/// 本帧绘制的可编辑表格几何信息，供边缘悬停控件与弹出菜单使用。
+#[derive(Debug, Clone)]
+pub(crate) struct TableHit {
+    pub(crate) block: usize,
+    pub(crate) range: std::ops::Range<usize>,
+    pub(crate) rect: plinth_render::Rect,
+    pub(crate) visible: plinth_render::Rect,
+    pub(crate) cols: std::sync::Arc<[f32]>,
+    pub(crate) rows: std::sync::Arc<[f32]>,
+    pub(crate) aligns: std::sync::Arc<[plinth_preview::markdown::Align]>,
+}
+
 /// 本帧绘制时记录的可点击范围与位置。
 #[derive(Default)]
 pub struct Hits {
@@ -83,6 +95,8 @@ pub struct Hits {
     ///
     /// 同一时刻只显示一个表格的滚动条：鼠标所在的表格，或最近一次横向滚动的表格。
     pub(crate) markdown_table_bar: Option<crate::app::preview::markdown::TableBar>,
+    /// 上一帧绘制的可编辑表格命中区。
+    pub(crate) markdown_tables: Vec<TableHit>,
     /// 上一帧绘制的格式工具栏；没有显示时为 `None`。
     pub(crate) selection_card: Option<Rect>,
     /// 上一帧绘制的格式工具栏中各按钮的位置。
@@ -145,6 +159,7 @@ impl Hits {
             markdown_copy,
             markdown_expand,
             markdown_table_bar,
+            markdown_tables,
             suggest_card,
             suggest,
             selection_card,
@@ -192,6 +207,7 @@ impl Hits {
         *markdown_copy = None;
         *markdown_expand = None;
         *markdown_table_bar = None;
+        markdown_tables.clear();
         pdf_thumbs.clear();
         pdf_tools.clear();
         install_links.clear();

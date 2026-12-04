@@ -708,6 +708,18 @@ impl App {
         if command == MenuCommand::TerminalMaximize {
             return self.terminal.maximized;
         }
+        if let MenuCommand::Table(op) = command
+            && let Some(MenuTarget::TableHandle {
+                kind: TableMenuKind::Column { align, .. },
+                ..
+            }) = self.overlays.context_menu.as_ref().map(|m| &m.target)
+        {
+            use plinth_preview::markdown::Align;
+            return matches!(
+                (op, align),
+                ("left", Align::Left) | ("center", Align::Center) | ("right", Align::Right)
+            );
+        }
         if command == MenuCommand::MarkdownLineNumbers {
             return self.markdown_line_numbers_on();
         }

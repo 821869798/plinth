@@ -189,7 +189,90 @@ impl App {
             return;
         }
         if let Some(op) = url.strip_prefix(crate::app::preview::markdown::laid::TABLE) {
-            self.live_table_tool(op);
+            if let Some(rest) = op.strip_prefix("insert-col:") {
+                if let Some((block, at)) = rest.split_once(':')
+                    && let (Ok(block), Ok(at)) = (block.parse::<usize>(), at.parse::<usize>())
+                    && let Some(hit) = self
+                        .hits
+                        .markdown_tables
+                        .iter()
+                        .find(|t| t.block == block)
+                        .cloned()
+                {
+                    self.run_table_handle_op(hit.range, 0, 0, &format!("insert-col:{at}"));
+                }
+            } else if let Some(rest) = op.strip_prefix("insert-row:") {
+                if let Some((block, at)) = rest.split_once(':')
+                    && let (Ok(block), Ok(at)) = (block.parse::<usize>(), at.parse::<usize>())
+                    && let Some(hit) = self
+                        .hits
+                        .markdown_tables
+                        .iter()
+                        .find(|t| t.block == block)
+                        .cloned()
+                {
+                    self.run_table_handle_op(hit.range, 0, 0, &format!("insert-row:{at}"));
+                }
+            } else if let Some(rest) = op.strip_prefix("menu-col:") {
+                if let Some((block, col)) = rest.split_once(':')
+                    && let (Ok(block), Ok(col)) = (block.parse::<usize>(), col.parse::<usize>())
+                    && let Some(hit) = self
+                        .hits
+                        .markdown_tables
+                        .iter()
+                        .find(|t| t.block == block)
+                        .cloned()
+                {
+                    let target = crate::app::input::context_menu::MenuTarget::TableHandle {
+                        block,
+                        range: hit.range,
+                        kind: crate::app::input::context_menu::TableMenuKind::Column {
+                            col,
+                            cols: hit.cols.len(),
+                            align: hit.aligns.get(col).copied().unwrap_or_default(),
+                        },
+                    };
+                    self.open_context_menu(target, (rect.x, rect.bottom() + 6.0));
+                }
+            } else if let Some(rest) = op.strip_prefix("menu-row:") {
+                if let Some((block, row)) = rest.split_once(':')
+                    && let (Ok(block), Ok(row)) = (block.parse::<usize>(), row.parse::<usize>())
+                    && let Some(hit) = self
+                        .hits
+                        .markdown_tables
+                        .iter()
+                        .find(|t| t.block == block)
+                        .cloned()
+                {
+                    let target = crate::app::input::context_menu::MenuTarget::TableHandle {
+                        block,
+                        range: hit.range,
+                        kind: crate::app::input::context_menu::TableMenuKind::Row {
+                            row,
+                            rows: hit.rows.len(),
+                        },
+                    };
+                    self.open_context_menu(target, (rect.right() + 6.0, rect.y));
+                }
+            } else if let Some(block) = op.strip_prefix("menu-table:") {
+                if let Ok(block) = block.parse::<usize>()
+                    && let Some(hit) = self
+                        .hits
+                        .markdown_tables
+                        .iter()
+                        .find(|t| t.block == block)
+                        .cloned()
+                {
+                    let target = crate::app::input::context_menu::MenuTarget::TableHandle {
+                        block,
+                        range: hit.range,
+                        kind: crate::app::input::context_menu::TableMenuKind::Table,
+                    };
+                    self.open_context_menu(target, (rect.x, rect.bottom() + 4.0));
+                }
+            } else {
+                self.live_table_tool(op);
+            }
             return;
         }
         if let Some(at) = url.strip_prefix(crate::app::preview::markdown::laid::TASK) {

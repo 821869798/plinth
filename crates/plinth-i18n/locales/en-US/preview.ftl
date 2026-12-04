@@ -74,9 +74,12 @@ preview-markdown-download-failed = Download failed
 
 preview-table-insert-row = Insert Row
 preview-table-insert-column = Insert Column
-preview-table-delete-row = Delete Row
-preview-table-delete-column = Delete Column
-preview-table-delete = Delete Table
+preview-table-delete-row = Delete row
+preview-table-delete-column = Delete column
+preview-table-delete = Remove table
+preview-table-copied = Copied table
+preview-table-row-copied = Copied row
+preview-table-column-copied = Copied column
 
 ## Table preview
 preview-table-invalid = Not a valid xlsx file
@@ -127,31 +130,25 @@ preview-pdf-render-failed-code = The page couldn’t be rendered (error { $code 
 
 ## Writing commands opened with /
 
+preview-slash-hint-before = Type
+preview-slash-hint-after = for commands...
 preview-slash-heading-1 = Heading 1
 preview-slash-heading-2 = Heading 2
 preview-slash-heading-3 = Heading 3
-preview-slash-bullet = Bulleted List
-preview-slash-ordered = Numbered List
-preview-slash-task = Task List
-preview-slash-quote = Quote
-preview-slash-details = Toggle Block
-preview-slash-code = Code Block
-preview-slash-math = Math Block
+preview-slash-bullet = Bulleted list
+preview-slash-ordered = Numbered list
+preview-slash-task = Checklist
+preview-slash-image = Insert media…
+preview-slash-file = Attach files…
+preview-slash-quote = Blockquote
+preview-slash-callout = Callout
+preview-slash-details = Collapsible section
+preview-slash-code = Code block
 preview-slash-table = Table
 preview-slash-divider = Divider
-preview-slash-image = Image
-preview-slash-link = Link
-preview-slash-callout-note = Callout: Note
-preview-slash-callout-tip = Callout: Tip
-preview-slash-callout-important = Callout: Important
-preview-slash-callout-warning = Callout: Warning
-preview-slash-callout-caution = Callout: Caution
-preview-slash-inline-math = Inline Math
-preview-slash-flowchart = Flowchart
-preview-slash-sequence = Sequence Diagram
-preview-slash-gantt = Gantt Chart
-preview-slash-contents = Table of Contents
-preview-slash-date = Today's Date
+preview-slash-date = Date
+preview-slash-diagram = Diagram
+preview-slash-math = LaTeX math block
 
 ## Selection toolbar
 

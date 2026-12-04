@@ -45,7 +45,7 @@ pub(crate) use input::context_menu::{
     CHECK_COLUMN, ICON_COLUMN, MenuIcon, POPUP_PAD, POPUP_TEXT_X, PopupLevel, PopupMenu, PopupRow,
     folder_rows,
 };
-pub use input::context_menu::{ContextMenu, MenuButton, MenuCommand};
+pub use input::context_menu::{ContextMenu, MenuButton, MenuCommand, MenuTarget, TableMenuKind};
 pub use input::palette::palette;
 pub(crate) use lifecycle::alert::{AlertButton, AlertKey, AlertPart, InAppAlert};
 use lifecycle::appearance::{forced_theme, unusable_font};
@@ -134,12 +134,6 @@ pub enum UserEvent {
     /// 菜单栏的「设置…」（或 ⌘,）被触发；设置已打开时关闭设置。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     OpenSettings,
-    /// 菜单栏的「更新日志」被触发。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    OpenReleaseNotes,
-    /// 菜单栏的「安装 plinth 命令…」被触发。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    InstallShellCommand,
     /// macOS 上全屏过渡中红绿灯的位置发生变化（见 `crate::macos::TrafficLights`），
     /// 需要重新计算布局并重绘。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]

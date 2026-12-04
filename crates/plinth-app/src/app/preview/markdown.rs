@@ -95,6 +95,15 @@ const RECENT_DOC_STATES: usize = 64;
 const RECENT_MEMOS: usize = 3;
 
 /// 当前标签的 Markdown 预览。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TableHover {
+    InsertCol { block: usize, at: usize },
+    InsertRow { block: usize, at: usize },
+    ColHandle { block: usize, col: usize },
+    RowHandle { block: usize, row: usize },
+    TableCorner { block: usize, over_button: bool },
+}
+
 /// 可横向滚动的表格的滚动条，见 [`MarkdownPreview::table_bar`]。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct TableBar {
@@ -171,6 +180,8 @@ pub(crate) struct MarkdownPreview {
     pub code_hover: Option<usize>,
     /// 鼠标所在图片的范围（窗口坐标）。
     pub(crate) image_hover: Option<plinth_render::Rect>,
+    /// 鼠标在可编辑表格边缘或角落控件上的悬停状态。
+    pub(crate) table_hover: Option<TableHover>,
     /// 上一帧排版的总高度（逻辑像素），滚动时据此限制范围。
     pub height: f32,
     /// 选中的文字：起点和终点（整份文字里的字符偏移，见 `laid::Laid::text`）。
@@ -318,6 +329,7 @@ impl Default for MarkdownPreview {
             diagram: None,
             code_hover: None,
             image_hover: None,
+            table_hover: None,
             area: plinth_render::Rect::default(),
             height: 0.0,
             selection: None,
@@ -463,6 +475,9 @@ impl MarkdownPreview {
         self.first_parse_since = None;
         self.cost = None;
         self.layout = None;
+        self.code_hover = None;
+        self.image_hover = None;
+        self.table_hover = None;
         self.live.reset_doc();
         self.find_doc = None;
         self.motion = None;
@@ -531,6 +546,74 @@ impl App {
         if needs_first {
             self.advance_markdown_with_since(hold_since);
         }
+        self.auto_focus_empty_markdown();
+    }
+
+    /// 打开或切入空白 Markdown 文档时默认聚焦到可编辑预览并点亮光标。
+    pub(in crate::app) fn auto_focus_empty_markdown(&mut self) {
+        if !self.markdown_live() {
+            return;
+        }
+        let body_start = self.property_body_start().unwrap_or(0);
+        let Some(doc) = self.editor.active() else {
+            return;
+        };
+        if doc.reading.is_some() {
+            return;
+        }
+        let Some(rope) = doc.text().rope() else {
+            return;
+        };
+        let start = body_start.min(rope.len_chars());
+        if !rope.slice(start..).chars().all(char::is_whitespace) {
+            return;
+        }
+        let caret = rope.len_chars().max(start);
+        if let Some(doc) = self.editor.active_mut() {
+            doc.goal_cell = None;
+            doc.collapse_selections();
+            doc.selection = plinth_core::Selection::point(caret);
+        }
+        self.focus = Focus::Editor;
+        self.start_live_editing();
+        self.reset_blink();
+    }
+
+    /// 可编辑预览中当前聚焦的空正文行是否应显示 `Type [/] for commands...` 占位提示。
+    pub(crate) fn slash_hint_visible(&self) -> bool {
+        if !self.markdown_live()
+            || !self.live_caret_shown()
+            || self.focus != Focus::Editor
+            || self.preview.markdown.suggest.at.is_some()
+            || !self.preedit_at(Focus::Editor).is_empty()
+        {
+            return false;
+        }
+        let Some(doc) = self.editor.active() else {
+            return false;
+        };
+        if !doc.selection.is_empty() || !doc.extra_selections().is_empty() {
+            return false;
+        }
+        let Some(rope) = doc.text().rope() else {
+            return false;
+        };
+        let caret = doc.selection.head.min(rope.len_chars());
+        if let Some(body_start) = self.property_body_start()
+            && caret < body_start
+        {
+            return false;
+        }
+        let line = rope.char_to_line(caret);
+        if rope
+            .line(line)
+            .chars()
+            .any(|c| c != '\n' && c != '\r')
+        {
+            return false;
+        }
+        self.live_fenced().is_none()
+            && self.live_leaf().is_none_or(|leaf| leaf.prose && !leaf.table)
     }
 
     /// 当前文档正在等待首次 Markdown 解析完成时，返回开始等待的时刻（供 [`App::holding_frame`] 使用）。

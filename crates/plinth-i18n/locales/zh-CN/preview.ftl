@@ -77,6 +77,9 @@ preview-table-insert-column = 插入列
 preview-table-delete-row = 删除行
 preview-table-delete-column = 删除列
 preview-table-delete = 删除表格
+preview-table-copied = 已复制表格
+preview-table-row-copied = 已复制行
+preview-table-column-copied = 已复制列
 
 ## 表格预览
 preview-table-invalid = 不是有效的 xlsx 文件
@@ -127,31 +130,25 @@ preview-pdf-render-failed-code = 无法渲染此页（错误代码 { $code }）
 
 ## 输入 / 呼出的写作命令
 
+preview-slash-hint-before = 输入
+preview-slash-hint-after = 唤出命令…
 preview-slash-heading-1 = 一级标题
 preview-slash-heading-2 = 二级标题
 preview-slash-heading-3 = 三级标题
 preview-slash-bullet = 无序列表
 preview-slash-ordered = 有序列表
-preview-slash-task = 任务列表
+preview-slash-task = 待办列表
+preview-slash-image = 插入图片…
+preview-slash-file = 插入文件…
 preview-slash-quote = 引用
+preview-slash-callout = 提示块
 preview-slash-details = 折叠块
 preview-slash-code = 代码块
-preview-slash-math = 公式块
 preview-slash-table = 表格
 preview-slash-divider = 分隔线
-preview-slash-image = 图片
-preview-slash-link = 链接
-preview-slash-callout-note = 提示块：说明
-preview-slash-callout-tip = 提示块：技巧
-preview-slash-callout-important = 提示块：重要
-preview-slash-callout-warning = 提示块：警告
-preview-slash-callout-caution = 提示块：注意
-preview-slash-inline-math = 行内公式
-preview-slash-flowchart = 流程图
-preview-slash-sequence = 时序图
-preview-slash-gantt = 甘特图
-preview-slash-contents = 目录
-preview-slash-date = 今天的日期
+preview-slash-date = 日期
+preview-slash-diagram = 流程图
+preview-slash-math = LaTeX 公式块
 
 ## 选中文字后的格式工具栏
 

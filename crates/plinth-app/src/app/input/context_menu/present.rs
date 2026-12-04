@@ -437,6 +437,7 @@ impl App {
                 ]);
                 menu
             }
+            MenuTarget::TableHandle { kind, .. } => table_handle_menu(*kind),
             MenuTarget::TerminalTab(id) => vec![
                 MenuEntry::Item(MenuCommand::RenameTerminal, true),
                 MenuEntry::Item(MenuCommand::SplitTerminal, self.terminal_splittable(*id)),
@@ -566,7 +567,10 @@ impl App {
         // 菜单上显示的快捷键按菜单弹出的位置取：文件树中取文件树的键位，编辑区中取编辑区的键位。
         let context = match &target {
             MenuTarget::Tree(_) => Context::Tree,
-            MenuTarget::Editor(_) | MenuTarget::Diff(..) | MenuTarget::Markdown => Context::Editor,
+            MenuTarget::Editor(_)
+            | MenuTarget::Diff(..)
+            | MenuTarget::Markdown
+            | MenuTarget::TableHandle { .. } => Context::Editor,
             MenuTarget::Terminal(_) | MenuTarget::TerminalTab(_) => Context::Terminal,
             MenuTarget::SearchResult(..) => Context::Panel,
             _ => Context::Other,
@@ -858,4 +862,54 @@ fn attribution_submenu(editable: bool, can_mark: bool) -> Vec<MenuEntry> {
         MenuEntry::Separator,
         MenuEntry::Item(MenuCommand::ToggleAttribution, true),
     ]
+}
+
+fn table_handle_menu(kind: TableMenuKind) -> Vec<MenuEntry> {
+    let item = |op, enabled| MenuEntry::Item(MenuCommand::Table(op), enabled);
+    match kind {
+        TableMenuKind::Table => vec![
+            item("copy-table", true),
+            item("select-table", true),
+            MenuEntry::Separator,
+            item("delete", true),
+        ],
+        TableMenuKind::Column { col, cols, .. } => vec![
+            item("sort-asc", true),
+            item("sort-desc", true),
+            MenuEntry::Separator,
+            item("copy-column", true),
+            MenuEntry::Separator,
+            item("column-left", true),
+            item("column", true),
+            MenuEntry::Separator,
+            item("move-col-left", col > 0),
+            item("move-col-right", col + 1 < cols),
+            MenuEntry::Separator,
+            MenuEntry::Submenu(
+                t!("menu-table-align").into(),
+                vec![
+                    item("left", true),
+                    item("center", true),
+                    item("right", true),
+                ],
+            ),
+            MenuEntry::Separator,
+            item("delete-column", cols > 1),
+        ],
+        TableMenuKind::Row { row, rows } => vec![
+            item("row-above", row > 0),
+            item("row", true),
+            MenuEntry::Separator,
+            item("move-row-up", row > 1),
+            item("move-row-down", row > 0 && row + 1 < rows),
+            MenuEntry::Separator,
+            item("copy-row", true),
+            MenuEntry::Separator,
+            item("delete-row", row > 0 && rows > 2),
+            MenuEntry::Separator,
+            item("copy-table", true),
+            item("select-table", true),
+            item("delete", true),
+        ],
+    }
 }
