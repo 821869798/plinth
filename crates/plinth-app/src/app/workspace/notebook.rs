@@ -464,7 +464,17 @@ impl App {
                 let menu = self.panels.sidebar.navigation.tree_menu;
                 self.open_context_menu(MenuTarget::TreeTools, menu_below(menu));
             }
-            SidebarTarget::RootRow => self.browse_library(),
+            SidebarTarget::RootRow => {
+                self.browse_library();
+                if self
+                    .editor
+                    .workspace
+                    .as_ref()
+                    .is_some_and(plinth_editor::Workspace::has_expanded_subfolders)
+                {
+                    self.run_tree_tool(crate::layout::TreeTool::CollapseAll);
+                }
+            }
             SidebarTarget::OpenFolder => self.pick(Pick::OpenFolder),
             SidebarTarget::Recent(i) => self.run_start_action(StartAction::Recent(i)),
             SidebarTarget::MoreFolders => {

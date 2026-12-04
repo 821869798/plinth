@@ -513,6 +513,13 @@ impl Workspace {
         self.apply_scan(listing)
     }
 
+    /// 工作区根目录或附加文件夹下是否还有展开的目录。
+    pub fn has_expanded_subfolders(&self) -> bool {
+        self.expanded
+            .iter()
+            .any(|path| path != &self.root && !self.extra.contains(path))
+    }
+
     /// 折叠全部目录，只保留根目录和附加的文件夹展开。
     pub fn collapse_all(&mut self) {
         let (root, extra) = (&self.root, &self.extra);

@@ -1075,10 +1075,20 @@ fn notebook_search_ranks_relevance_caps_at_five_and_expands_more() {
 }
 
 #[test]
-fn notebook_root_row_opens_home_without_collapsing_subfolders() {
+fn notebook_root_row_returns_home_and_collapses_all_subfolders() {
     let (mut app, root) = note_app("minc-root-row-home");
     let folder = root.join("Recipes");
-    let note = folder.join("茶.md");
+    let nested = folder.join("Drinks");
+    let other = root.join("Ideas");
+    let note = nested.join("茶.md");
+    let idea = other.join("Recipe.md");
+    for (dir, path) in [(&nested, &note), (&other, &idea)] {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(path, "# Tea").unwrap();
+    }
+    let ws = app.editor.workspace.as_mut().unwrap();
+    ws.refresh();
+    ws.reveal(&idea);
     app.open_path(&note);
     paint(&mut app);
     assert!(!app.library_shown());
@@ -1087,22 +1097,25 @@ fn notebook_root_row_opens_home_without_collapsing_subfolders() {
     assert!(root_row.h > 0.0 && root_row.w > 0.0);
     assert!(app.layout.tree.y >= root_row.bottom());
 
-    let recipes_row = row_of(&app, "Recipes");
-    assert!(app.editor.workspace.as_ref().unwrap().rows()[recipes_row].expanded);
-    let expanded_rows = app.editor.workspace.as_ref().unwrap().rows().len();
-    assert!(expanded_rows > 0);
+    let ws = app.editor.workspace.as_ref().unwrap();
+    for directory in [&folder, &nested, &other] {
+        assert!(ws.rows()[ws.row_of(directory).unwrap()].expanded);
+    }
 
-    // 点击根级目录行：主区域切换到库主页，同时不折叠子树目录。
+    // 点击根级目录行：主区域返回库主页，侧栏只显示顶层目录和文件。
     click(&mut app, (root_row.x + 18.0, root_row.y + root_row.h / 2.0));
     paint(&mut app);
 
     assert!(app.library_shown());
     assert_eq!(app.library.folder.as_deref(), Some(root.as_path()));
     let ws = app.editor.workspace.as_ref().unwrap();
-    assert_eq!(ws.rows().len(), expanded_rows);
-    assert!(ws.rows()[recipes_row].expanded);
+    assert!(ws.rows().iter().all(|row| row.depth == 0 && !row.expanded));
+    assert!(ws.row_of(&folder).is_some());
+    assert!(ws.row_of(&other).is_some());
+    assert!(ws.row_of(&nested).is_none());
+    assert!(ws.row_of(&idea).is_none());
 
-    // 从子目录浏览态再点一次根级目录行，仍回到根目录主页。
+    // 目录已收起时，从子目录再点根级目录行也能回到根目录主页。
     app.browse_library_folder(folder.clone(), crate::app::Focus::Editor);
     paint(&mut app);
     assert_eq!(app.library.folder.as_deref(), Some(folder.as_path()));
@@ -1110,6 +1123,13 @@ fn notebook_root_row_opens_home_without_collapsing_subfolders() {
     paint(&mut app);
     assert!(app.library_shown());
     assert_eq!(app.library.folder.as_deref(), Some(root.as_path()));
+    assert!(
+        !app.editor
+            .workspace
+            .as_ref()
+            .unwrap()
+            .has_expanded_subfolders()
+    );
 
     let _ = std::fs::remove_dir_all(root.parent().unwrap());
 }
