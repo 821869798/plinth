@@ -329,7 +329,7 @@ impl App {
                         .as_ref()
                         .is_some_and(|(pid, prev, _)| *pid == doc.id && *prev == doc.revision);
                 let mut menu = editor_menu(editable, selected, bookmarked);
-                if is_markdown {
+                if is_markdown && self.agent_enabled() {
                     menu.push(MenuEntry::Separator);
                     menu.push(MenuEntry::Submenu(
                         t!("menu-attribution").into(),
@@ -371,12 +371,14 @@ impl App {
                     MenuEntry::Item(MenuCommand::PastePlain, true),
                     MenuEntry::Separator,
                     MenuEntry::Item(MenuCommand::SelectAll, true),
-                    MenuEntry::Separator,
-                    MenuEntry::Submenu(
+                ];
+                if self.agent_enabled() {
+                    menu.push(MenuEntry::Separator);
+                    menu.push(MenuEntry::Submenu(
                         t!("menu-attribution").into(),
                         attribution_submenu(editable, can_mark),
-                    ),
-                ];
+                    ));
+                }
                 if self.note_properties_available() {
                     menu.push(MenuEntry::Separator);
                     menu.push(MenuEntry::Submenu(

@@ -216,6 +216,8 @@ pub struct Config {
     pub attribution_enabled: Option<bool>,
     /// 启用 AI 内容归属时，是否在编辑区展示归属视觉标记；未设置时跟随 `attribution_enabled`。
     pub attribution_show_highlights: Option<bool>,
+    /// 是否启用实验性功能（连接 Agent 与 AI 内容归属），默认为否。
+    pub experimental_agent: Option<bool>,
 }
 
 impl Config {
@@ -451,6 +453,7 @@ impl Config {
         ("keyboard", Self::KEYBOARD),
         ("format", Self::FORMAT),
         ("attribution", Self::ATTRIBUTION),
+        ("experimental", Self::EXPERIMENTAL),
     ];
 
     /// 顶层的单值设置，写在各节之后。
@@ -943,6 +946,9 @@ impl Config {
         bool_field!("enabled", attribution_enabled),
         bool_field!("showHighlights", attribution_show_highlights),
     ];
+
+    /// `experimental` 一节，存放尚未稳定的实验性功能开关。
+    const EXPERIMENTAL: &[Field<Self>] = &[bool_field!("agent", experimental_agent)];
 
     /// 在 `fields` 中找键名为 `key` 的一项。
     fn find<'a>(fields: &'a [Field<Self>], key: &str) -> Option<&'a Field<Self>> {

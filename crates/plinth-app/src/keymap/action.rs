@@ -297,6 +297,8 @@ pub enum Action {
 pub enum Module {
     /// 终端模块。
     Terminal,
+    /// 实验性「连接 Agent 与 AI 内容归属」模块。
+    Agent,
 }
 
 impl Action {
@@ -929,6 +931,11 @@ impl Action {
             | Action::NextError
             | Action::PreviousError
             | Action::SendToTerminal => Some(Module::Terminal),
+            Action::ToggleAttribution
+            | Action::PasteAsAi
+            | Action::PasteEditsFromAi
+            | Action::MarkSelectionAsAi
+            | Action::ClearSelectionAttribution => Some(Module::Agent),
             _ => None,
         }
     }

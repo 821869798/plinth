@@ -333,6 +333,7 @@ fn round_trips_through_json() {
         fix_commands: BTreeMap::from([("python".to_string(), "ruff check --fix -".to_string())]),
         attribution_enabled: Some(true),
         attribution_show_highlights: Some(false),
+        experimental_agent: Some(true),
     };
 
     let (parsed, problems) = Config::parse(&config.to_json());
@@ -574,4 +575,18 @@ fn config_path_lands_in_the_platform_directory() {
     if cfg!(target_os = "macos") {
         assert!(path.to_string_lossy().contains("Application Support"));
     }
+}
+
+#[test]
+fn experimental_agent_defaults_to_none_and_is_rejected_in_project_config() {
+    assert_eq!(Config::default().experimental_agent, None);
+
+    let (parsed, problems) = Config::parse(r#"{"experimental": {"agent": true}}"#);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(parsed.experimental_agent, Some(true));
+    assert!(parsed.to_json().contains("\"experimental\""));
+
+    let (project, problems) = Config::parse_project(r#"{"experimental": {"agent": true}}"#);
+    assert_eq!(project.experimental_agent, None);
+    assert!(!problems.is_empty());
 }

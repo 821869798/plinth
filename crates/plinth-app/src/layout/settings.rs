@@ -35,6 +35,7 @@ pub enum SettingsPage {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Modules {
     pub terminal: bool,
+    pub agent: bool,
 }
 
 impl SettingsPage {
@@ -52,6 +53,7 @@ impl SettingsPage {
     pub fn listed(modules: Modules) -> impl Iterator<Item = SettingsPage> {
         Self::ALL.into_iter().filter(move |&page| match page {
             SettingsPage::Terminal => modules.terminal,
+            SettingsPage::Agent => modules.agent,
             _ => true,
         })
     }
@@ -134,6 +136,10 @@ impl SettingsPage {
                     Setting::DiffInline,
                     Setting::PerformanceHud,
                 ]),
+                Section {
+                    title: Some(t!("settings-section-experimental")),
+                    items: vec![Setting::ExperimentalAgent],
+                },
             ],
             SettingsPage::Agent => vec![
                 Section {
@@ -192,7 +198,6 @@ impl SettingsPage {
                     Setting::ReleaseNotes,
                     Setting::Website,
                     Setting::Repository,
-                    Setting::Community,
                     Setting::License,
                 ]),
             ],
@@ -336,8 +341,6 @@ pub enum Setting {
     Website,
     /// 「关于」页的源代码仓库（GitHub）链接。
     Repository,
-    /// 「关于」页的社区群组（Telegram）链接。
-    Community,
     /// 「关于」页的开源许可：许可证名称，链接到许可证全文。
     License,
     /// 新建终端时运行的 shell（`terminal.shell`）。
@@ -366,6 +369,8 @@ pub enum Setting {
     DropFolder,
     /// 终端模块的开关。
     TerminalModule,
+    /// 实验性功能开关：连接 Agent 与 AI 内容归属（`experimental.agent`）。
+    ExperimentalAgent,
     /// AI 内容归属与侧车记录的开关（`attribution.enabled`）。
     AttributionEnabled,
     /// 在编辑器和预览中展示 AI 归属视觉标记（`attribution.showHighlights`）。
@@ -453,7 +458,8 @@ impl Setting {
             | Setting::DiffInline
             | Setting::PerformanceHud
             | Setting::DefaultMarkdownApp
-            | Setting::RenderWhitespace => SettingsPage::Editor,
+            | Setting::RenderWhitespace
+            | Setting::ExperimentalAgent => SettingsPage::Editor,
             Setting::AgentInstallSkill
             | Setting::AgentSetupPrompt
             | Setting::AgentInstallGuide
@@ -469,7 +475,6 @@ impl Setting {
             | Setting::ReleaseNotes
             | Setting::Website
             | Setting::Repository
-            | Setting::Community
             | Setting::License => SettingsPage::About,
             Setting::TerminalShell
             | Setting::TerminalPosition
@@ -518,6 +523,7 @@ impl Setting {
             Setting::LineNumbers => t!("settings-line-numbers"),
             Setting::DiffInline => t!("settings-diff-inline"),
             Setting::PerformanceHud => t!("settings-perf-hud"),
+            Setting::ExperimentalAgent => t!("settings-experimental-agent"),
             Setting::AttributionEnabled => t!("settings-attribution-enabled"),
             Setting::AttributionShowHighlights => t!("settings-attribution-highlights"),
             Setting::AgentInstallSkill => t!("settings-agent-install-skill"),
@@ -538,7 +544,6 @@ impl Setting {
             Setting::Version => t!("settings-version"),
             Setting::Website => t!("settings-website"),
             Setting::Repository => "GitHub",
-            Setting::Community => "Telegram",
             Setting::License => t!("settings-license"),
             Setting::Updates => t!("settings-updates"),
             Setting::ReleaseNotes => t!("settings-release-notes"),
@@ -579,6 +584,7 @@ impl Setting {
             Setting::LineNumbers => Some(t!("settings-line-numbers-desc")),
             Setting::DiffInline => Some(t!("settings-diff-inline-desc")),
             Setting::PerformanceHud => Some(t!("settings-perf-hud-desc")),
+            Setting::ExperimentalAgent => Some(t!("settings-experimental-agent-desc")),
             Setting::AttributionEnabled => Some(t!("settings-attribution-enabled-desc")),
             Setting::AttributionShowHighlights => Some(t!("settings-attribution-highlights-desc")),
             Setting::AgentInstallSkill => Some(t!("settings-agent-install-skill-desc")),
@@ -629,6 +635,7 @@ impl Setting {
             | Setting::LineNumbers
             | Setting::DiffInline
             | Setting::PerformanceHud
+            | Setting::ExperimentalAgent
             | Setting::AttributionEnabled
             | Setting::AttributionShowHighlights
             | Setting::MarkdownLineNumbers
@@ -661,7 +668,6 @@ impl Setting {
             Setting::ReleaseNotes
             | Setting::Website
             | Setting::Repository
-            | Setting::Community
             | Setting::License
             | Setting::AgentInstallGuide => SettingControl::Link,
             Setting::Updates
@@ -846,6 +852,9 @@ pub struct SettingsView<'a> {
     /// 分类栏中「终端」一项的显示比例（0 到 1，开关终端模块时渐变，见
     /// [`SettingsPage::listed`]）。
     pub terminal: f32,
+    /// 分类栏中「连接 Agent」一项的显示比例（0 到 1，开关实验性 Agent 模块时渐变，见
+    /// [`SettingsPage::listed`]）。
+    pub agent: f32,
     /// 正在输入的设置项。
     pub editing: Option<Setting>,
     /// 正文的滚动量（像素）。
@@ -975,6 +984,7 @@ impl SettingsLayout {
             query,
             custom_font_size,
             terminal,
+            agent,
             editing,
             scroll,
             ..
@@ -997,6 +1007,7 @@ impl SettingsLayout {
             .filter_map(|page| {
                 let share = match page {
                     SettingsPage::Terminal => terminal,
+                    SettingsPage::Agent => agent,
                     _ => 1.0,
                 };
                 let h = SETTINGS_NAV_ROW * share;
@@ -1043,6 +1054,7 @@ impl SettingsLayout {
         let sections = if searching {
             let modules = Modules {
                 terminal: terminal > 0.0,
+                agent: agent > 0.0,
             };
             search_sections(query, custom_font_size, modules)
         } else {

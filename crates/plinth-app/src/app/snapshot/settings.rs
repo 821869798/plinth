@@ -263,6 +263,7 @@ fn settings_keyboard_walks_every_item_and_adjusts() {
     let mut app = app_with(&dir, false);
     // 终端模块开启时才列出「终端」页。
     app.config.terminal_enabled = Some(true);
+    app.config.experimental_agent = Some(true);
     app.open_settings();
 
     // 从第一页走到最后一页，越过一页的末项时自动换页，到达末尾后不再移动。
@@ -277,13 +278,18 @@ fn settings_keyboard_walks_every_item_and_adjusts() {
     assert_eq!(seen, Setting::all(custom_font_size, app.settings_modules()));
     assert_eq!(app.settings.selected, Setting::License);
     assert_eq!(app.settings_layout().page, SettingsPage::About);
-    // 往回走过关于页（9 项）与连接 Agent 页，回到快捷键页的搜索框。
+    // 往回走过关于页与连接 Agent 页，回到快捷键页的搜索框。
+    let about_items: usize = SettingsPage::About
+        .sections(custom_font_size)
+        .iter()
+        .map(|s| s.items.len())
+        .sum();
     let agent_items: usize = SettingsPage::Agent
         .sections(custom_font_size)
         .iter()
         .map(|s| s.items.len())
         .sum();
-    for _ in 0..(9 + agent_items) {
+    for _ in 0..(about_items + agent_items) {
         app.settings_move(false);
     }
     assert_eq!(app.settings.selected, Setting::KeySearch);
@@ -401,13 +407,13 @@ fn settings_pages_are_listed_on_the_left() {
             SettingsPage::Appearance,
             SettingsPage::Editor,
             SettingsPage::Keys,
-            SettingsPage::Agent,
             SettingsPage::About,
         ]
     );
 
     // 分类栏列出每一页，每页只放属于该页的设置项；所有页合起来恰好是全部设置，不遗漏也不重复。
     app.config.terminal_enabled = Some(true);
+    app.config.experimental_agent = Some(true);
     let layout = app.settings_layout();
     assert_eq!(
         layout
@@ -435,6 +441,7 @@ fn settings_pages_are_listed_on_the_left() {
             query: "",
             custom_font_size,
             terminal: 1.0,
+            agent: 1.0,
             editing: None,
             scroll: 0.0,
             offset: (0.0, 0.0),
@@ -855,11 +862,6 @@ fn the_about_page_links_out_and_hides_unavailable_updates() {
     let value = |setting| about_value(setting).unwrap();
     assert_eq!(value(Setting::Website), "Loosand/plinth");
     assert_eq!(value(Setting::Repository), "Loosand/plinth");
-    assert_eq!(value(Setting::Community), "Loosand/plinth/issues");
-    assert_eq!(
-        about_link(Setting::Community).as_deref(),
-        Some("https://github.com/Loosand/plinth/issues")
-    );
     assert_eq!(value(Setting::License), "Apache-2.0");
     assert_eq!(
         about_link(Setting::License).as_deref(),
@@ -955,6 +957,7 @@ fn the_about_page_opens_the_release_notes() {
 #[test]
 fn agent_connector_page_exposes_skill_prompt_cli_and_attribution_controls() {
     let mut app = blank_app(false);
+    app.config.experimental_agent = Some(true);
     app.open_settings();
     app.settings_show_page(SettingsPage::Agent);
     paint(&mut app);
@@ -1126,4 +1129,45 @@ fn default_markdown_app_setting_is_listed_on_macos_and_becomes_default_on_click(
         crate::app::DefaultMarkdownStatus::Default
     );
     assert_eq!(app.settings_part_at(x, y), None);
+}
+
+#[test]
+fn experimental_agent_switch_controls_agent_page_and_search() {
+    let mut app = blank_app(false);
+    assert!(!app.agent_enabled());
+    app.open_settings();
+    paint(&mut app);
+
+    let has_agent_page = |app: &App| {
+        app.settings_layout()
+            .pages
+            .iter()
+            .any(|&(page, _)| page == SettingsPage::Agent)
+    };
+    assert!(!has_agent_page(&app));
+    assert!(
+        !crate::layout::Setting::found("cli", false, app.settings_modules())
+            .contains(&Setting::AttributionEnabled)
+    );
+    assert!(
+        !crate::layout::Setting::found("attribution", false, app.settings_modules())
+            .contains(&Setting::AttributionEnabled)
+    );
+    app.settings_show_page(SettingsPage::Agent);
+    assert_ne!(app.settings_layout().page, SettingsPage::Agent);
+
+    app.settings_toggle(Setting::ExperimentalAgent);
+    assert!(app.agent_enabled());
+    assert!(has_agent_page(&app));
+    assert!(
+        crate::layout::Setting::found("attribution", false, app.settings_modules())
+            .contains(&Setting::AttributionEnabled)
+    );
+    app.settings_show_page(SettingsPage::Agent);
+    assert_eq!(app.settings_layout().page, SettingsPage::Agent);
+
+    app.settings_toggle(Setting::ExperimentalAgent);
+    assert!(!app.agent_enabled());
+    assert!(!has_agent_page(&app));
+    assert_eq!(app.settings_layout().page, SettingsPage::Appearance);
 }

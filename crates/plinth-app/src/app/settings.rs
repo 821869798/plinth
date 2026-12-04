@@ -361,6 +361,7 @@ impl App {
                 .module_fx
                 .terminal
                 .share(self.terminal_enabled()),
+            agent: self.motion.module_fx.agent.share(self.agent_enabled()),
             editing: self.settings.editing.as_ref().map(|(s, _)| *s),
             scroll: self.settings.scroll,
             offset: self.settings.offset,
@@ -388,6 +389,7 @@ impl App {
     pub(crate) fn settings_modules(&self) -> crate::layout::Modules {
         crate::layout::Modules {
             terminal: self.terminal_enabled(),
+            agent: self.agent_enabled(),
         }
     }
 
@@ -729,6 +731,7 @@ impl App {
             Setting::LineNumbers => self.config.line_numbers != Some(false),
             Setting::DiffInline => self.config.diff_inline == Some(true),
             Setting::PerformanceHud => self.config.ui_perf_hud == Some(true),
+            Setting::ExperimentalAgent => self.agent_enabled(),
             Setting::AttributionEnabled => self.config.attribution_enabled == Some(true),
             Setting::AttributionShowHighlights => {
                 self.config.attribution_show_highlights != Some(false)
@@ -790,6 +793,25 @@ impl App {
                 self.config.ui_perf_hud = Some(on);
                 if !on {
                     self.hits.perf_hud = None;
+                }
+            }
+            Setting::ExperimentalAgent => {
+                self.config.experimental_agent = Some(on);
+                if on {
+                    if self.attribution_enabled() {
+                        let ids: Vec<DocumentId> =
+                            self.editor.documents.iter().map(|d| d.id).collect();
+                        for id in ids {
+                            self.load_document_attribution(id);
+                        }
+                    }
+                } else {
+                    self.attribution.last_paste = None;
+                    if self.settings.open
+                        && self.settings.selected.page() == Some(SettingsPage::Agent)
+                    {
+                        self.settings_show_page(SettingsPage::Appearance);
+                    }
                 }
             }
             Setting::AttributionEnabled => {

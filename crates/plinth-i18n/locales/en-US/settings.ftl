@@ -20,6 +20,7 @@ settings-section-agent-skill = Install the Skill (Recommended)
 settings-section-agent-prompt = Let Your Agent Set It Up
 settings-section-agent-cli = CLI (plinth-cli)
 settings-section-attribution = AI Attribution & Hooks
+settings-section-experimental = Experimental
 
 ## Setting names.
 
@@ -244,3 +245,5 @@ settings-set-default = Set as Default
 settings-is-default = Default
 settings-default-markdown-app-toast = Plinth is now the default app for .md files
 settings-default-markdown-app-failed = Failed to set default app: { $error }
+settings-experimental-agent = Agent Connector & AI Attribution
+settings-experimental-agent-desc = Connect external agents and track AI content attribution

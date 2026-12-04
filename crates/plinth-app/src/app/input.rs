@@ -685,6 +685,7 @@ impl App {
         }
         match action.module() {
             Some(crate::keymap::Module::Terminal) => self.terminal_enabled(),
+            Some(crate::keymap::Module::Agent) => self.agent_enabled(),
             None => true,
         }
     }

@@ -11,12 +11,11 @@ use super::*;
 use crate::keymap::Action;
 
 fn test_app() -> App {
-    let mut app = App::new(
-        Editor::default(),
-        None,
-        Bench::from_env(),
-        Config::default(),
-    );
+    let config = Config {
+        experimental_agent: Some(true),
+        ..Config::default()
+    };
+    let mut app = App::new(Editor::default(), None, Bench::from_env(), config);
     app.focus = Focus::Editor;
     app
 }
@@ -287,7 +286,11 @@ fn app_new_with_preopened_workspace_loads_project_attribution_and_spans() {
     editor.open_folder(&dir).unwrap();
     let idx = editor.open(&note);
     editor.active = Some(idx);
-    let app = App::new(editor, None, Bench::from_env(), Config::default());
+    let config = Config {
+        experimental_agent: Some(true),
+        ..Config::default()
+    };
+    let app = App::new(editor, None, Bench::from_env(), config);
 
     assert!(app.attribution_enabled());
     let doc = app.editor.active().unwrap();
@@ -296,4 +299,28 @@ fn app_new_with_preopened_workspace_loads_project_attribution_and_spans() {
     assert_eq!(doc.attribution.spans()[0].end, 20);
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn experimental_gate_disables_attribution_when_off() {
+    let config = Config {
+        attribution_enabled: Some(true),
+        ..Config::default()
+    };
+    let mut app = App::new(Editor::default(), None, Bench::from_env(), config);
+    app.focus = Focus::Editor;
+    app.new_file();
+    app.run(Command::Insert("Hello".to_owned()));
+    app.clipboard.copied = Some(" AI".to_owned());
+
+    assert!(!app.agent_enabled());
+    assert!(!app.attribution_enabled());
+    assert!(!app.action_available(Action::PasteAsAi));
+    assert!(!app.action_available(Action::ToggleAttribution));
+    assert!(!app.action_available(Action::MarkSelectionAsAi));
+    assert!(!app.run_action(Action::PasteAsAi));
+
+    let doc = app.editor.active().unwrap();
+    assert_eq!(doc.text_range(0, usize::MAX).as_deref(), Some("Hello"));
+    assert!(doc.attribution.is_empty());
 }
