@@ -1,3 +1,14 @@
+## 0.0.3 · 2026-12-04
+
+- Edit Markdown tables in place. Insert and remove rows and columns, sort by a column, and copy or clear a range of cells. Keyboard navigation reads rows on demand in large tables.
+- See table headers and column alignment in note cards and search previews. The library restores recently visited folders faster and keeps attachment labels stable as previews load.
+- Use the native macOS menu bar and the reorganized desktop settings. Markdown letter spacing is adjustable, and the macOS menu bar shows the active shortcuts.
+- Keep recent note edits in search results while the index updates. Desktop and CLI saves now share a workspace write lock, and the CLI reports the saved revision when its attribution metadata fails to save.
+- Enable the Agent Connector through Experimental Features. The Telegram connector has been removed.
+- Explore the updated Sound & Acoustics Lab demo on the website. English is at the site root, Simplified Chinese is at `/zh`, and the demo renders at the display's pixel ratio.
+
+[Release downloads and installation notes](https://github.com/Loosand/plinth/releases/tag/v0.0.3)
+
 ## 0.0.2 · 2026-12-03
 
 - Expanded live Markdown editing with input rules, incremental parsing on documents with reference links, smoother list editing, and fixed blank-line arrow navigation.
