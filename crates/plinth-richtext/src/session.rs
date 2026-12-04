@@ -452,8 +452,7 @@ pub fn visible_position(
         } else if let Some(prev) = line.checked_sub(1) {
             let prev_line = crate::mapping::line_text(rope, prev);
             if let Some(last) = plinth_preview::markdown::cells::cells(&prev_line).last() {
-                return rope.line_to_char(prev)
-                    + prev_line[..last.content.end].chars().count();
+                return rope.line_to_char(prev) + prev_line[..last.content.end].chars().count();
             }
         }
     }

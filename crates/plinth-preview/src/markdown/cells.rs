@@ -309,8 +309,9 @@ fn parse_table(text: &str) -> Option<ParsedTable<'_>> {
 /// 不在任何单元格中、或修改无效时返回 `None`。只修改表格本身的行（至第一个空行为止）。
 pub fn change(text: &str, caret: usize, change: Change) -> Option<(String, usize)> {
     let parsed = parse_table(text)?;
-    let here =
-        (0..parsed.end).find(|&i| (parsed.starts[i]..=parsed.starts[i] + parsed.lines[i].len()).contains(&caret))?;
+    let here = (0..parsed.end).find(|&i| {
+        (parsed.starts[i]..=parsed.starts[i] + parsed.lines[i].len()).contains(&caret)
+    })?;
     if here == parsed.delim {
         return None;
     }
@@ -333,18 +334,27 @@ pub fn change_at(text: &str, row: usize, col: usize, change: Change) -> Option<(
         return None;
     }
     let visual_row = row.min(parsed.visual.len() - 1);
-    let cols = cells(parsed.lines[parsed.delim]).len().max(cells(parsed.lines[parsed.visual[visual_row]]).len());
+    let cols = cells(parsed.lines[parsed.delim])
+        .len()
+        .max(cells(parsed.lines[parsed.visual[visual_row]]).len());
     if !matches!(change, Change::InsertColumnAt(_) | Change::InsertRowAt(_)) && col >= cols {
         return None;
     }
-    apply_change(parsed, visual_row, col.min(cols.saturating_sub(1)), 0, change)
+    apply_change(
+        parsed,
+        visual_row,
+        col.min(cols.saturating_sub(1)),
+        0,
+        change,
+    )
 }
 
 /// 返回字节偏移 `caret`（相对 `text` 起点）所在的视觉 `(row, col)`；位于分隔行或不在表格内时为 `None`。
 pub fn cell_at(text: &str, caret: usize) -> Option<(usize, usize)> {
     let parsed = parse_table(text)?;
-    let here = (0..parsed.end)
-        .find(|&i| (parsed.starts[i]..=parsed.starts[i] + parsed.lines[i].len()).contains(&caret))?;
+    let here = (0..parsed.end).find(|&i| {
+        (parsed.starts[i]..=parsed.starts[i] + parsed.lines[i].len()).contains(&caret)
+    })?;
     if here == parsed.delim {
         return None;
     }
@@ -524,11 +534,7 @@ fn apply_change(
             if at == 0 || at > visual.len() {
                 return None;
             }
-            let line_at = if at < visual.len() {
-                visual[at]
-            } else {
-                end
-            };
+            let line_at = if at < visual.len() { visual[at] } else { end };
             out.insert(line_at, format!("|{}", "  |".repeat(cols)));
             (line_at, col.min(cols.saturating_sub(1)), 0)
         }
@@ -626,7 +632,10 @@ fn apply_change(
                     })
                     .collect();
                 rows.sort_by(|(a, _), (b, _)| {
-                    let ord = a.to_lowercase().cmp(&b.to_lowercase()).then_with(|| a.cmp(b));
+                    let ord = a
+                        .to_lowercase()
+                        .cmp(&b.to_lowercase())
+                        .then_with(|| a.cmp(b));
                     if ascending { ord } else { ord.reverse() }
                 });
                 for (dst, (_, sorted)) in out[body_start..end].iter_mut().zip(rows) {

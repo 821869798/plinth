@@ -277,7 +277,8 @@ impl App {
             let min_byte = hit.range.start + bounds.start;
             let max_byte = hit.range.start + bounds.end;
             let fallback = hit.range.start
-                + plinth_preview::markdown::cells::cell_caret(&text, r0, c0).unwrap_or(bounds.start);
+                + plinth_preview::markdown::cells::cell_caret(&text, r0, c0)
+                    .unwrap_or(bounds.start);
             let source = self
                 .preview
                 .markdown

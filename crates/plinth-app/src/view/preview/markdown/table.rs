@@ -134,12 +134,7 @@ fn row_plus_rect(table_left: f32, by: f32, area: Rect) -> Rect {
 }
 
 /// 根据鼠标位置 `(x, y)` 返回当前悬停的表格边缘插入/行列菜单控件。
-pub(crate) fn hover_at(
-    tables: &[TableHit],
-    area: Rect,
-    x: f32,
-    y: f32,
-) -> Option<TableHover> {
+pub(crate) fn hover_at(tables: &[TableHit], area: Rect, x: f32, y: f32) -> Option<TableHover> {
     if !area.contains(x, y) {
         return None;
     }
@@ -347,15 +342,15 @@ pub(super) fn draw_table_controls(
         }
     });
     let hover = app.preview.markdown.table_hover;
-    let active_block = active_menu
-        .map(|(b, _)| b)
-        .or_else(|| hover.map(|h| match h {
+    let active_block = active_menu.map(|(b, _)| b).or_else(|| {
+        hover.map(|h| match h {
             TableHover::InsertCol { block, .. }
             | TableHover::InsertRow { block, .. }
             | TableHover::ColHandle { block, .. }
             | TableHover::RowHandle { block, .. }
             | TableHover::TableCorner { block, .. } => block,
-        }));
+        })
+    });
     let Some(block_idx) = active_block else {
         return;
     };
@@ -374,10 +369,11 @@ pub(super) fn draw_table_controls(
 
     if let Some((_, kind)) = active_menu {
         let highlight = match kind {
-            TableMenuKind::Column { col, .. } => xs
-                .get(col)
-                .zip(xs.get(col + 1))
-                .map(|(&x0, &x1)| Rect::new(x0, hit.rect.y, x1 - x0, hit.rect.h).intersect(hit.visible)),
+            TableMenuKind::Column { col, .. } => {
+                xs.get(col).zip(xs.get(col + 1)).map(|(&x0, &x1)| {
+                    Rect::new(x0, hit.rect.y, x1 - x0, hit.rect.h).intersect(hit.visible)
+                })
+            }
             TableMenuKind::Row { row, .. } => ys
                 .get(row)
                 .zip(ys.get(row + 1))
@@ -462,7 +458,14 @@ pub(super) fn draw_table_controls(
                 frame.rect_clipped(line_rect, p.accent, 0.0, area);
                 let plus = col_plus_rect(bx, hit.rect.y, area);
                 draw_plus_button(frame, p, plus, area);
-                draw_tooltip(frame, p, bx, plus.y, t!("preview-table-insert-column"), area);
+                draw_tooltip(
+                    frame,
+                    p,
+                    bx,
+                    plus.y,
+                    t!("preview-table-insert-column"),
+                    area,
+                );
                 push_control(
                     &mut app.hits.markdown_links,
                     plus,

@@ -190,8 +190,7 @@ fn table_change_at_move_sort_insert_and_copy() {
         sorted_asc,
         "| Name | Score |\n| --- | --- |\n| alice | 10 |\n| Bob | 20 |\n| Carol | 30 |"
     );
-    let (sorted_desc, _) =
-        change_at(table, 0, 1, Change::SortColumn { ascending: false }).unwrap();
+    let (sorted_desc, _) = change_at(table, 0, 1, Change::SortColumn { ascending: false }).unwrap();
     assert_eq!(
         sorted_desc,
         "| Name | Score |\n| --- | --- |\n| Carol | 30 |\n| Bob | 20 |\n| alice | 10 |"
