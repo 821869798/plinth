@@ -1,5 +1,5 @@
-import { LandingPage } from "@/components/LandingPage";
+import { permanentRedirect } from "next/navigation";
 
-export default function EnHomePage() {
-  return <LandingPage locale="en" />;
+export default function EnRedirectPage() {
+  permanentRedirect("/");
 }

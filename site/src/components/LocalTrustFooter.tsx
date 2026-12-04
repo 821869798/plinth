@@ -103,7 +103,7 @@ export function LocalTrustFooter({ locale, content }: LocalTrustFooterProps) {
           </div>
 
           <Link
-            href={locale === "zh-CN" ? "/downloads" : "/en/downloads"}
+            href={locale === "zh-CN" ? "/zh/downloads" : "/downloads"}
             className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#111113] px-5 text-[13px] font-medium text-white transition-colors hover:bg-[#27272A]"
           >
             <span>{content.downloadLabel}</span>
@@ -151,7 +151,7 @@ export function LocalTrustFooter({ locale, content }: LocalTrustFooterProps) {
               </a>
             ))}
             <Link
-              href={locale === "zh-CN" ? "/en" : "/"}
+              href={locale === "zh-CN" ? "/" : "/zh"}
               hrefLang={locale === "zh-CN" ? "en" : "zh-CN"}
               className="inline-flex items-center gap-1 text-[#111113] hover:opacity-75"
             >

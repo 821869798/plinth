@@ -11,15 +11,15 @@ interface NavbarProps {
 
 export function Navbar({ locale, content, currentPath = "home" }: NavbarProps) {
   const isDownloads = currentPath === "downloads";
-  const homeHref = locale === "zh-CN" ? "/" : "/en";
-  const downloadsHref = locale === "zh-CN" ? "/downloads" : "/en/downloads";
+  const homeHref = locale === "zh-CN" ? "/zh" : "/";
+  const downloadsHref = locale === "zh-CN" ? "/zh/downloads" : "/downloads";
   const switchHref = isDownloads
     ? locale === "zh-CN"
-      ? "/en/downloads"
-      : "/downloads"
+      ? "/downloads"
+      : "/zh/downloads"
     : locale === "zh-CN"
-      ? "/en"
-      : "/";
+      ? "/"
+      : "/zh";
   const switchHrefLang = locale === "zh-CN" ? "en" : "zh-CN";
 
   return (

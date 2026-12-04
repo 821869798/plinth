@@ -10,7 +10,7 @@ import { CPUI_URL, REPO_URL, SITE_CONTENT, WINC_URLS, type Locale } from "@/lib/
 
 export function LandingPage({ locale }: { locale: Locale }) {
   const content = SITE_CONTENT[locale];
-  const downloadsHref = locale === "zh-CN" ? "/downloads" : "/en/downloads";
+  const downloadsHref = locale === "zh-CN" ? "/zh/downloads" : "/downloads";
 
   return (
     <div className="min-h-dvh overflow-x-clip bg-white text-[#111113]">
