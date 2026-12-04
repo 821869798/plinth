@@ -19,11 +19,22 @@ fn lay_with_images(
     images: &HashMap<PathBuf, ImageSlot>,
 ) -> Vec<(Out, f32)> {
     let parsed = plinth_preview::markdown::parse(markdown);
+    let mut laid = Vec::new();
+    draw_with_images(images, |cx, env| {
+        for block in &parsed.blocks {
+            let mut out = Out::default();
+            let flow = cx.block(block, 0.0, 0.0, width, env, &mut out);
+            laid.push((out, flow.height));
+        }
+    });
+    laid
+}
+
+fn draw_with_images(images: &HashMap<PathBuf, ImageSlot>, draw: impl FnOnce(&mut Cx<'_, '_>, Env)) {
     let mut renderer =
         Renderer::offscreen(800.0, 600.0, 1.0, Color::hex(0xffffff), None, None).unwrap();
     let toggled = HashSet::new();
     let mut memo = Memo::default();
-    let mut laid = Vec::new();
     let image_path = |url: &str| Some(PathBuf::from(url));
     renderer.draw(|frame| {
         let accent = Color::hex(0x3574f0);
@@ -53,17 +64,14 @@ fn lay_with_images(
             repeat: 0,
             toggles: HashMap::new(),
         };
-        let env = Env {
-            color: TEXT,
-            depth: 0,
-        };
-        for block in &parsed.blocks {
-            let mut out = Out::default();
-            let flow = cx.block(block, 0.0, 0.0, width, env, &mut out);
-            laid.push((out, flow.height));
-        }
+        draw(
+            &mut cx,
+            Env {
+                color: TEXT,
+                depth: 0,
+            },
+        );
     });
-    laid
 }
 
 /// 返回 `out` 中文字项的（基线，字号，颜色，文字）。
@@ -141,6 +149,16 @@ fn tables_wider_than_the_text_scroll_sideways() {
     let laid = lay(&format!("{row}{rule}{row}"), 300.0);
     assert_eq!(laid[0].0.scrolls.len(), 1);
     assert!(laid[0].0.scrolls[0].max() > 0.0);
+}
+
+#[test]
+fn wide_text_only_tables_keep_natural_columns_and_scroll() {
+    let cell = "alpha beta gamma delta epsilon zeta";
+    let markdown = format!("| A | B | C |\n|---|---|---|\n| {cell} | {cell} | {cell} |\n");
+    let laid = lay(&markdown, 340.0);
+    let out = &laid[0].0;
+    assert_eq!(out.scrolls.len(), 1);
+    assert_eq!(lines(out), 2, "the body cells should each fit on one line");
 }
 
 #[test]
@@ -447,6 +465,67 @@ fn ready_image(width: u32, height: u32) -> ImageSlot {
         pixels: Vec::new(),
         drawing: Vec::new(),
     }
+}
+
+#[test]
+fn large_image_table_can_patch_an_edited_text_cell() {
+    let mut markdown =
+        "| Note | Image |\n|---|---|\n| A much wider note | ![icon](icon.png) |\n".to_owned();
+    markdown.push_str(&"| old | |\n".repeat(100));
+    let parsed = plinth_preview::markdown::parse(&markdown);
+    let block = &parsed.blocks[0];
+    let images = HashMap::from([(PathBuf::from("icon.png"), ready_image(32, 32))]);
+    let word_start = markdown.find("| old |").unwrap() + 2;
+    let original_len = markdown.len();
+    let original = Raw::new(
+        Arc::from(markdown.as_str()),
+        0..original_len,
+        original_len,
+        word_start + 2,
+        false,
+        None,
+    );
+    markdown.replace_range(word_start..word_start + 3, "new");
+    let reparsed = plinth_preview::markdown::parse(&markdown);
+    let changed_image = markdown.replacen("icon.png", "mark.png", 1);
+    let reparsed_image = plinth_preview::markdown::parse(&changed_image);
+    let edited = Raw::new(
+        markdown.into(),
+        0..original_len,
+        original_len,
+        word_start + 2,
+        false,
+        None,
+    );
+    draw_with_images(&images, |cx, env| {
+        let mut laid = cx.layout_block(block, 340.0, env, Some(&original));
+        assert!(cx.patch_block(&mut laid, block, true, 340.0, env, Some(&edited)));
+        assert!(laid.text.contains("new"));
+        assert!(cx.patch_block(
+            &mut laid,
+            &reparsed.blocks[0],
+            false,
+            340.0,
+            env,
+            Some(&edited),
+        ));
+        let changed_image = Raw::new(
+            changed_image.into(),
+            0..original_len,
+            original_len,
+            word_start + 2,
+            false,
+            None,
+        );
+        assert!(!cx.patch_block(
+            &mut laid,
+            &reparsed_image.blocks[0],
+            false,
+            340.0,
+            env,
+            Some(&changed_image),
+        ));
+    });
 }
 
 #[test]
