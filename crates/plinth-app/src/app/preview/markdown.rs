@@ -80,6 +80,8 @@ pub(crate) use plinth_typeset::ImageSlot;
 /// 上一次解析不超过该预算时，输入后在绘制之前直接解析，同一帧即按最新的结构排版；超过时
 /// 在后台解析，解析完成之前按上一版的结构显示。
 const INLINE_PARSE: std::time::Duration = std::time::Duration::from_millis(4);
+// 常见列表的局部重解析在此体积内通常低于时间预算。
+const INLINE_PARSE_BYTES: usize = 128 * 1024;
 
 /// 首次切换到 Markdown 文档时，在界面线程上直接同步解析的体积上限（字节）。
 ///
@@ -781,9 +783,8 @@ impl App {
 
     /// 可编辑的预览中解析结果落后于文字时，在界面线程上解析最新的文字，返回是否已解析。
     ///
-    /// 在首次切换且体积不超过 [`INLINE_FIRST_PARSE_BYTES`]，或上一次解析不超过 [`INLINE_PARSE`] 时进行：
-    /// 切页、输入、点击、移动光标之后的排版和按键处理都依据当前文字的结构，不显示空白帧或按上一版
-    /// 结构推算的中间帧。正在后台解析的旧版本作废。
+    /// 优先同步重解析受影响的小窗口。全文解析也受体积限制，超限交给 `advance_markdown` 调度。
+    /// 同步提交新结构时，正在后台解析的旧版本作废。
     pub(crate) fn parse_markdown_inline(&mut self) -> bool {
         if !self.markdown_live() {
             return false;
@@ -802,19 +803,27 @@ impl App {
         let Some(rope) = doc.text().rope() else {
             return false;
         };
-        // 优先尝试就地块级局部增量重解析：直接复用未改动的全部顶层块（零深拷贝），
-        // 即便整篇文档很长（全文解析耗时超过 `INLINE_PARSE`），常规输入仍可在微秒级同步完成。
+        let bytes = rope.len_bytes();
         let incremental_ok = crate::frame_log::time_parse(|| {
             if let (Some(prev_arc), Some(prev_rev)) = (md.parsed.as_mut(), md.checked)
                 && let Some((old_edit, new_edit)) = doc.byte_edit_since(prev_rev)
             {
-                markdown::reparse_local_in_place(
-                    Arc::make_mut(prev_arc),
+                // 大文档只在能就地更新时同步解析，避免复制整个解析结果。
+                let parsed = if prev_arc.len <= INLINE_PARSE_BYTES {
+                    Arc::make_mut(prev_arc)
+                } else if let Some(parsed) = Arc::get_mut(prev_arc) {
+                    parsed
+                } else {
+                    return false;
+                };
+                markdown::reparse_local_bounded(
+                    parsed,
                     old_edit,
                     new_edit,
-                    rope.len_bytes(),
-                    |b| rope.byte_to_line(b.min(rope.len_bytes())),
+                    bytes,
+                    |b| rope.byte_to_line(b.min(bytes)),
                     |r| rope.byte_slice(r).to_string(),
+                    INLINE_PARSE_BYTES,
                 )
             } else {
                 false
@@ -827,10 +836,10 @@ impl App {
             md.checked = Some(revision);
             return true;
         }
-        let first_small = md.parsed.is_none()
-            && md.cost.is_none()
-            && rope.len_bytes() <= INLINE_FIRST_PARSE_BYTES;
-        if !first_small && md.cost.is_none_or(|c| c > INLINE_PARSE) {
+        let first_small =
+            md.parsed.is_none() && md.cost.is_none() && bytes <= INLINE_FIRST_PARSE_BYTES;
+        if bytes > INLINE_PARSE_BYTES || (!first_small && md.cost.is_none_or(|c| c > INLINE_PARSE))
+        {
             return false;
         }
         let started = web_time::Instant::now();

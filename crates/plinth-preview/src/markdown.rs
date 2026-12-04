@@ -1156,7 +1156,7 @@ fn link_ref_def_ranges(source: &str) -> Vec<Range<usize>> {
 }
 
 mod incremental;
-pub use incremental::{reparse_local, reparse_local_in_place};
+pub use incremental::{reparse_local, reparse_local_bounded, reparse_local_in_place};
 mod mark;
 pub mod properties;
 mod shrink;
