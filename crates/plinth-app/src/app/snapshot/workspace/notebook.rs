@@ -1267,3 +1267,42 @@ fn standalone_markdown_file_shows_outline_without_a_folder() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn standalone_markdown_outline_respects_the_outline_setting() {
+    use crate::keymap::Action::ShowOutline;
+    use crate::layout::Setting;
+
+    let dir = sample_folder("standalone-markdown-outline-setting");
+    let note = dir.join("solo.md");
+    std::fs::write(&note, "# Solo\n").unwrap();
+
+    let mut app = blank_app(false);
+    app.panels.sidebar.legacy_chrome = false;
+    app.open_path(&note);
+    app.run_action(ShowOutline);
+    paint(&mut app);
+    assert!(app.outline_shown());
+
+    let mut config = app.config.clone();
+    config.outline = Some(false);
+    app.adopt_config(config);
+    paint(&mut app);
+    assert_eq!(app.panels.sidebar.view, SidebarView::Files);
+    assert!(!app.outline_shown());
+    assert_eq!(app.panels.sidebar.navigation.outline.w, 0.0);
+
+    app.run_action(ShowOutline);
+    assert_eq!(app.panels.sidebar.view, SidebarView::Files);
+    assert_ne!(app.focus, Focus::Outline);
+
+    app.settings_toggle(Setting::Outline);
+    paint(&mut app);
+    assert!(app.panels.sidebar.navigation.outline.w > 0.0);
+    app.run_action(ShowOutline);
+    assert!(app.outline_shown());
+    app.settings_toggle(Setting::Outline);
+    assert!(!app.outline_shown());
+
+    let _ = std::fs::remove_dir_all(dir);
+}

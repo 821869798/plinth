@@ -154,7 +154,7 @@ impl App {
                 use crate::theme::BUTTON_GAP;
                 let toggle = self.layout.sidebar_button;
                 let x = header.right() - toggle.w;
-                if x >= toggle.right() + BUTTON_GAP {
+                if self.config.outline != Some(false) && x >= toggle.right() + BUTTON_GAP {
                     nav.outline = Rect::new(x, toggle.y, toggle.w, toggle.h);
                 }
                 if self.panels.sidebar.view == SidebarView::Files {

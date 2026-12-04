@@ -357,8 +357,21 @@ impl App {
         self.request_redraw();
     }
 
-    /// 切到文件视图并展开大纲，焦点交给大纲（`⌘7`）；大纲在设置中关闭时只在状态栏说明。
+    pub(in crate::app) fn outline_disabled(&mut self) {
+        if self.panels.sidebar.view == SidebarView::Outline && !self.notebook_sidebar() {
+            self.set_sidebar_view(SidebarView::Files);
+        }
+        if self.focus == Focus::Outline {
+            self.focus = Focus::Tree;
+        }
+    }
+
+    /// 打开大纲并将焦点交给大纲（`⌘7`）。
     pub(in crate::app) fn show_outline(&mut self) {
+        if self.config.outline == Some(false) && !self.notebook_sidebar() {
+            self.flash(t!("workspace-outline-off"));
+            return;
+        }
         if self.writing_workspace() {
             if self.panels.sidebar.view != SidebarView::Outline {
                 self.panels.outline.source = None;
@@ -370,10 +383,6 @@ impl App {
             self.panels.outline.selected = None;
             self.sync_outline(Instant::now());
             self.request_redraw();
-            return;
-        }
-        if self.config.outline == Some(false) {
-            self.flash(t!("workspace-outline-off"));
             return;
         }
         self.set_sidebar_view(SidebarView::Files);
